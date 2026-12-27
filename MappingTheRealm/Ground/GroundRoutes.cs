@@ -155,9 +155,9 @@ public static partial class GroundRoutes
                 path.Stats, []);
         var (points, length, crosses, narrow, beside) = Finish(ref path, cut.Locator, end, to, blocked);
         var clearance = Clearance(points, c);
-        if (crosses || clearance < cutRadius - 0.05f)
-            return new(false, crosses ? CrossesChanges : $"route passes {clearance:F2} m from the avoided centre", [], 0,
-                path.Stats, []);
+        if (crosses) return new(false, CrossesChanges, points, 0, path.Stats, []);
+        if (clearance < cutRadius - 0.05f)
+            return new(false, $"route passes {clearance:F2} m from the avoided centre", [], 0, path.Stats, []);
         return new(true, string.Create(CultureInfo.InvariantCulture,
             $"found round the avoided circle ({cutRadius:F1} m, {cut.CutCount} polygons cut in {cutMs:F1} ms)"), points, length,
             path.Stats, path.Transfers ?? []) { Narrow = narrow, Beside = beside };

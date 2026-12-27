@@ -55,6 +55,19 @@ public class ChangedAreaTests
     }
 
     [Fact]
+    public void Goes_around_an_avoided_place_on_the_side_where_nothing_moved()
+    {
+        var scene = new TestScene([new(0, 1, 0, 1)]);
+        foreach (var changed in ((Vector2 Min, Vector2 Max)[])[(new(34, 28), new(37, 36)), (new(27, 28), new(30, 36))])
+        {
+            var route = GroundRoutes.FindWalkAvoiding(scene.World, scene.Locator, GroundRoutes.NewSearch(), new(32.5f, 0, 20),
+                new(32.5f, 0, 45), new(32, 0, 32), 4, [changed], default);
+            Assert.True(route.Found, route.Reason);
+            AssertClear(route.Points, changed);
+        }
+    }
+
+    [Fact]
     public void Fails_when_there_is_no_other_way()
     {
         foreach (var route in (WalkRoute[])[Walk(Doors, From, To, NearDoor, FarDoor), Walk(Doors, new(22, 0, 32), To, NearDoor),

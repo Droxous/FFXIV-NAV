@@ -230,7 +230,8 @@ public sealed partial class TerritoryNavigation
             $"pushed {route.Stats.Pushed}{(route.Stats.NodeLimitHit ? ", node limit" : "")}");
         if (!route.Found) return [];
 
-        var waypoints = approvedWalk ?? AllowedWalk(route, snapshot, from, to);
+        // The approved one can come from a mesh with cut out areas. Only the route itself says so and has the original links.
+        var waypoints = approvedWalk != null ? GroundRoute.FromWalk(route, snapshot) : AllowedWalk(route, snapshot, from, to);
         EndOnFloor(waypoints, to);
         if (!query.PathCrossesExitRange(waypoints, to))
             return request.Precise || request.Goal == WalkGoal.AvoidCircle ? waypoints :
