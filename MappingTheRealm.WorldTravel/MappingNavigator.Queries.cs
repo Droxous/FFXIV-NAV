@@ -125,11 +125,11 @@ internal partial class MappingNavigator
         finally { GlobalState.End(); }
     }
 
-    internal string GetRouteRuntimeDiagnostics(uint territoryId, ulong excluded)
+    internal string GetRouteRuntimeDiagnostics(uint territoryId, ulong[] excluded)
     {
         try
         {
-            var runtime = new RuntimeQueryContext { CurrentTerritory = territoryId, ExcludedWarp = excluded };
+            var runtime = new RuntimeQueryContext { CurrentTerritory = territoryId, ExcludedWarps = excluded };
             ClientStructsRuntime.PopulateRuntimeState(this, runtime);
             GlobalState.Begin(runtime);
             return FormatRouteRuntime(runtime);

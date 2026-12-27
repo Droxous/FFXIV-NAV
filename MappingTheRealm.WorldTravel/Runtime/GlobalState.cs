@@ -23,7 +23,10 @@ internal class RuntimeQueryContext
     public HashSet<uint> ChocoboPorterUnlockedStandIds = new();
     public HashSet<uint> VisibleWarpOwnerIds = new();
     public HashSet<(ushort Id, ushort Phase)>? ActiveFestivals;
-    public ulong ExcludedWarp;
+    /// <summary>Exits, warps, shards and aetherytes that failed during this trip.</summary>
+    public ulong[] ExcludedWarps = [];
+    internal bool Excludes(ulong transition) => Array.IndexOf(ExcludedWarps, transition) >= 0;
+    internal static ulong AetheryteTransition(uint aetheryteId) => (ulong)(uint.MaxValue - 1) << 32 | aetheryteId;
     public Dictionary<uint, int> MountSpeedLevels = new();
     public ushort WksDevGrade;
     public uint WksFunctionTerritoryId;
@@ -67,7 +70,7 @@ internal class RuntimeQueryContext
         ChocoboPorterUnlockedStandIds = new HashSet<uint>(ChocoboPorterUnlockedStandIds),
         VisibleWarpOwnerIds = new HashSet<uint>(VisibleWarpOwnerIds),
         ActiveFestivals = ActiveFestivals is null ? null : new(ActiveFestivals),
-        ExcludedWarp = ExcludedWarp,
+        ExcludedWarps = ExcludedWarps,
         MountSpeedLevels = new Dictionary<uint, int>(MountSpeedLevels),
         WksDevGrade = WksDevGrade,
         WksFunctionTerritoryId = WksFunctionTerritoryId,

@@ -96,7 +96,7 @@ internal sealed partial class RouteExecutor : IDisposable
         Vector3 start,
         uint targetTerritoryId,
         CancellationToken cancellationToken,
-        ulong excludedWarp,
+        ulong[] excludedWarps,
         TerritoryApproach? approachArea)
     {
         if (routeFlightChecks is { } checks)
@@ -104,7 +104,7 @@ internal sealed partial class RouteExecutor : IDisposable
         var started = await BeginRouteWithLiveChecksAsync(
             startTerritoryId, start, targetTerritoryId, null, null,
             (snapshot, reachable, _, _) => core.BeginExecutionToTerritory(
-                snapshot, startTerritoryId, start, targetTerritoryId, reachable, excludedWarp, approachArea),
+                snapshot, startTerritoryId, start, targetTerritoryId, reachable, excludedWarps, approachArea),
             cancellationToken).ConfigureAwait(false);
         await ResetExecutionStateAsync(started, cancellationToken).ConfigureAwait(false);
         return started;
@@ -116,7 +116,7 @@ internal sealed partial class RouteExecutor : IDisposable
         uint goalTerritoryId,
         Vector3 goal,
         CancellationToken cancellationToken,
-        ulong excludedWarp,
+        ulong[] excludedWarps,
         Predicate<Vector3>? areaContains, bool transportOnly)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -187,7 +187,7 @@ internal sealed partial class RouteExecutor : IDisposable
                             terminalInteractableBaseId);
                     return startedLanding;
                 }
-                if (terminal && excludedWarp != 0 && (uint)excludedWarp == 0 &&
+                if (terminal && excludedWarps.Any(x => x != 0 && (uint)x == 0) &&
                     await TryBeginDryInteractionApproachAsync(startTerritoryId, start, goal, queryCancellation.Token)
                         .ConfigureAwait(false))
                     return true;
@@ -323,7 +323,7 @@ internal sealed partial class RouteExecutor : IDisposable
                 startTerritoryId, start, goalTerritoryId, goal, directGoalReachable,
                 (snapshot, reachable, goalReachable, directReachable) => core.BeginExecution(
                     snapshot, startTerritoryId, start, goalTerritoryId, goal,
-                    reachable, goalReachable, directReachable, directFlightLength, directWalkLength, excludedWarp),
+                    reachable, goalReachable, directReachable, directFlightLength, directWalkLength, excludedWarps),
                 queryCancellation.Token).ConfigureAwait(false);
             if (!started)
                 Svc.Log.Information("MappingTheRealm no-route checks: direct walk={Walk}, partial endpoint={PartialEnd}, direct flight length={FlightLength}, flight enabled={FlightEnabled}, interactable={BaseId}, local approach={Approach}",

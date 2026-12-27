@@ -119,7 +119,7 @@ internal partial class PathfindGraph
                 TravelMode.Aethernet, NodeType.OccultAethernet,
                 $"{source.Node.MetadataId}:{target.PlaceNameId}:occult",
                 () => GlobalState.Current is { } state && source.IsAttuned(state) && target.IsAttuned(state) &&
-                    state.ExcludedWarp != ((ulong)uint.MaxValue << 32 | source.Node.MetadataId)));
+                    !state.Excludes((ulong)uint.MaxValue << 32 | source.Node.MetadataId)));
             EdgeCount++;
         }
     }
@@ -138,7 +138,7 @@ internal partial class PathfindGraph
                     continue;
                 _adjacency[source].Add(new GraphEdge(arrival, MappingNavigator.TravelCostModel.AethernetFixedCost,
                     TravelMode.Aethernet, NodeType.FirmamentAethernet, $"{shard.Source.MetadataId}:{target.PlaceNameId}:firmament",
-                    () => GlobalState.Current?.ExcludedWarp != ((ulong)uint.MaxValue << 32 | shard.Source.MetadataId)));
+                    () => GlobalState.Current?.Excludes((ulong)uint.MaxValue << 32 | shard.Source.MetadataId) != true));
                 EdgeCount++;
             }
         }
@@ -166,7 +166,7 @@ internal partial class PathfindGraph
         _adjacency[source].Add(new GraphEdge(target, MappingNavigator.TravelCostModel.WarpNpcFixedCost,
             TravelMode.Warp, NodeType.PopRange, $"{warpId}:{sourceId}:aetheryte",
             () => crystal.IsAttuned && warp.IsUnlocked &&
-                GlobalState.Current?.ExcludedWarp != ((ulong)warpId << 32 | sourceId)));
+                GlobalState.Current?.Excludes((ulong)warpId << 32 | sourceId) != true));
         EdgeCount++;
     }
 
@@ -214,7 +214,7 @@ internal partial class PathfindGraph
                         arrivalNodeId, MappingNavigator.TravelCostModel.AethernetFixedCost,
                         TravelMode.Aethernet, NodeType.Aethernet,
                         metadataId, sourceIsHousing ? null : () => src.IsAttuned && tgt.IsAttuned &&
-                            GlobalState.Current?.ExcludedWarp != ((ulong)uint.MaxValue << 32 | src.Id)));
+                            GlobalState.Current?.Excludes((ulong)uint.MaxValue << 32 | src.Id) != true));
                     EdgeCount++;
                 }
             }
@@ -324,8 +324,8 @@ internal partial class PathfindGraph
                     result[exitId] = list;
                 }
                 var exitAvailable = exit.Value.AvailabilityCheck;
-                list.Add((popId, exit.Key, () => GlobalState.Current?.ExcludedWarp != exit.Key &&
-                    GlobalState.Current?.ExcludedWarp != ((ulong)pop.Id << 32) &&
+                list.Add((popId, exit.Key, () => GlobalState.Current?.Excludes(exit.Key) != true &&
+                    GlobalState.Current?.Excludes((ulong)pop.Id << 32) != true &&
                     (exitAvailable is null || exitAvailable())));
             }
         }

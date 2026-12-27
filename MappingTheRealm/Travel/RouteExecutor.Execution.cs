@@ -405,7 +405,7 @@ internal sealed partial class RouteExecutor : IDisposable
         {
             if (IsTerminalInteractable(command.TargetTerritoryId, command.Position) && Svc.Objects.LocalPlayer is { } player)
                 IsTerminalInteractionReady(player.Position, "after move failure", logRejected: true);
-            var reason = outcome.UnavailableWarp != 0 && outcome.FailureReason is null
+            var reason = outcome.UnavailableWarp != 0 && outcome.FailureReason is null && command.Type != MappingCommandType.Teleport
                 ? $"Warp {outcome.UnavailableWarp >> 32} is unavailable. Object {unchecked((uint)outcome.UnavailableWarp)} was missing or untargetable at the approach."
                 : outcome.FailureReason ?? command.Type switch
             {

@@ -14,7 +14,7 @@ internal sealed partial class RouteExecutor
 {
     private MappingConfiguration movementConfiguration = null!;
     private uint diagnosticsTerritory;
-    private ulong diagnosticsExcludedTransition;
+    private ulong[] diagnosticsExcludedTransitions = [];
     private string? lastRouteDiagnostics;
 
     internal TravelReport? ActiveReport { private get; set; }
@@ -63,7 +63,7 @@ internal sealed partial class RouteExecutor
     private static bool RouteDiagnosticsEnabled =>
         Serilog.Log.IsEnabled(LogEventLevel.Debug) && Svc.Log.Logger.IsEnabled(LogEventLevel.Debug);
 
-    internal async Task LogRouteSnapshotAsync(string stage, CancellationToken token, ulong excluded = 0)
+    internal async Task LogRouteSnapshotAsync(string stage, CancellationToken token, ulong[]? excluded = null)
     {
         if (!RouteDiagnosticsEnabled && ActiveReport == null)
             return;
@@ -86,7 +86,7 @@ internal sealed partial class RouteExecutor
         }
     }
 
-    private void LogRouteSnapshot(string stage, ulong excluded = 0)
+    private void LogRouteSnapshot(string stage, ulong[]? excluded = null)
     {
         if (disposed || !RouteDiagnosticsEnabled)
             return;
@@ -97,7 +97,7 @@ internal sealed partial class RouteExecutor
             diagnosticsTerritory = 0;
         }
         if (stage is "start" or "replan")
-            diagnosticsExcludedTransition = excluded;
+            diagnosticsExcludedTransitions = excluded ?? [];
         if (Svc.Objects.LocalPlayer is not { } player || Svc.Condition[ConditionFlag.BetweenAreas] ||
             Svc.Condition[ConditionFlag.BetweenAreas51])
             return;
@@ -118,7 +118,7 @@ internal sealed partial class RouteExecutor
                 $"live=[mountAllowed={CanMountHere()},flightAllowed={TravelPlayer.CanFly}," +
                 $"diveUnlocked={DiveMovement.IsUnlocked()},swimming={Svc.Condition[ConditionFlag.Swimming]}," +
                 $"diving={Svc.Condition[ConditionFlag.Diving]},inCombat={Svc.Condition[ConditionFlag.InCombat]}]; " +
-                core.GetRouteRuntimeDiagnostics(territory, stage == "preview" ? 0 : diagnosticsExcludedTransition);
+                core.GetRouteRuntimeDiagnostics(territory, stage == "preview" ? [] : diagnosticsExcludedTransitions);
             if (stage == "failure" && detail == lastRouteDiagnostics)
                 return;
             if (stage != "preview")

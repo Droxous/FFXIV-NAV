@@ -74,7 +74,7 @@ internal record WarpInstance(Location Location, uint OwnerId, string OwnerType, 
     internal bool IsAvailable(uint warpId)
     {
         var runtime = GlobalState.Current;
-        return runtime is null || (IsShown && (runtime.ExcludedWarp != ((ulong)warpId << 32 | OwnerId)) &&
+        return runtime is null || (IsShown && !runtime.Excludes((ulong)warpId << 32 | OwnerId) &&
             (FestivalId == 0 || runtime.CurrentTerritory != Location.TerritoryId || runtime.ActiveFestivals is null ||
              runtime.ActiveFestivals.Contains((FestivalId, FestivalPhase))));
     }

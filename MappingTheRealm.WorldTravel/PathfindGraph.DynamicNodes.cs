@@ -105,7 +105,8 @@ internal partial class PathfindGraph
 
         foreach (var aetheryte in nav.GetMainAetherytes().Values)
         {
-            if (MappingConfig.ExcludedAetheryteIds.Contains(aetheryte.Id)) continue;
+            if (MappingConfig.ExcludedAetheryteIds.Contains(aetheryte.Id) ||
+                state.Excludes(RuntimeQueryContext.AetheryteTransition(aetheryte.Id))) continue;
             if (!aetheryte.IsAetheryte || !aetheryte.IsAttuned) continue;
             if (!aetheryte.TryGetGilCost(out var gilCost)) continue;
             if (gilCost > (ulong)Math.Max(0L, state.Gil - Math.Max(0, MappingConfig.MinimumGilReserve))) continue;

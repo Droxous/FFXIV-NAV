@@ -32,9 +32,9 @@ internal sealed partial class MappingTheRealmCore
 
     internal bool BeginExecutionToTerritory(
         RuntimeQueryContext snapshot, uint startTerritory, Vector3 start, uint targetTerritory,
-        int[]? reachableNodeIds, ulong excludedWarp, TerritoryApproach? approachArea) =>
+        int[]? reachableNodeIds, ulong[] excludedWarps, TerritoryApproach? approachArea) =>
         execution.Begin(PlanPathToTerritory(snapshot, startTerritory, start, targetTerritory,
-            reachableNodeIds, excludedWarp, approachArea));
+            reachableNodeIds, excludedWarps, approachArea));
 
     internal bool BeginLocalExecution(
         RuntimeQueryContext snapshot, uint territoryId, Vector3 start, Vector3 goal, float pathLength)
@@ -61,9 +61,9 @@ internal sealed partial class MappingTheRealmCore
     internal bool BeginExecution(
         RuntimeQueryContext snapshot, uint startTerritory, Vector3 start, uint goalTerritory, Vector3 goal,
         int[]? reachableNodeIds = null, int[]? goalReachableNodeIds = null, bool? directGoalReachable = null,
-        float? directFlightLength = null, float? directWalkLength = null, ulong excludedWarp = 0) =>
+        float? directFlightLength = null, float? directWalkLength = null, ulong[]? excludedWarps = null) =>
         execution.Begin(PlanPath(snapshot, startTerritory, start, goalTerritory, goal, reachableNodeIds,
-            goalReachableNodeIds, directGoalReachable, directFlightLength, directWalkLength, excludedWarp));
+            goalReachableNodeIds, directGoalReachable, directFlightLength, directWalkLength, excludedWarps));
 
     internal ReachabilityProbe[] GetReachabilityProbes(uint territoryId) => navigator.GetReachabilityProbes(territoryId)
         .Select(probe => new ReachabilityProbe(probe.NodeId, probe.Position, probe.Flags)).ToArray();
@@ -166,7 +166,7 @@ internal sealed partial class MappingTheRealmCore
     internal (int Nodes, int Edges) GetGraphSummary() => (navigator.Graph.NodeCount, navigator.Graph.EdgeCount);
     internal int AdvanceTalk() => AddonRuntime.AdvanceTalk();
 
-    internal string GetRouteRuntimeDiagnostics(uint territoryId, ulong excluded) =>
+    internal string GetRouteRuntimeDiagnostics(uint territoryId, ulong[] excluded) =>
         navigator.GetRouteRuntimeDiagnostics(territoryId, excluded);
 
     internal string GetWksRuntimeDiagnostics(uint territoryId) => navigator.GetWksRuntimeDiagnostics(territoryId);

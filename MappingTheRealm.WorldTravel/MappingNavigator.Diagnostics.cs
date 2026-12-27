@@ -27,7 +27,7 @@ internal partial class MappingNavigator
             var attunement = a.IsHousingAethernet ? "housing" : a.IsAttuned ? "attuned" : "unattuned";
             if (!a.IsAetheryte)
                 return $"{a.Id}:shard/{attunement}";
-            var destination = MappingConfig.ExcludedAetheryteIds.Contains(a.Id) ? "excluded"
+            var destination = MappingConfig.ExcludedAetheryteIds.Contains(a.Id) || state.Excludes(RuntimeQueryContext.AetheryteTransition(a.Id)) ? "excluded"
                 : !a.TryGetGilCost(out var fare) ? "absent from cached Teleport list"
                 : fare > (ulong)System.Math.Max(0L, state.Gil - System.Math.Max(0, MappingConfig.MinimumGilReserve))
                     ? "fare exceeds budget" : $"fare={fare}";
@@ -53,7 +53,7 @@ internal partial class MappingNavigator
                 var reason = !MappingConfig.UseWarps ? "disabled in route settings"
                     : warp.WarpLogicRowId == 2 ? "excluded by warp data"
                     : warp.PopRange?.Location is null ? "no mapped arrival"
-                    : state.ExcludedWarp == ((ulong)warp.Id << 32 | instance.OwnerId) ? "excluded for replan"
+                    : state.Excludes((ulong)warp.Id << 32 | instance.OwnerId) ? "excluded for replan"
                     : !instance.IsShown ? "hidden at this point of the story"
                     : !instance.IsAvailable(warp.Id) ? "inactive festival phase"
                     : state.PlayerLevel < warp.MinLevelRequirement ? "level requirement"
@@ -76,7 +76,7 @@ internal partial class MappingNavigator
         {
             var arrival = e.PopRange;
             var reason = arrival?.Location is null ? "no mapped arrival"
-                : state.ExcludedWarp == ((ulong)arrival.Id << 32) ? "excluded for replan"
+                : state.Excludes((ulong)arrival.Id << 32) ? "excluded for replan"
                 : !e.AvailabilityCheck() ? "unlock condition" : "conditions met";
             return $"{e.Id}->T{e.ToTerritory}:{reason}";
         }) ?? [];
@@ -91,7 +91,7 @@ internal partial class MappingNavigator
             $"cosmicGrade={state.WksDevGrade},cosmicStateTerritory={state.WksFunctionTerritoryId}," +
             $"cosmicShards=[{string.Join(",", wks)}],occultStateLoaded={state.OccultAethernetAttunements.HasValue}," +
             $"occultShards=[{string.Join(",", occult)}]; porters=[{string.Join(",", porters)}]; " +
-            $"excludedTransition={state.ExcludedWarp:X}; warps=[{string.Join(",", warps)}]; " +
+            $"excludedTransitions=[{string.Join(",", state.ExcludedWarps.Select(x => x.ToString("X")))}]; warps=[{string.Join(",", warps)}]; " +
             $"portals=[{string.Join(",", portals)}]; exits=[{string.Join(",", exits)}]; " +
             $"quests=[{string.Join(",", quests.Where(id => id != 0).Order().Select(id =>
                 $"{id}:{(state.CompletedQuestIds.Contains(id) ? "complete" : state.ActiveQuestSequences.TryGetValue(id, out var seq) ? $"seq={seq}" : "inactive")}"))}]";

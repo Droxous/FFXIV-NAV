@@ -90,7 +90,7 @@ internal sealed partial class RouteExecutor
             }).WaitAsync(token).ConfigureAwait(false);
             await ResetExecutionStateAsync(started, token).ConfigureAwait(false);
             return started;
-        }, type.ToString(), token).ConfigureAwait(false);
+        }, type.ToString(), token, mayExclude: false).ConfigureAwait(false);
     }
 
     internal async Task EnterHousingAsync(uint territory, int ward, int plot, int room, CancellationToken token,

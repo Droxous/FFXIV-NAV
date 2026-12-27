@@ -6,6 +6,7 @@ using Dalamud.Game.ClientState.Conditions;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using MappingTheRealm.Runtime;
+using MappingTheRealm.WorldTravel.Runtime;
 using NativeCharacter = FFXIVClientStructs.FFXIV.Client.Game.Character.Character;
 
 namespace MappingTheRealm;
@@ -66,9 +67,11 @@ internal sealed partial class RouteExecutor
                     return;
                 outcome.Failed = true;
                 outcome.FailureReason = "The client does not allow a teleport from the current area or state.";
+                outcome.UnavailableWarp = RuntimeQueryContext.AetheryteTransition(command.PrimaryId);
                 return;
             }
             outcome.Failed = !commandIssued;
+            if (outcome.Failed) outcome.UnavailableWarp = RuntimeQueryContext.AetheryteTransition(command.PrimaryId);
             commandStarted = DateTime.UtcNow;
         }
         else
@@ -170,6 +173,9 @@ internal sealed partial class RouteExecutor
                 : TeleportTiming.GetFailure(now - commandStarted, idle, commandPhase != 0,
                     zoningStarted, ticketPromptOpen);
             outcome.Failed = outcome.FailureReason is not null;
+            // The game never even started it. An interrupted cast is not the fault of the aetheryte, the player may have moved.
+            if (outcome.Failed && !inCombat && !zoningStarted && !rejectedWhileOccupied && !teleportSawTicketPrompt && commandPhase == 0)
+                outcome.UnavailableWarp = RuntimeQueryContext.AetheryteTransition(command.PrimaryId);
             if (outcome.Failed && inCombat) outcome.FailureCode = "InCombat";
             if (outcome.Failed && !inCombat)
             {

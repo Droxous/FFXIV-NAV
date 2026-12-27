@@ -679,14 +679,15 @@ internal sealed partial class RouteExecutor : IDisposable
         }
     }
 
-    private async Task ExecuteWithWarpRetryAsync(uint from, Vector3 start, Func<uint, Vector3, ulong, Task<bool>> begin,
-        string destination, CancellationToken token)
+    private async Task ExecuteWithWarpRetryAsync(uint from, Vector3 start, Func<uint, Vector3, ulong[], Task<bool>> begin,
+        string destination, CancellationToken token, bool mayExclude = true)
     {
         RouteStepFailedException? unavailable = null;
         RouteStepFailedException? failedArrival = null;
         var replannedArrivals = new HashSet<MappingCommandType>();
         replannedAfterRestriction = false;
         uint diveArrival = 0;
+        var exclusions = new MappingTheRealm.Runtime.TripExclusions();
         var stopVersion = Volatile.Read(ref routeStopVersion);
         TaskCompletionSource<uint>? completion = null;
         routeFlightChecks = new FlightRouteChecks(rejectedFlights)
@@ -706,7 +707,10 @@ internal sealed partial class RouteExecutor : IDisposable
                 routeCompletion = completion;
                 try
                 {
-                    var excluded = unavailable?.UnavailableWarp ?? ((ulong)diveArrival << 32);
+                    if (!exclusions.NextPlan())
+                        throw new RouteStepFailedException(
+                            $"{(unavailable ?? failedArrival)?.Message} The trip was planned {exclusions.Plans} times without arriving.");
+                    var excluded = exclusions.Current;
                     var planning = System.Diagnostics.Stopwatch.StartNew();
                     RecordRouteActivity("Planning route", $"From {TerritoryLabels.ForLog(from)} {start} to {destination}");
                     initialFlight = null;
@@ -716,7 +720,7 @@ internal sealed partial class RouteExecutor : IDisposable
                     var planned = await SprintWaitFilter.PlanAsync(routeFlightChecks, () => begin(source, origin, excluded))
                         .ConfigureAwait(false);
                     Svc.Log.Information("MappingTheRealm {Planning:l} took {PlanningMs:F1} ms from {From:l} to {Destination:l}: {Outcome:l}",
-                        excluded == 0 && failedArrival is null ? "planning" : "replanning", planning.Elapsed.TotalMilliseconds,
+                        excluded.Length == 0 && failedArrival is null ? "planning" : "replanning", planning.Elapsed.TotalMilliseconds,
                         TerritoryLabels.ForLog(from), destination, planned ? "route found" : "no route");
                     if (!planned)
                         throw (unavailable ?? failedArrival) is not { } previousFailure
@@ -727,6 +731,7 @@ internal sealed partial class RouteExecutor : IDisposable
                     if (diveArrival != 0)
                         throw new InvalidOperationException("Another underwater exit was reached while replanning the local approach.");
                     diveArrival = arrival;
+                    exclusions.AddArrival((ulong)arrival << 32);
                     RecordRouteActivity("Replanning after underwater exit", $"Arrival {arrival}");
                     Svc.Log.Information("MappingTheRealm replanning on dry ground after underwater exit arrival {ArrivalId}", arrival);
                 }
@@ -750,7 +755,7 @@ internal sealed partial class RouteExecutor : IDisposable
                     RecordRouteActivity("Replanning after leaving a restricted subarea", error.Message);
                     Svc.Log.Information("MappingTheRealm replanning after leaving a restricted subarea");
                 }
-                catch (RouteStepFailedException error) when (unavailable is null && error.UnavailableWarp != 0)
+                catch (RouteStepFailedException error) when (mayExclude && exclusions.Add(error.UnavailableWarp))
                 {
                     unavailable = error;
                     RecordRouteActivity("Replanning around a failed transition", error.Message);
@@ -761,7 +766,7 @@ internal sealed partial class RouteExecutor : IDisposable
                 start = position ?? throw new InvalidOperationException("The local player is not available.");
                 localInteractionApproach = null;
                 terminalInteractionObjectId = 0;
-                await LogRouteSnapshotAsync("replan", token, unavailable?.UnavailableWarp ?? ((ulong)diveArrival << 32))
+                await LogRouteSnapshotAsync("replan", token, exclusions.Current)
                     .ConfigureAwait(false);
             }
         }

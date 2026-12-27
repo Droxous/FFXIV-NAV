@@ -33,20 +33,20 @@ internal sealed partial class MappingTheRealmCore
     private List<PathStep> PlanPath(
         RuntimeQueryContext snapshot, uint startTerritory, Vector3 start, uint goalTerritory, Vector3 goal,
         int[]? reachableNodeIds, int[]? goalReachableNodeIds, bool? directGoalReachable,
-        float? directFlightLength, float? directWalkLength, ulong? excludedWarp = null)
+        float? directFlightLength, float? directWalkLength, ulong[]? excludedWarps = null)
     {
         var runtime = PrepareRuntime(snapshot, startTerritory, start, reachableNodeIds, goalReachableNodeIds, directGoalReachable);
-        if (excludedWarp is { } excluded) runtime.ExcludedWarp = excluded;
+        if (excludedWarps is { } excluded) runtime.ExcludedWarps = excluded;
         return navigator.PlanPath(runtime, Node(startTerritory, start), Node(goalTerritory, goal),
             directFlightLength, directGoalReachable == true && directWalkLength is >= 0 ? directWalkLength : null);
     }
 
     private List<PathStep> PlanPathToTerritory(
         RuntimeQueryContext snapshot, uint startTerritory, Vector3 start, uint goalTerritory,
-        int[]? reachableNodeIds, ulong? excludedWarp = null, TerritoryApproach? approachArea = null)
+        int[]? reachableNodeIds, ulong[]? excludedWarps = null, TerritoryApproach? approachArea = null)
     {
         var runtime = PrepareRuntime(snapshot, startTerritory, start, reachableNodeIds);
-        if (excludedWarp is { } excluded) runtime.ExcludedWarp = excluded;
+        if (excludedWarps is { } excluded) runtime.ExcludedWarps = excluded;
         return navigator.PlanPathToTerritory(runtime, Node(startTerritory, start), goalTerritory, approachArea);
     }
 
