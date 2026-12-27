@@ -4,6 +4,8 @@
     <AssemblyName>TirelessNavigation</AssemblyName>
     <PathMap Condition="'$(Configuration)' == 'Release' and '$(PathMap)' == ''">$([System.IO.Path]::GetDirectoryName('$(MSBuildProjectDirectory)'))=/_</PathMap>
     <Version>2.0.0.0</Version>
+    <!-- Problem reports show which build it was, when the build passes SourceRevisionId. -->
+    <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
     <IconUrl>https://raw.githubusercontent.com/Droxous/FFXIV-NAV/main/icon_dalamud.png</IconUrl>
     <AllowedReferenceRelatedFileExtensions Condition="'$(Configuration)' == 'Release'">.dll.config</AllowedReferenceRelatedFileExtensions>
   </PropertyGroup>
