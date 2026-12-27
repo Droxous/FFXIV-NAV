@@ -25,6 +25,8 @@ internal readonly record struct WaypointPassage(int Passed, bool InRange = false
         var start = previous;
         var flat = route.Flat;
         if (flat) current.Y = start.Y = 0;
+        // Something keeps the character from getting any closer, so close has to be good enough.
+        var held = Vector3.Distance(position, previous) < (float)delta.TotalSeconds;
         for (int i = 0; i < path.Length; ++i)
         {
             ref readonly var point = ref path[i];
@@ -64,7 +66,7 @@ internal readonly record struct WaypointPassage(int Passed, bool InRange = false
 
             var target = point.Position;
             if (flat) target.Y = 0;
-            var radius = point.BlendGround ? Math.Min(tolerance, GroundRoute.TurnTolerance) : tolerance;
+            var radius = point.BlendGround || point.NearWall && !last && !held ? Math.Min(tolerance, GroundRoute.TurnTolerance) : tolerance;
             if (nearTransfer && route.Jump == i + 1 && point.Transfer == null && !point.BlendGround &&
                 Vector3.Distance(position, path[i + 1].Position) <= GroundTiles.Body.Radius)
                 radius = GroundTiles.Body.Radius;
