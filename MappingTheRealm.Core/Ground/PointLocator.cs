@@ -199,6 +199,74 @@ public sealed class PointLocator
         return !probe.Found;
     }
 
+    /// <summary>The free space around a point on the mesh, up to a limit.</summary>
+    /// <param name="Room">Distance the character can go at least before its body touches a wall or its center is over a drop.</param>
+    /// <param name="Ledge">Distance to the nearest drop only.</param>
+    /// <param name="Away">Horizontal direction away from the nearest end of the mesh.</param>
+    internal readonly record struct Space(float Room, float Ledge, Vector2 Away);
+
+    internal Space SpaceAt(Vector3 point, float limit)
+    {
+        var probe = new SpaceProbe(this, new(point.X, point.Z), limit);
+        VisitWithin(point, limit + SpaceProbe.Overhang, 0.6f, ref probe);
+        return new(probe.Room, probe.Ledge, probe.Away);
+    }
+
+    private struct SpaceProbe(PointLocator locator, Vector2 position, float limit) : IPointVisitor
+    {
+        // Far enough to get past the seam between two tiles, but not across the thinnest wall.
+        private const float Beyond = 0.05f;
+        private const float Step = 0.5f;
+        // The body is still held up this far past an edge, so the mesh goes on beyond it.
+        internal const float Overhang = 0.35f;
+        public float Room = limit, Ledge = limit;
+        public Vector2 Away;
+
+        public readonly bool Accept(long poly) => true;
+
+        public bool Visit(long poly, Vector3 point, float distanceSquared)
+        {
+            var tile = locator.tiles[PolyRef.Tile(poly)];
+            var p = PolyRef.Poly(poly);
+            for (var e = 0; e < tile.EdgeCount(p); e++)
+            {
+                var kind = tile.EdgeKinds[tile.PolyStart[p] + e];
+                if (kind == EdgeKind.Internal) continue;
+                var (a, b) = (tile.VertexOf(p, e), tile.VertexOf(p, e + 1));
+                var start = new Vector2(tile.X[a], tile.Z[a]);
+                var delta = new Vector2(tile.X[b], tile.Z[b]) - start;
+                // Most edges are too far away to matter, which is quick to tell.
+                var reach = kind == EdgeKind.Ledge ? Ledge + Overhang : Room;
+                var squared = delta.LengthSquared();
+                if (squared < 1e-8f) continue;
+                var part = Math.Clamp(Vector2.Dot(position - start, delta) / squared, 0, 1);
+                if (Vector2.DistanceSquared(position, start + part * delta) >= reach * reach) continue;
+                var length = MathF.Sqrt(squared);
+                var along = Math.Clamp(Vector2.Dot(position - start, delta) / length, 0, length);
+                var nearest = start + delta / length * along;
+                var apart = Vector2.Distance(position, nearest);
+                var distance = kind == EdgeKind.Ledge ? MathF.Max(0, apart - Overhang) : apart;
+                if (distance >= (kind == EdgeKind.Ledge ? Ledge : Room)) continue;
+                var middle = Vector2.Zero;
+                for (var i = 0; i < tile.EdgeCount(p); i++)
+                    middle += new Vector2(tile.X[tile.VertexOf(p, i)], tile.Z[tile.VertexOf(p, i)]);
+                middle /= tile.EdgeCount(p);
+                var inward = new Vector2(-delta.Y, delta.X) / length;
+                if (Vector2.Dot(middle - start, inward) < 0) inward = -inward;
+                // Not at the very end of the edge, where another edge takes over.
+                var probe = start + delta / length * Math.Clamp(along, MathF.Min(Beyond, length / 2), MathF.Max(length - Beyond, length / 2))
+                    - inward * Beyond;
+                var height = locator.HeightAt(poly, nearest.X, nearest.Y);
+                if (locator.Locate(new(probe.X, height, probe.Y), Step) != PolyRef.None) continue;
+                if (kind == EdgeKind.Ledge) Ledge = distance;
+                if (distance >= Room) continue;
+                Room = distance;
+                Away = apart > 0.01f ? (position - nearest) / apart : inward;
+            }
+            return false;
+        }
+    }
+
     private struct BoundaryProbe(NavTile[] tiles, Vector2 position, float ledgeSquared, float wallSquared) : IPointVisitor
     {
         public bool Found;

@@ -406,6 +406,9 @@ public static partial class GroundRoutes
             AdjustLandingCorners(points, transfers!, plans, collision, body);
             points = RemoveBlockedApproachCorners(points, transfers!, collision, body);
         }
+        var (wide, wideTransfers) = (points, transfers);
+        RouteRoom.Widen(ref wide, ref wideTransfers, locator);
+        if (!CrossesAny(wide, blocked) || CrossesAny(points, blocked)) (points, transfers) = (wide, wideTransfers);
         path = path with { Transfers = transfers };
         if (Vector3.DistanceSquared(end, to) > 0.01f * 0.01f)
         {
@@ -424,6 +427,13 @@ public static partial class GroundRoutes
                 crosses = CrossesAny(a, b - a, blocked, tileCount);
         }
         return (points, length, crosses);
+    }
+
+    private static bool CrossesAny(Vector3[] points, IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked)
+    {
+        for (var i = 1; i < points.Length; i++)
+            if (CrossesChange(points[i - 1], points[i], blocked)) return true;
+        return false;
     }
 
     public static bool CrossesChange(Vector3 from, Vector3 to, IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked)
