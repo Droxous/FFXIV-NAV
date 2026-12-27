@@ -5,6 +5,7 @@ using MappingTheRealm.Navigation.Movement;
 using MappingTheRealm.Navigation.NavVolume;
 using System.Linq;
 using MappingTheRealm.Navigation.Terrain;
+using MappingTheRealm.Runtime;
 using MappingTheRealm.Scene;
 using System;
 using System.Collections.Generic;
@@ -152,8 +153,12 @@ public sealed partial class TerritoryNavigation
         }
         if (water == WaterLeg.Underwater)
         {
-            var swim = query.PathfindVolume(request.From, request.To, UseRaycasts, cancel);
-            if (GroundRoutes.StaysInWater(ranges!, request.From, swim)) return swim;
+            var swim = AroundStuckArea(request.StuckArea, (center, radius) =>
+            {
+                var path = query.PathfindVolume(request.From, request.To, UseRaycasts, cancel, center, radius);
+                return GroundRoutes.StaysInWater(ranges!, request.From, path) ? path : [];
+            });
+            if (swim.Count > 0) return swim;
             if (!request.Flying) return [];
             return DiveRoute(query, ranges!, request, true, cancel, resurface: true) ?? [];
         }
@@ -164,9 +169,21 @@ public sealed partial class TerritoryNavigation
             return Walk(request, snapshot!, query, cancel);
         if (request.ExitRangeId != 0)
             return query.PathfindVolumeToExitRange(request.From, request.To, request.ExitRangeId, UseRaycasts, cancel);
+        if (request.AvoidCenter == null)
+            return AroundStuckArea(request.StuckArea, (center, radius) => query.PathfindVolume(request.From, request.To, UseRaycasts, cancel,
+                center, radius, GroundLanding(), BodySweep(), airborneStart: request.AirborneStart));
         return query.PathfindVolume(request.From, request.To, UseRaycasts, cancel,
             request.AvoidCenter, request.AvoidRadius, GroundLanding(), BodySweep(),
-            request.AvoidCenter == null ? null : Array.FindAll(Restrictions, a => a.Flight && a.Penalty == 0), request.AirborneStart);
+            Array.FindAll(Restrictions, a => a.Flight && a.Penalty == 0), request.AirborneStart);
+    }
+
+    /// <summary>Plans around the place where the flight got stuck, or past it when there is no other way.</summary>
+    private static List<Waypoint> AroundStuckArea(StuckCircle? area, Func<Vector3?, float, List<Waypoint>> plan)
+    {
+        if (area is { } stuck)
+            foreach (var scale in (ReadOnlySpan<float>)[1, 0.5f])
+                if (plan(stuck.Center, stuck.Radius * scale) is { Count: > 0 } around) return around;
+        return plan(null, 0);
     }
 
     private List<Waypoint> Walk(RouteRequest request, MeshSnapshot snapshot, FlightQuery query, CancellationToken cancel)

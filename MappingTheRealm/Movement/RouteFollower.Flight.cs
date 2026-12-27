@@ -1,12 +1,107 @@
 using Dalamud.Game.ClientState.Conditions;
 using MappingTheRealm.Navigation.Terrain;
+using MappingTheRealm.Runtime;
+using System;
 using System.Numerics;
 
 namespace MappingTheRealm.Navigation.Movement;
 
+// Getting unstuck in the air and under water: fly back the way the character came, then ask for a route around
+// that place. The current route stays in place meanwhile, so callers still see a move in progress.
 public sealed partial class RouteFollower
 {
+    private readonly StuckDetector flightStuck = new(4f);
+    private readonly FlownTrail flown = new();
+    private readonly FlightTrouble flightTrouble = new();
+    private FlyBack? flyBack;
+
+    /// <summary>The area that a new flight of this move should stay out of.</summary>
+    internal StuckCircle? FlightArea(Vector3 goal) => flightTrouble.Area(goal, moveId);
+    internal int FlightJoin(Vector3[] path) => flightTrouble.JoinAfter(path, moveId);
+
+    private static bool Airborne => !Riding && Any(ConditionFlag.InFlight, ConditionFlag.Diving) &&
+        !Any(ConditionFlag.BetweenAreas, ConditionFlag.BetweenAreas51, ConditionFlag.RidingPillion, ConditionFlag.UsingChocoboTaxi, ConditionFlag.BeingMoved);
+
     private static bool Free(WaypointKind kind) => kind is WaypointKind.None or WaypointKind.Default or WaypointKind.Unlandable;
+
+    private bool CanFlyBack => NavigationPreferences.Current.Movement is { StopOnStall: true, RetryOnStall: true } && MovementAllowed && !landing &&
+        !route.GroundLeg && !route.Flat && Free(route[0].Type) && !driver.UserInput && Airborne && !Held;
+
+    /// <summary>True after about four seconds of trying to fly without getting closer to the end of the route.</summary>
+    private bool FlewWithoutProgress(in MotionFrame frame)
+    {
+        if (!CanFlyBack)
+        {
+            flightStuck.Reset();
+            return false;
+        }
+        var position = frame.Position;
+        var remaining = 0f;
+        foreach (ref readonly var point in route.Remaining)
+        {
+            remaining += Vector3.Distance(position, point.Position);
+            position = point.Position;
+        }
+        return flightStuck.Observe(remaining, frame.Seconds);
+    }
+
+    /// <summary>Starts flying back, or gives up after too many tries. False when this is not a case for flying back.</summary>
+    private bool BeginFlyBack(in MotionFrame frame, Vector3 target)
+    {
+        if (!CanFlyBack || FlightTrouble.NearlyThere(frame.Position, route.ReplanGoal)) return false;
+        var position = frame.Position;
+        var heading = target - position;
+        flightStuck.Reset();
+        progress.ResetStall();
+        if (flightTrouble.Hit(position, heading, moveId) is not { } far)
+        {
+            Svc.Log.Warning("Stuck at {Position} in the air or water on the way to {Goal}: giving up", position, route.ReplanGoal);
+            LogTrouble("stuck again in the air or water", target);
+            LogGivingUp();
+            Stop();
+            OnGaveUp?.Invoke(position);
+            return true;
+        }
+
+        var way = flown.Back(position, far);
+        var end = way.Count > 0 ? way[^1] : position;
+        if (Horizontal(end, position) < far / 2 && territory.Query?.VolumeQuery is { } volume)
+            foreach (var point in FlightTrouble.WaysOut(end, heading, far))
+            {
+                if (Svc.Condition[ConditionFlag.Diving] && territory.Dive?.Divable(point) != true || !volume.ClearSteering(end, point)) continue;
+                way.Add(point);
+                break;
+            }
+        if (territory.Blocked(position, way.ConvertAll(p => new Waypoint(p)), true)) way.Clear();
+        Svc.Log.Information("Stuck at {Position} in the air or water on the way to {Goal}: flying back {Distance} yalms over {Count} points",
+            position, route.ReplanGoal, far, way.Count);
+        NavigationRecording.Active?.Record("Flying back", $"{far} yalms from {position}");
+        LogTrouble(FormattableString.Invariant($"stuck in the air or water, flies back up to {far:F1} yalms"), target);
+        stuckAt = position;
+        flyBack = new(way);
+        return true;
+    }
+
+    private void StepFlyBack(in MotionFrame frame, FlyBack way)
+    {
+        if (NavigationPreferences.Current.Movement.CancelOnInput && driver.UserInput)
+        {
+            Stop();
+            return;
+        }
+        var moved = Vector3.Distance(frame.Position, lastPosition ?? frame.Position);
+        lastPosition = frame.Position;
+        if (Airborne && !Held && MovementAllowed && way.Next(frame.Position, frame.Seconds, moved) is { } target)
+        {
+            driver.Apply(frame.Position, target, WalkToggle.Leave, true, allowTakeoff: false);
+            return;
+        }
+
+        LogStep(FormattableString.Invariant($"flew back, now {Vector3.Distance(frame.Position, stuckAt):F1} yalms away"));
+        var interrupted = route;
+        Stop();
+        OnSteppedBack?.Invoke(interrupted);
+    }
 
     /// <summary>Where this flight ends or turns into something else, or null when the route is not a flight that can take off here.</summary>
     private Vector3? FlightEnd()

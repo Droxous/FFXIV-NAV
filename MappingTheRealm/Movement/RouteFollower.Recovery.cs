@@ -58,15 +58,17 @@ public sealed partial class RouteFollower
         if (zone != circlesFor.Territory)
         {
             trail.Clear();
+            flown.Clear();
             left = null;
         }
         if (zone != circlesFor.Territory || frame.Timestamp - circlesFor.At > CircleRefreshMs) RefreshStuckCircles(frame.Timestamp);
         seen = frame.Position;
         var (at, seconds) = (frame.Position, frame.Seconds);
-        Log(() => problems.Observe(zone, at, route.Count > 0 || back != null, seconds, DateTime.UtcNow));
+        Log(() => problems.Observe(zone, at, route.Count > 0 || back != null || flyBack != null, seconds, DateTime.UtcNow));
         JudgeJump(frame);
         var walking = OnGround && !frame.Jumping;
         trail.Observe(frame.Position, frame.Seconds, walking);
+        flown.Observe(frame.Position, frame.Seconds, Airborne);
         if (!walking || !spots.Walked(zone, frame.Position)) return;
         Svc.Log.Information("Got through a place at {Position} where it was stuck before, forgetting it", frame.Position);
         SaveMemory();

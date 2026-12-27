@@ -80,7 +80,11 @@ public sealed class MovementQueue : IDisposable, IReceiver
         if (NavigationPreferences.Current.Movement.RetryOnStall && Svc.Objects.LocalPlayer is { } player &&
             stallRetries.TryAgain(player.Position))
             MoveTo(dest, fly, range, true);
-        else follower.LogGivingUp();
+        else
+        {
+            follower.LogGivingUp();
+            if (Svc.Objects.LocalPlayer is { } stuck) OnGaveUp(stuck.Position);
+        }
     }
 
     // A route that got stuck, until the one replacing it is ready.
@@ -93,13 +97,14 @@ public sealed class MovementQueue : IDisposable, IReceiver
 
     private void OnSteppedBack(RouteCursor route)
     {
-        LastEvent = "Walked back";
+        LastEvent = route.Planar ? "Walked back" : "Flew back";
         NavigationRecording.Active?.Record(LastEvent, $"At {Svc.Objects.LocalPlayer?.Position} on the way to {route.ReplanGoal}");
         var goal = route.ReplanGoal;
         rest = [];
         if (route.SuppliedPath)
         {
-            var join = StuckDetour.JoinAfter(follower.LatestStuckPlace, route.Select(w => w.Position).ToArray());
+            var points = route.Select(w => w.Position).ToArray();
+            var join = route.Planar ? StuckDetour.JoinAfter(follower.LatestStuckPlace, points) : follower.FlightJoin(points);
             goal = route[join].Position;
             rest = route.Skip(join).ToList();
         }
@@ -241,7 +246,8 @@ public sealed class MovementQueue : IDisposable, IReceiver
         var exact = interrupted is { AllowStallRetry: false };
         return territory.QueryOwnGroundPath(Svc.Objects.LocalPlayer?.Position ?? default, dest, fly, range,
             excluded.Snapshot, excluded.Transfers, excluded.RetryFailedTransfer, excluded.Exhausted, token, rideAround: rideAround,
-            approachGate: !exact && mode == Mode.Walk && range == 0 && territory.HasDutyGates, useJumps: follower.UseJumps);
+            approachGate: !exact && mode == Mode.Walk && range == 0 && territory.HasDutyGates, useJumps: follower.UseJumps,
+            stuckArea: follower.FlightArea(dest));
     }
 
     internal async Task<GroundRoute?> PlanFacingWalk(Vector3 destination, float yaw, CancellationToken token)

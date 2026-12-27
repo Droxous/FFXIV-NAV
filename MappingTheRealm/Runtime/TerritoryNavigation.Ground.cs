@@ -121,7 +121,7 @@ public sealed partial class TerritoryNavigation
     internal async Task<List<Waypoint>> QueryOwnGroundPath(Vector3 from, Vector3 to, bool flying, float range = 0,
         MeshSnapshot? excludedSnapshot = null, FailedTransfer[]? excluded = null,
         bool retryFailedTransfer = false, FailedTransfer[]? exhausted = null, CancellationToken cancel = default, bool rideAround = false,
-        bool approachGate = false, bool useJumps = true)
+        bool approachGate = false, bool useJumps = true, StuckCircle? stuckArea = null)
     {
         var load = _active;
         if (useJumps && !flying && range <= 0 && !MountAccess.RidingBorrowedMount() &&
@@ -190,7 +190,7 @@ public sealed partial class TerritoryNavigation
             }
         }
         cancel.ThrowIfCancellationRequested();
-        var path = await QueuePath(load, new(from, to, flying, range, null, 0, 0, false) { ApproachGate = approachGate }, cancel).ConfigureAwait(false);
+        var path = await QueuePath(load, new(from, to, flying, range, null, 0, 0, false) { ApproachGate = approachGate, StuckArea = stuckArea }, cancel).ConfigureAwait(false);
         load!.Token.ThrowIfCancellationRequested();
         return path;
     }

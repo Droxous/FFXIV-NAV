@@ -35,7 +35,7 @@ public sealed partial class RouteFollower : IDisposable
     internal (Vector3 Target, float Scale, bool Walking) RecordedInput => driver.RecordedInput;
     internal string TransferStatus => transfers.Status;
     internal bool WaitingForSprint => transfers.WaitingForSprint;
-    internal string RecoveryStatus => back != null ? "Walking back" : recovery.Status;
+    internal string RecoveryStatus => back != null ? "Walking back" : flyBack != null ? "Flying back" : recovery.Status;
     public bool MovementAllowed = true;
     private const float Tolerance = 0.25f;
     public IReadOnlyList<Waypoint> Waypoints => route;
@@ -90,6 +90,7 @@ public sealed partial class RouteFollower : IDisposable
         FinishedFacingRoute = null;
         ResetMotion();
         WatchNewRoute();
+        flightStuck.Reset();
         progress.Accept(route, recovery.Retrying);
         recovery.Accept(waypoints.Count == 0);
         var next = new RouteCursor(waypoints, waypoints is GroundRoute)
@@ -122,6 +123,7 @@ public sealed partial class RouteFollower : IDisposable
     private void ResetMotion()
     {
         back = null;
+        flyBack = null;
         ResetDetour();
         activeWalkOff = null;
         dismountStarted = nextDismountAttempt = default;
@@ -167,6 +169,7 @@ public sealed partial class RouteFollower : IDisposable
     {
         route = Empty;
         back = null;
+        flyBack = null;
         progress.ResetStall();
         ReleaseControls();
     }
@@ -206,6 +209,11 @@ public sealed partial class RouteFollower : IDisposable
         if (back is { } way)
         {
             StepBack(frame, way);
+            return;
+        }
+        if (flyBack is { } flight)
+        {
+            StepFlyBack(frame, flight);
             return;
         }
         if (route.RetiredGroundLeg && !(route[0].Type == WaypointKind.Dive &&
@@ -757,13 +765,13 @@ public sealed partial class RouteFollower : IDisposable
             if (!driver.TryDive(frame.Position)) { Stop(); return; }
         }
         var wedged = checkStall && MovementAllowed && progress.Wedged(route, frame, lastPosition, Riding);
-        var noProgress = MadeNoProgress(frame, step, checkStall);
+        var noProgress = MadeNoProgress(frame, step, checkStall) || FlewWithoutProgress(frame);
         if ((wedged || noProgress || checkStall && progress.Stalled(frame, lastPosition, next.Type, Riding)) && !TryHop(frame.Position, next.Position))
         {
             var offLevel = route.IsGround && route.HasTransfers && route.Count == 1;
             if (next.Transfer is { } unfinished && transfers.Controller.IsExpired(unfinished)) RememberFailedJump(unfinished, "did not get to the landing");
             if (offLevel && MathF.Abs(next.Position.Y - frame.Position.Y) > 1) Fail(TransferOutcome.OffLevel, why: "on the wrong level");
-            else if (BeginStepBack(frame, route.GroundLeg ? aim : next.Position)) { }
+            else if (BeginStepBack(frame, route.GroundLeg ? aim : next.Position) || BeginFlyBack(frame, next.Position)) { }
             else if (offLevel) Fail(TransferOutcome.OffLevel, why: "on the wrong level");
             else if (route.AllowStallRetry) Interrupt(stalled: true);
             else StopStuck(next.Position);
