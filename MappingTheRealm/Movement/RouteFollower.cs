@@ -1,6 +1,7 @@
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
 using MappingTheRealm.Navigation.Terrain;
+using MappingTheRealm.Runtime;
 using MappingTheRealm.WorldTravel.GameInterop;
 using System;
 using System.Collections.Generic;
@@ -44,8 +45,9 @@ public sealed partial class RouteFollower : IDisposable
     public event Action<Vector3, bool, float>? OnStuck;
     public event Action<Vector3, bool, float>? OnRepath;
 
-    public RouteFollower(string traceDirectory, TerritoryNavigation manager)
+    public RouteFollower(string traceDirectory, TerritoryNavigation manager, TroubleMemory memory)
     {
+        this.memory = memory;
         territory = manager;
         try
         {
@@ -118,6 +120,7 @@ public sealed partial class RouteFollower : IDisposable
     private void ResetMotion()
     {
         back = null;
+        leftAt = -1;
         ResetDetour();
         activeWalkOff = null;
         dismountStarted = nextDismountAttempt = default;
@@ -322,7 +325,7 @@ public sealed partial class RouteFollower : IDisposable
                 driver.RestoreWalking();
                 break;
             case TransferOutcome.FellBack or TransferOutcome.OffLevel or TransferOutcome.Failed:
-                Fail(step.Outcome, route[0].Transfer);
+                Fail(step.Outcome, route[0].Transfer, blame: step.Event != "no sprint");
                 return;
         }
 
@@ -434,14 +437,14 @@ public sealed partial class RouteFollower : IDisposable
             driver.Idle(p);
             return;
         }
-        if (p.Y < transfer.Landing.Y - 0.6f) { Stop(); return; }
+        if (p.Y < transfer.Landing.Y - 0.6f) { RememberFailedJump(transfer); Stop(); return; }
         var slide = transfer.Plan.Slide;
         if (slide && p.Y < (route.Previous?.Y ?? start.Y) - 0.6f &&
             p.Y > transfer.Landing.Y + GroundTiles.Body.StepHeight && Horizontal(p, transfer.Landing) <= 1.5f)
         {
             driver.Idle(p);
             walkOffSeconds += frame.Seconds;
-            if (walkOffSeconds > 4) { Stop(); return; }
+            if (walkOffSeconds > 4) { RememberFailedJump(transfer); Stop(); return; }
             settledSeconds = lastPosition is { } prev && Vector3.DistanceSquared(prev, p) < 0.001f * 0.001f
                 ? settledSeconds + frame.Seconds : 0;
             lastPosition = p;
@@ -518,6 +521,7 @@ public sealed partial class RouteFollower : IDisposable
         }
         if (walkOffSeconds > 4 || p.Y < start.Y - 1 || Horizontal(p, transfer.Landing) > Horizontal(start, transfer.Landing) + 0.5f)
         {
+            RememberFailedJump(transfer);
             Stop();
             return;
         }
@@ -625,6 +629,7 @@ public sealed partial class RouteFollower : IDisposable
     {
         if (count == 0) return;
         ResetDetour();
+        NoteJumps(count);
         route.Advance(count);
         progress.ResetLevel();
     }
@@ -737,6 +742,7 @@ public sealed partial class RouteFollower : IDisposable
         if ((wedged || noProgress || checkStall && progress.Stalled(frame, lastPosition, next.Type, Riding)) && !TryHop(frame.Position, next.Position))
         {
             var offLevel = route.IsGround && route.HasTransfers && route.Count == 1;
+            if (next.Transfer is { } unfinished && transfers.Controller.IsExpired(unfinished)) RememberFailedJump(unfinished);
             if (offLevel && MathF.Abs(next.Position.Y - frame.Position.Y) > 1) Fail(TransferOutcome.OffLevel);
             else if (BeginStepBack(frame, route.GroundLeg ? aim : next.Position)) { }
             else if (offLevel) Fail(TransferOutcome.OffLevel);
@@ -807,8 +813,10 @@ public sealed partial class RouteFollower : IDisposable
 
     private static float Horizontal(Vector3 a, Vector3 b) => Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
 
-    private void Fail(TransferOutcome outcome, GroundTransfer? failed = null)
+    /// <param name="blame">Whether the jump itself is the reason.</param>
+    private void Fail(TransferOutcome outcome, GroundTransfer? failed = null, bool blame = true)
     {
+        if (blame) RememberFailedJump(failed);
         if (recovery.Retry(route, outcome, failed, route.CanRetry)) Interrupt(stalled: false);
         else Stop();
     }

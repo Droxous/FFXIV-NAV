@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using MappingTheRealm.Geometry;
 using MappingTheRealm.Ground;
+using MappingTheRealm.Runtime;
 
 namespace MappingTheRealm.Transfers;
 
@@ -92,6 +93,9 @@ public sealed partial class TransferGenerator
         try { return TryJumpSpots(target, tolerance, rates, budget, false, runningOnly, false, cancel, requireFooting); }
         finally { extended = false; }
     }
+
+    /// <summary>Jumps that failed before, which a jump to a point should not repeat.</summary>
+    internal AvoidedJumps Avoided { get; init; } = AvoidedJumps.None;
 
     private void AddJumpSpots(NavTile tile, long poly, Vector3 target, float minX, float maxX, float minZ, float maxZ)
     {
@@ -234,7 +238,7 @@ public sealed partial class TransferGenerator
             foreach (ref var spot in CollectionsMarshal.AsSpan(jumpSpots))
             {
                 cancel.ThrowIfCancellationRequested();
-                if (ResolveTakeoff(spot) is not { } takeoff) continue;
+                if (ResolveTakeoff(spot) is not { } takeoff || Avoided.Contains(takeoff, target)) continue;
                 if (requireFooting)
                 {
                     var ahead = takeoff + (target - takeoff) * (0.15f / spot.Distance);

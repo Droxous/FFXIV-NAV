@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using MappingTheRealm.Geometry;
 using MappingTheRealm.Ground;
+using MappingTheRealm.Runtime;
 using MappingTheRealm.Ground.Search;
 using MappingTheRealm.Transfers;
 
@@ -543,7 +544,7 @@ public static partial class GroundRoutes
         IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, bool jumps, Func<Aabb, BodyQueries?> collision,
         BodyParams body, JumpPhysics physics, float[] rates,
         IReadOnlySet<(int, int)>? excluded, float maxDrop, IReadOnlySet<(int, int)>? fromRest, bool sprintReady, CancellationToken cancel,
-        Func<object?>? collisionVersion = null, PolyanyaSearch? search = null)
+        Func<object?>? collisionVersion = null, PolyanyaSearch? search = null, AvoidedJumps? avoided = null)
     {
         search ??= NewSearch();
         var route = FindRoute(world, locator, search, from, to, blocked, jumps, collision, body, physics,
@@ -560,13 +561,13 @@ public static partial class GroundRoutes
             if (walk.Found) return walk with { Reason = "found near blocked goal" };
         }
         if (jumps && !route.Found && route.Reason is "start off mesh" or "no path" &&
-            LedgeStep(collision, from, to, blocked, maxDrop, cancel) is { } step) return step;
+            LedgeStep(collision, from, to, blocked, maxDrop, cancel) is { } step && !Uses(step, avoided)) return step;
         if (!jumps || (route.Found ? locator.Locate(to, body.StepHeight) != PolyRef.None
             : route.Reason is not ("no path" or "goal off mesh"))) return route;
-        if (route.Reason == "no path" && FindWalkOffs(world, locator, collision, from, to, blocked, maxDrop, cancel)
+        if (route.Reason == "no path" && FindWalkOffs(world, locator, collision, from, to, blocked, maxDrop, cancel, avoided)
             is { } descent) return descent;
         var jump = FindPointJump(world, locator, search, from, to, blocked, collision, body, physics,
-            rates, sprintReady, maxDrop, collisionVersion, null, excluded, fromRest, cancel);
+            rates, sprintReady, maxDrop, collisionVersion, null, excluded, fromRest, cancel, avoided: avoided);
         if (jump.Found) return jump;
         if (route.Reason == "no path" && locator.Locate(from, 2) is var start && start != PolyRef.None &&
             collision(new Aabb(to, to + Vector3.UnitY * Math.Min(maxDrop, 12)).Expand(7)) is { } local)
@@ -574,9 +575,17 @@ public static partial class GroundRoutes
             var reach = PieceReach.Get(world);
             var piece = reach.PieceOf(start);
             foreach (var (_, crossing) in RidgeDescents(world, locator, local, reach, to, p => p == piece, maxDrop, cancel))
-                if (crossing.Walk(world, locator, collision, from, blocked, cancel) is { } descentRoute) return descentRoute;
+                if (crossing.Walk(world, locator, collision, from, blocked, cancel) is { } descentRoute && !Uses(descentRoute, avoided)) return descentRoute;
         }
         return route;
+    }
+
+    private static bool Uses(in RouteResult route, AvoidedJumps? avoided)
+    {
+        if (avoided != null)
+            foreach (var t in route.Transfers)
+                if (avoided.Contains(route.Points[t.Takeoff], route.Points[t.Takeoff + 1])) return true;
+        return false;
     }
 
     public static bool SegmentCrossesRect(Vector2 from, Vector2 to, Vector2 min, Vector2 max)

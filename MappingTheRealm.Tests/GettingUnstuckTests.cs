@@ -250,8 +250,8 @@ public sealed class GettingUnstuckTests(ITestOutputHelper output)
         Assert.Equal(4, spots.Active(1, Now)[0].Radius);
         Assert.Equal([10, null], (float?[])[Hit(2), Hit(2)]);
         Assert.Equal(4.5f, Hit(2, zone: 2));
-        Assert.Empty(spots.Active(1, Now.AddMinutes(11)));
-        Assert.Equal(4.5f, Hit(3, 11));
+        Assert.Empty(spots.Active(1, Now.AddDays(31)));
+        Assert.Equal(4.5f, Hit(3, 31 * 24 * 60));
     }
 
     [Fact]

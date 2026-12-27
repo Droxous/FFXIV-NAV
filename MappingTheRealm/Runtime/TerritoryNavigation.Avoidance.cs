@@ -36,6 +36,9 @@ public sealed partial class TerritoryNavigation
     /// <summary>Places on foot where the character got stuck recently, in the current zone.</summary>
     internal volatile StuckCircle[] StuckCircles = [];
 
+    /// <summary>Jumps in the current zone that failed before.</summary>
+    internal volatile AvoidedJumpLevels FailedJumps = AvoidedJumpLevels.None;
+
     private List<Waypoint> PlanAroundStuckSpots(Vector3 from, Vector3 to, MeshSnapshot snapshot, CancellationToken token,
         Func<MeshSnapshot, List<Waypoint>> plan)
     {
