@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using MappingTheRealm.Runtime;
 
 namespace MappingTheRealm.Navigation.NavVolume;
 
@@ -7,18 +8,24 @@ internal readonly struct FlightAvoidance
 {
     private readonly Vector3 _center;
     private readonly float _minimumSquared;
+    // Not null for a longer obstacle than a circle.
+    private readonly StuckWall? _wall;
     public bool Active { get; }
 
-    public FlightAvoidance(Vector3 origin, Vector3 center, float radius)
+    public FlightAvoidance(Vector3 origin, Vector3 center, float radius, Vector3? end = null)
     {
         _center = center;
         Active = radius > 0;
         var d = origin - center;
         _minimumSquared = MathF.Min(radius * radius, d.X * d.X + d.Z * d.Z);
+        if (end is not { } other || new StuckWall(center, other, radius) is not { IsCircle: false } wall) return;
+        _wall = wall with { Radius = MathF.Min(radius, wall.Distance(origin)) };
+        _minimumSquared = _wall.Value.Radius * _wall.Value.Radius;
     }
 
     public bool Contains(Vector3 point)
     {
+        if (_wall is { } wall) return Active && wall.Distance(point) + .001f < wall.Radius;
         var offset = point - _center;
         return Active && offset.X * offset.X + offset.Z * offset.Z + .001f < _minimumSquared;
     }
@@ -27,6 +34,7 @@ internal readonly struct FlightAvoidance
     {
         if (!Active)
             return false;
+        if (_wall is { } wall) return wall.Distance(a, b) + .001f < wall.Radius;
         var direction = b - a;
         var offset = _center - a;
         float length = direction.X * direction.X + direction.Z * direction.Z;
@@ -40,6 +48,13 @@ internal readonly struct FlightAvoidance
         float radius = MathF.Sqrt(_minimumSquared) * 1.02f;
         if (radius < .1f)
             return null;
+        if (_wall is { } wall)
+        {
+            var (left, right) = wall.WaysAround(from, to, radius);
+            Vector3[] one = [from, .. left, to], two = [from, .. right, to];
+            var (oneLength, twoLength) = (Length(one), Length(two));
+            return MathF.Min(oneLength, twoLength) == float.PositiveInfinity ? null : oneLength <= twoLength ? one : two;
+        }
 
         var start = Project(from, radius);
         var end = Project(to, radius);

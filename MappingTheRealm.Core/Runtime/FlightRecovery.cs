@@ -83,16 +83,43 @@ public sealed class FlyBack(IReadOnlyList<Vector3> path)
 /// </summary>
 public sealed class FlightTrouble
 {
-    private static readonly (float Back, float Radius)[] Levels = [(7f, 6f), (13f, 12f), (25f, 24f), (41f, 40f)];
+    // How far to go back, and how far the obstacle may go on beyond the places where the character touched it.
+    private static readonly (float Back, float More)[] Levels = [(7f, 6f), (13f, 14f), (19f, 30f), (25f, 60f), (25f, 100f)];
     private const int MostTries = 8;
     private const float ObstacleAhead = 0.5f;
     private const float AtGoal = 3f;
     private const float Smallest = 1.5f;
+    private const float Width = 5f;
+    private const float SameObstacle = 7f;
+    // Closer ones do not tell in which direction the obstacle goes.
+    private const float FarEnough = 3f;
+    // The character slides along a wall with more slant than this (the sine of 40 degrees), so it is a corner or a pocket.
+    private const float MostSlant = 0.64f;
+    private const float Bent = 1.5f;
 
+    private readonly List<Vector3> touched = [];
     private long move = -1;
     private int tries;
     private int level;
-    private Vector3 place;
+    private Vector3 across;
+
+    // The first time could also be a wide turn. After that there is something that the map does not know.
+    private readonly StuckDetector first = new(4f), again = new(2f, 3f);
+
+    /// <summary>Whether it is stuck, which it notices sooner after the first time in a move.</summary>
+    /// <param name="remaining">Distance left along the route.</param>
+    public bool Stuck(float remaining, float elapsed, long move)
+    {
+        var (one, other) = (first.Observe(remaining, elapsed), again.Observe(remaining, elapsed));
+        return one || other && move == this.move && tries > 0;
+    }
+
+    /// <summary>For a new route, or while it does not fly on its own.</summary>
+    public void NewRoute()
+    {
+        first.Reset();
+        again.Reset();
+    }
 
     /// <summary>Records being stuck.</summary>
     /// <param name="heading">Direction in which it tried to go.</param>
@@ -101,25 +128,61 @@ public sealed class FlightTrouble
     {
         if (move != this.move) (this.move, tries, level) = (move, 0, 0);
         heading.Y = 0;
-        var center = heading.LengthSquared() > 1e-6f ? position + Vector3.Normalize(heading) * ObstacleAhead : position;
-        // The next try at a wide obstacle meets it farther to the side.
-        var same = level > 0 && WalkedTrail.Horizontal(center, place) <= 2 * Levels[level - 1].Radius + 5;
-        level = same ? level + 1 : 1;
-        place = center;
+        var known = heading.LengthSquared() > 1e-6f;
+        if (known) heading = Vector3.Normalize(heading);
+        var place = known ? position + heading * ObstacleAhead : position;
+        if (level == 0 || Obstacle(1) is var wall && wall.Distance(place) > wall.Radius + SameObstacle)
+        {
+            touched.Clear();
+            level = 0;
+            across = known ? new(-heading.Z, 0, heading.X) : Vector3.UnitX;
+        }
+        touched.Add(place);
+        level++;
         if (++tries > MostTries || level > Levels.Length)
         {
             level = 0;
             return null;
         }
-        return Levels[level - 1].Back;
+        var (back, more) = Levels[level - 1];
+        return Obstacle(1).Radius > Width + Bent ? MathF.Max(back, MathF.Min(more, 40) + 1) : back;
     }
 
-    /// <summary>The area that a route to the goal should stay out of, over its whole height, or null.</summary>
-    public StuckCircle? Area(Vector3 goal, long move)
+    /// <summary>The obstacle that a route to the goal should go around, or null.</summary>
+    public StuckWall? Area(Vector3 goal, long move)
     {
         if (move != this.move || level == 0) return null;
-        var radius = MathF.Min(Levels[level - 1].Radius, WalkedTrail.Horizontal(goal, place) - 1);
-        return radius >= Smallest ? new(place, radius) : null;
+        foreach (var scale in (ReadOnlySpan<float>)[1, 0.5f, 0.25f, 0])
+        {
+            var wall = Obstacle(scale);
+            var radius = MathF.Min(wall.Radius, wall.Distance(goal) - 1);
+            if (radius >= (scale > 0 ? wall.Radius / 2 : Smallest)) return wall with { Radius = radius };
+        }
+        return null;
+    }
+
+    /// <summary>All the places where it was touched, and a part of what may come after them.</summary>
+    private StuckWall Obstacle(float scale)
+    {
+        var (first, last) = (touched[0], touched[0]);
+        foreach (var a in touched)
+            foreach (var b in touched)
+                if (WalkedTrail.Horizontal(a, b) > WalkedTrail.Horizontal(first, last)) (first, last) = (a, b);
+        var length = WalkedTrail.Horizontal(first, last);
+        var more = Levels[level - 1].More * scale;
+        if (length < FarEnough) return new(first - across * more, first + across * more, Width);
+
+        var direction = ((last - first) with { Y = 0 }) / length;
+        var line = new StuckWall(first, last, Width);
+        if (MathF.Abs(direction.X * across.Z - direction.Z * across.X) <= MostSlant && touched.TrueForAll(p => line.Distance(p) <= Bent))
+            return new(first - direction * more, last + direction * more, Width);
+
+        // More than one wall, so it goes around all of them with more room.
+        var ahead = new Vector3(across.Z, 0, -across.X);
+        var (left, right) = (touched.Min(p => Vector3.Dot(p, across)), touched.Max(p => Vector3.Dot(p, across)));
+        var (near, far) = (touched.Min(p => Vector3.Dot(p, ahead)), touched.Max(p => Vector3.Dot(p, ahead)));
+        var middle = ahead * ((near + far) / 2) + Vector3.UnitY * first.Y;
+        return new(middle + across * (left - more / 2), middle + across * (right + more / 2), Width + (far - near) / 2 + MathF.Min(more, 40) / 2);
     }
 
     /// <summary>Close to the end, going back would only repeat the same landing.</summary>
@@ -130,18 +193,9 @@ public sealed class FlightTrouble
     {
         var join = 0;
         if (move != this.move || level == 0) return join;
-        var radius = Levels[level - 1].Radius;
-        while (join < path.Count - 1 && Distance(path[join], path[join + 1]) < radius) join++;
+        var wall = Obstacle(1);
+        while (join < path.Count - 1 && wall.Distance(path[join], path[join + 1]) < wall.Radius) join++;
         return join;
-
-        float Distance(Vector3 a, Vector3 b)
-        {
-            var (from, along) = (new Vector2(a.X, a.Z), new Vector2(b.X - a.X, b.Z - a.Z));
-            var center = new Vector2(place.X, place.Z);
-            var length = along.LengthSquared();
-            var t = length < 1e-6f ? 0 : Math.Clamp(Vector2.Dot(center - from, along) / length, 0, 1);
-            return Vector2.Distance(center, from + along * t);
-        }
     }
 
     /// <summary>Points to try when there is no way flown so far to go back on: away from the obstacle, to the sides, then up.</summary>

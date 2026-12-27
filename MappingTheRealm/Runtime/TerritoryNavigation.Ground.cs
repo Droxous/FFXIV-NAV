@@ -122,7 +122,7 @@ public sealed partial class TerritoryNavigation
     internal async Task<List<Waypoint>> QueryOwnGroundPath(Vector3 from, Vector3 to, bool flying, float range = 0,
         MeshSnapshot? excludedSnapshot = null, FailedTransfer[]? excluded = null,
         bool retryFailedTransfer = false, FailedTransfer[]? exhausted = null, CancellationToken cancel = default, bool rideAround = false,
-        bool approachGate = false, bool useJumps = true, StuckCircle? stuckArea = null)
+        bool approachGate = false, bool useJumps = true, StuckWall? stuckArea = null)
     {
         var load = _active;
         if (useJumps && !flying && range <= 0 && !MountAccess.RidingBorrowedMount() &&

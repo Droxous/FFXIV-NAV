@@ -26,7 +26,7 @@ internal readonly record struct RouteRequest(Vector3 From, Vector3 To, bool Flyi
     internal bool Precise { get; init; }
     internal bool ApproachGate { get; init; }
     /// <summary>Where this move got stuck in the air or under water.</summary>
-    internal StuckCircle? StuckArea { get; init; }
+    internal StuckWall? StuckArea { get; init; }
     internal float InteractionHeight { get; init; } = 4f;
     internal WalkGoal Goal => AvoidRadius > 0 && AvoidCenter.HasValue ? WalkGoal.AvoidCircle
         : Interaction ? WalkGoal.Interaction

@@ -98,18 +98,18 @@ public partial class VoxelPathfind
     }
 
     public List<PathPoint> FindPath(ulong fromVoxel, ulong toVoxel, Vector3 fromPos, Vector3 toPos, bool useRaycast, bool returnIntermediatePoints, CancellationToken cancel, Vector3? avoidCenter = null, float avoidRadius = 0,
-        AvoidanceArea[]? hardAreas = null)
+        AvoidanceArea[]? hardAreas = null, Vector3? avoidEnd = null)
     {
         (_exitMargin, _nearExit) = (true, false);
         try
         {
-            var path = PlanPath(fromVoxel, toVoxel, fromPos, toPos, useRaycast, returnIntermediatePoints, cancel, avoidCenter, avoidRadius, hardAreas);
+            var path = PlanPath(fromVoxel, toVoxel, fromPos, toPos, useRaycast, returnIntermediatePoints, cancel, avoidCenter, avoidRadius, hardAreas, avoidEnd);
             if (!_nearExit) return path;
             var length = Length(path);
             if (path.Count > 0 && length <= Vector3.Distance(fromPos, toPos) * 1.25f + LongExitDetour) return path;
             // Only the narrow way may lead there, or the other one is much too long.
             _exitMargin = false;
-            var narrow = PlanPath(fromVoxel, toVoxel, fromPos, toPos, useRaycast, returnIntermediatePoints, cancel, avoidCenter, avoidRadius, hardAreas);
+            var narrow = PlanPath(fromVoxel, toVoxel, fromPos, toPos, useRaycast, returnIntermediatePoints, cancel, avoidCenter, avoidRadius, hardAreas, avoidEnd);
             return path.Count == 0 || narrow.Count > 0 && Length(narrow) + LongExitDetour < length ? narrow : path;
         }
         finally { _exitMargin = false; }
@@ -126,10 +126,10 @@ public partial class VoxelPathfind
     private const float LongExitDetour = 30;
 
     private List<PathPoint> PlanPath(ulong fromVoxel, ulong toVoxel, Vector3 fromPos, Vector3 toPos, bool useRaycast, bool returnIntermediatePoints, CancellationToken cancel, Vector3? avoidCenter, float avoidRadius,
-        AvoidanceArea[]? hardAreas)
+        AvoidanceArea[]? hardAreas, Vector3? avoidEnd)
     {
         _hardAreas = hardAreas ?? [];
-        var path = FindRoute(fromVoxel, toVoxel, fromPos, toPos, useRaycast, returnIntermediatePoints, cancel, avoidCenter, avoidRadius);
+        var path = FindRoute(fromVoxel, toVoxel, fromPos, toPos, useRaycast, returnIntermediatePoints, cancel, avoidCenter, avoidRadius, avoidEnd);
         if (!returnIntermediatePoints)
         {
             _goalPos = toPos;
@@ -171,14 +171,14 @@ public partial class VoxelPathfind
     internal void EaseDescent(List<PathPoint> path, Vector3 approach, Vector3 floor) =>
         _routes.EaseDescent(path, approach, floor, NavigationPreferences.Current.Movement.CornerRadius);
 
-    private List<PathPoint> FindRoute(ulong fromVoxel, ulong toVoxel, Vector3 fromPos, Vector3 toPos, bool useRaycast, bool returnIntermediatePoints, CancellationToken cancel, Vector3? avoidCenter, float avoidRadius)
+    private List<PathPoint> FindRoute(ulong fromVoxel, ulong toVoxel, Vector3 fromPos, Vector3 toPos, bool useRaycast, bool returnIntermediatePoints, CancellationToken cancel, Vector3? avoidCenter, float avoidRadius, Vector3? avoidEnd)
     {
         _regionGoals = null;
         _minimumY = float.NegativeInfinity;
         _allowVolumeLinks = true;
         _useRaycast = useRaycast;
         _goalPos = toPos;
-        _avoid = avoidCenter is { } center && avoidRadius > 0 ? new(fromPos, center, avoidRadius) : default;
+        _avoid = avoidCenter is { } center && avoidRadius > 0 ? new(fromPos, center, avoidRadius, avoidEnd) : default;
 
         if (Avoided(toPos, toPos))
         {

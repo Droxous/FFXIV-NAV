@@ -94,7 +94,7 @@ public sealed partial class RouteFollower : IDisposable
         FinishedFacingRoute = null;
         ResetMotion();
         WatchNewRoute();
-        flightStuck.Reset();
+        flightTrouble.NewRoute();
         progress.Accept(route, recovery.Retrying);
         recovery.Accept(waypoints.Count == 0);
         var next = new RouteCursor(waypoints, waypoints is GroundRoute)

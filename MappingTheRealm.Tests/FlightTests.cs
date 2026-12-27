@@ -125,15 +125,16 @@ public sealed class FlightTests
     {
         var trouble = new FlightTrouble();
         var goal = new Vector3(0, 0, 500);
-        var (back, radius) = (0f, 0f);
+        var (back, longest) = (0f, 0f);
         var tries = 0;
         while (trouble.Hit(new(tries * 6, 10, 0), Vector3.UnitZ, 1) is { } far)
         {
             var area = trouble.Area(goal, 1)!.Value;
-            Assert.True(far > back && area.Radius > radius);
+            var length = Vector3.Distance(area.Start, area.End);
+            Assert.True(far >= back && length > longest);
             // The area starts where the character is after going back.
             Assert.True(area.Radius < far);
-            (back, radius) = (far, area.Radius);
+            (back, longest) = (far, length);
             Assert.True(++tries < 10);
         }
         Assert.InRange(tries, 3, 5);
@@ -239,7 +240,75 @@ public sealed class FlightTests
         }
         Assert.Fail($"Still at {position}");
 
-        static List<Vector3> Around(Vector3 from, Vector3 to, StuckCircle area) =>
-            [new(area.Center.X + 1.5f * area.Radius, from.Y, area.Center.Z - area.Radius), new(area.Center.X + 1.5f * area.Radius, to.Y, area.Center.Z + area.Radius), to];
+        static List<Vector3> Around(Vector3 from, Vector3 to, StuckWall area) => [.. area.WaysAround(from, to, area.Radius).Left, to];
+    }
+
+    [Fact]
+    public void An_obstacle_remembers_every_place_and_its_slant()
+    {
+        var trouble = new FlightTrouble();
+        trouble.Hit(new(0, 10, 0), Vector3.UnitZ, 1);
+        trouble.Hit(new(10, 10, 8), Vector3.UnitZ, 1);
+        var wall = trouble.Area(new(0, 10, 200), 1)!.Value;
+        foreach (var place in (Vector3[])[new(0, 0, 0), new(10, 0, 8), new(15, 0, 12), new(-5, 0, -4)])
+            Assert.True(wall.Distance(place) < 1);
+        // Next to it on both sides is free soon.
+        Assert.True(wall.Distance(new(-4, 0, 5)) > wall.Radius);
+    }
+
+    [Fact]
+    public void A_corner_is_left_farther_than_a_straight_wall()
+    {
+        var (straight, corner) = (new FlightTrouble(), new FlightTrouble());
+        straight.Hit(default, Vector3.UnitZ, 1);
+        corner.Hit(default, Vector3.UnitZ, 1);
+        var back = straight.Hit(new(10, 0, 1), Vector3.UnitZ, 1);
+        Assert.True(corner.Hit(new(6, 0, -10), Vector3.UnitZ, 1) > back);
+        var (wall, pocket) = (straight.Area(new(0, 0, 200), 1)!.Value, corner.Area(new(0, 0, 200), 1)!.Value);
+        Assert.True(pocket.Radius > wall.Radius);
+        Assert.True(pocket.Distance(new(6, 0, -10)) < pocket.Radius);
+    }
+
+    [Fact]
+    public void It_notices_sooner_after_the_first_time_in_a_move()
+    {
+        var trouble = new FlightTrouble();
+        var first = Seconds(1);
+        trouble.Hit(default, Vector3.UnitZ, 1);
+        var second = Seconds(1);
+        Assert.InRange(first, 3.5f, 4.5f);
+        Assert.InRange(second, 1.5f, 2.5f);
+        Assert.Equal(first, Seconds(2));
+
+        float Seconds(long move)
+        {
+            trouble.NewRoute();
+            var time = 0f;
+            while (!trouble.Stuck(50, Frame, move)) Assert.True((time += Frame) < 10);
+            return time;
+        }
+    }
+
+    [Theory]
+    [InlineData(0, -30, 5, 40)]
+    [InlineData(-10, -8, 0, 9)]
+    [InlineData(40, 1, -50, -2)]
+    public void Both_ways_around_a_wall_keep_the_distance(float x1, float z1, float x2, float z2)
+    {
+        var wall = new StuckWall(new(-20, 0, -3), new(25, 0, 3), 5);
+        Vector3 from = new(x1, 10, z1), to = new(x2, 30, z2);
+        Assert.True(wall.Distance(from, to) < wall.Radius);
+        var (left, right) = wall.WaysAround(from, to, wall.Radius * 1.02f);
+        foreach (var way in new[] { left, right })
+        {
+            Vector3[] points = [from, .. way, to];
+            Assert.True(points.Length > 3);
+            for (var i = 1; i < points.Length; i++)
+            {
+                Assert.True(wall.Distance(points[i - 1], points[i]) >= wall.Radius);
+                Assert.True(points[i].Y >= points[i - 1].Y);
+            }
+        }
+        Assert.NotEqual(left[0], right[0]);
     }
 }

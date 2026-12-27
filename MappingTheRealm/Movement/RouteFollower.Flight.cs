@@ -10,14 +10,13 @@ namespace MappingTheRealm.Navigation.Movement;
 // that place. The current route stays in place meanwhile, so callers still see a move in progress.
 public sealed partial class RouteFollower
 {
-    private readonly StuckDetector flightStuck = new(4f);
     private readonly FlownTrail flown = new();
     private readonly FlightTrouble flightTrouble = new();
     private FlyBack? flyBack;
     private float withoutMount;
 
     /// <summary>The area that a new flight of this move should stay out of.</summary>
-    internal StuckCircle? FlightArea(Vector3 goal) => flightTrouble.Area(goal, moveId);
+    internal StuckWall? FlightArea(Vector3 goal) => flightTrouble.Area(goal, moveId);
     internal int FlightJoin(Vector3[] path) => flightTrouble.JoinAfter(path, moveId);
 
     private static bool Airborne => !Riding && Any(ConditionFlag.InFlight, ConditionFlag.Diving) &&
@@ -33,7 +32,7 @@ public sealed partial class RouteFollower
     {
         if (!CanFlyBack)
         {
-            flightStuck.Reset();
+            flightTrouble.NewRoute();
             return false;
         }
         var position = frame.Position;
@@ -43,7 +42,7 @@ public sealed partial class RouteFollower
             remaining += Vector3.Distance(position, point.Position);
             position = point.Position;
         }
-        return flightStuck.Observe(remaining, frame.Seconds);
+        return flightTrouble.Stuck(remaining, frame.Seconds, moveId);
     }
 
     /// <summary>Starts flying back, or gives up after too many tries. False when this is not a case for flying back.</summary>
@@ -52,7 +51,7 @@ public sealed partial class RouteFollower
         if (!CanFlyBack || FlightTrouble.NearlyThere(frame.Position, route.ReplanGoal)) return false;
         var position = frame.Position;
         var heading = target - position;
-        flightStuck.Reset();
+        flightTrouble.NewRoute();
         progress.ResetStall();
         if (flightTrouble.Hit(position, heading, moveId) is not { } far)
         {

@@ -31,7 +31,8 @@ public class FlightQuery
 	internal bool NeedsGroundMesh(Vector3 to) => VolumeQuery is { } query && !query.Volume.FindLeafVoxel(to).empty;
 
 	public List<Waypoint> PathfindVolume(Vector3 from, Vector3 to, bool useRaycast, CancellationToken cancel, Vector3? avoidCenter = null, float avoidRadius = 0,
-		Func<Vector3, (bool Known, Vector3? Point)>? groundLanding = null, Func<Vector3, List<Vector3>, bool, int>? bodySweep = null, AvoidanceArea[]? hardAreas = null, bool airborneStart = false)
+		Func<Vector3, (bool Known, Vector3? Point)>? groundLanding = null, Func<Vector3, List<Vector3>, bool, int>? bodySweep = null, AvoidanceArea[]? hardAreas = null, bool airborneStart = false,
+		Vector3? avoidEnd = null)
 	{
 		if (VolumeQuery == null)
 		{
@@ -114,7 +115,7 @@ public class FlightQuery
 		}
 
 		var started = System.Diagnostics.Stopwatch.GetTimestamp();
-		var voxelPath = VolumeQuery.FindPath(startVoxel, endVoxel, from, to, useRaycast, false, cancel, avoidCenter, avoidRadius, hardAreas);
+		var voxelPath = VolumeQuery.FindPath(startVoxel, endVoxel, from, to, useRaycast, false, cancel, avoidCenter, avoidRadius, hardAreas, avoidEnd);
 		if (landingGoal != to)
 			VolumeQuery.EaseDescent(voxelPath, to, landingGoal);
 		if (!VolumeQuery.HasClearFlightLegs(voxelPath, endVoxel, to, cancel, out var failure))
