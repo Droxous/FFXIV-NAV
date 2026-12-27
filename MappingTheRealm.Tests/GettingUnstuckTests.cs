@@ -148,6 +148,26 @@ public sealed class GettingUnstuckTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Notices_being_stuck_behind_a_moving_target()
+    {
+        // Following plans a new route several times a second, each with another length.
+        var detector = new StuckDetector();
+        var frames = 0;
+        while (!detector.Observe(20 - frames / 20 % 5, 1 / 60f))
+            if (++frames % 20 == 0) detector.NewRoute();
+        Assert.InRange(frames, 110, 130);
+    }
+
+    [Fact]
+    public void Joins_a_supplied_path_after_the_place_where_it_got_stuck()
+    {
+        Vector3[] path = [At(10, 10), At(20, 10), At(30, 10), At(30, 20)];
+        Assert.Equal(1, StuckDetour.JoinAfter([new(At(15, 10), 1.5f)], path));
+        Assert.Equal(3, StuckDetour.JoinAfter([new(At(30, 15), 1.5f)], path));
+        Assert.Equal(0, StuckDetour.JoinAfter([new(At(50, 50), 1.5f)], path));
+    }
+
+    [Fact]
     public void Walks_back_the_way_it_came()
     {
         var trail = new WalkedTrail();

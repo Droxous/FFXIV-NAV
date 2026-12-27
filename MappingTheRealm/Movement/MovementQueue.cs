@@ -1,8 +1,10 @@
+using MappingTheRealm.Ground;
 using MappingTheRealm.Navigation.Terrain;
 using MappingTheRealm.Navigation.Movement;
 using static MappingTheRealm.Navigation.Movement.RouteDelivery;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -24,6 +26,8 @@ public sealed class MovementQueue : IDisposable, IReceiver
         delivery = new(Plan);
         follower.OnStuck += OnStuck;
         follower.OnRepath += OnRepath;
+        follower.OnSteppedBack += OnSteppedBack;
+        follower.OnGaveUp += OnGaveUp;
         territory.OnTilesRebuilt += OnTilesRebuilt;
     }
 
@@ -31,6 +35,8 @@ public sealed class MovementQueue : IDisposable, IReceiver
     {
         follower.OnStuck -= OnStuck;
         follower.OnRepath -= OnRepath;
+        follower.OnSteppedBack -= OnSteppedBack;
+        follower.OnGaveUp -= OnGaveUp;
         territory.OnTilesRebuilt -= OnTilesRebuilt;
         delivery.Close();
     }
@@ -51,6 +57,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
     {
         if (delivery.Closed) return;
         LastEvent = "Local stop requested";
+        interrupted = null;
         NavigationRecording.Active?.Record(LastEvent);
         var previous = follower.Waypoints;
         try
@@ -74,6 +81,32 @@ public sealed class MovementQueue : IDisposable, IReceiver
             stallRetries.TryAgain(player.Position))
             MoveTo(dest, fly, range, true);
     }
+
+    // A route that got stuck, until the one replacing it is ready.
+    private RouteCursor? interrupted;
+    private List<Waypoint> rest = [];
+
+    /// <summary>Whether a new route is being planned because the given one got stuck.</summary>
+    internal bool Replacing(RouteCursor route) => ReferenceEquals(route, interrupted) && delivery.Active;
+
+    private void OnSteppedBack(RouteCursor route)
+    {
+        LastEvent = "Walked back";
+        NavigationRecording.Active?.Record(LastEvent, $"At {Svc.Objects.LocalPlayer?.Position} on the way to {route.ReplanGoal}");
+        var goal = route.ReplanGoal;
+        rest = [];
+        if (route.SuppliedPath)
+        {
+            var join = StuckDetour.JoinAfter(territory.StuckCircles, route.Select(w => w.Position).ToArray());
+            goal = route[join].Position;
+            rest = route.Skip(join).ToList();
+        }
+        interrupted = route;
+        var request = new Request(goal, route.Planar ? Mode.Walk : Mode.Fly, route.Range);
+        if (!delivery.Defer(request) && !Start(request, true)) interrupted = null;
+    }
+
+    private void OnGaveUp(Vector3 position) => LastFailure = $"Stuck at {position}";
 
     private void OnRepath(Vector3 dest, bool fly, float range)
     {
@@ -106,9 +139,22 @@ public sealed class MovementQueue : IDisposable, IReceiver
         if (resetRecovery) follower.BeginNewMove();
         LastEvent = route.Count == 0 ? "Empty route" : "Route accepted";
         NavigationRecording.Active?.Record(LastEvent, $"{route.Count} points");
+        var replaced = interrupted;
+        interrupted = null;
+        if (replaced is { SuppliedPath: true })
+        {
+            // Without a way around, the supplied points are still the best guess.
+            var joined = route.Exists(w => w.Transfer != null) ? route : [.. route];
+            joined.AddRange(route.Count == 0 ? rest : rest.Skip(1));
+            route = joined;
+        }
         if (route.Count == 0) LastFailure = "No route found";
-        if (route is GroundRoute { ArrivalYaw: not null }) canRetry = false;
+        if (route is GroundRoute { ArrivalYaw: not null } || replaced is { AllowStallRetry: false }) canRetry = false;
         follower.Move(route, planar, range, canRetry);
+        if (replaced == null || route.Count == 0 || !follower.Follows(route)) return;
+        follower.Cursor.AllowStallRetry = replaced.AllowStallRetry;
+        follower.Cursor.SuppliedPath = replaced.SuppliedPath;
+        replaced.Successor = follower.Cursor;
     }
 
     void IReceiver.MissingJump(Vector3 destination)
@@ -121,6 +167,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
 
     void IReceiver.Failed(Exception error)
     {
+        interrupted = null;
         LastFailure = error.GetBaseException().Message;
         NavigationRecording.Active?.Record("Planning failed", error.GetBaseException().GetType().Name);
         Svc.Chat.Print($"[{Svc.PluginInterface.Manifest.Name}] Failed to find path");
@@ -140,6 +187,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
     {
         if (!delivery.TakeOver()) return false;
         rideAround = false;
+        interrupted = null;
         stallRetries.Reset();
         follower.BeginNewMove();
         follower.Move(route, planar, 0, canRetry);
@@ -159,6 +207,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
         if (repath) follower.PreserveTransferAttempts();
         else
         {
+            interrupted = null;
             stallRetries.Reset();
             rideAround = request.Mode == Mode.RideAround;
             follower.BeginNewMove();

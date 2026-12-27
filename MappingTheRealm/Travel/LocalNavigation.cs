@@ -242,6 +242,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
             if (IsPathRunning || !StartPath(path, fly, false))
                 throw new InvalidOperationException("Could not start the local path.");
             follower.Cursor.AllowStallRetry = false;
+            follower.Cursor.SuppliedPath = !plan;
             return follower.Cursor;
         }).WaitAsync(token);
 
@@ -249,10 +250,12 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
         while (await Svc.Framework.RunOnFrameworkThread(() =>
         {
             token.ThrowIfCancellationRequested();
+            // After getting stuck, another route takes over on the way to the same goal.
+            while (cursor.Successor is { } next) cursor = next;
             if (cursor.Count == 0) return false;
-            if (territory != Svc.ClientState.TerritoryType && ReferenceEquals(cursor, follower.Cursor))
+            if (territory != Svc.ClientState.TerritoryType && (ReferenceEquals(cursor, follower.Cursor) || movement.Replacing(cursor)))
                 movement.Stop();
-            if (!ReferenceEquals(cursor, follower.Cursor))
+            if (!ReferenceEquals(cursor, follower.Cursor) && !movement.Replacing(cursor))
                 throw new InvalidOperationException("Local movement ended before arrival.");
             if (stopEarly?.Invoke() != true) return true;
             movement.Stop();

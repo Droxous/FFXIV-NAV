@@ -17,6 +17,10 @@ internal sealed class RouteCursor : IReadOnlyList<Waypoint>
     internal bool Planar { get; init; }
     internal bool CanRetry { get; init; }
     internal bool AllowStallRetry { get; set; } = true;
+    /// <summary>The points came from another plugin, so after getting stuck this path is joined again instead of replaced.</summary>
+    internal bool SuppliedPath { get; set; }
+    /// <summary>The route that took over after this one got stuck.</summary>
+    internal RouteCursor? Successor { get; set; }
     internal bool MustLand { get; init; }
     internal float? ArrivalYaw => (Source as GroundRoute)?.ArrivalYaw;
     internal Vector3? GateDestination => (Source as GroundRoute)?.GateDestination;
