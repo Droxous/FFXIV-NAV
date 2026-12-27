@@ -178,6 +178,28 @@ public sealed class GettingUnstuckTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Waits_for_a_landing_only_while_it_really_falls()
+    {
+        static float Wait(Func<float, float> height)
+        {
+            var watch = new AirborneWatch();
+            var seconds = 0f;
+            watch.Observe(At(10, 10, height(0)), false, 1 / 60f);
+            while (seconds < 60 && watch.Observe(At(10, 10, height(seconds)), true, 1 / 60f)) seconds += 1 / 60f;
+            return seconds;
+        }
+
+        // A high drop, hanging on something, and shaking between two walls.
+        Assert.InRange(Wait(t => t < 5 ? -15 * t * t : 1000), 5, 8);
+        Assert.InRange(Wait(t => t < 0.5f ? -10 * t : -5), 2, 3);
+        Assert.InRange(Wait(t => MathF.Sin(20 * t)), 5, 11);
+
+        var hitch = new AirborneWatch();
+        Assert.True(hitch.Observe(At(10, 10), true, 20));
+        Assert.False(hitch.Observe(At(10, 10), false, 1 / 60f));
+    }
+
+    [Fact]
     public void Notices_being_stuck_behind_a_moving_target()
     {
         // Following plans a new route several times a second, each with another length.

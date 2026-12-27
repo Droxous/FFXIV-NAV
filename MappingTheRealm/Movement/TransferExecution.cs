@@ -11,7 +11,9 @@ internal enum SprintState { Ready, Waiting, OnCooldown, Failed }
 internal readonly record struct MotionFrame(Vector3 Position, nint Address, TimeSpan Delta, long Timestamp)
 {
     internal float Seconds => (float)Delta.TotalSeconds;
-    internal unsafe bool Jumping => ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)Address)->IsJumping();
+    /// <summary>The game says it is in the air, but it is not going anywhere.</summary>
+    internal bool Hangs { get; init; }
+    internal unsafe bool Jumping => !Hangs && ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)Address)->IsJumping();
     internal unsafe bool Sprinting => ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)Address)->HasStatus(50);
 
     internal unsafe bool ClearJog()

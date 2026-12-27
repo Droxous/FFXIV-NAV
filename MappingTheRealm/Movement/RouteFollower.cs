@@ -14,6 +14,7 @@ public sealed partial class RouteFollower : IDisposable
     private static readonly RouteCursor Empty = new([], false);
     private readonly TerritoryNavigation territory;
     private FallObservation falls;
+    private readonly AirborneWatch airborne = new();
     private readonly ShutdownPlan shutdown = new();
     private readonly MotionDriver driver;
     private readonly ProgressWatch progress = new();
@@ -186,6 +187,8 @@ public sealed partial class RouteFollower : IDisposable
         }
         var frame = new MotionFrame(player.Position, player.Address, delta,
             framework.LastUpdate.Ticks / TimeSpan.TicksPerMillisecond);
+        var jumping = frame.Jumping && !Riding;
+        if (!airborne.Observe(frame.Position, jumping, frame.Seconds) && jumping) frame = frame with { Hangs = true };
         if (Svc.Condition[ConditionFlag.InFlight] || Svc.Condition[ConditionFlag.InCombat] ||
             Svc.Condition[ConditionFlag.BetweenAreas] || Svc.Condition[ConditionFlag.BetweenAreas51] ||
             Svc.Condition[ConditionFlag.Diving] || Svc.Condition[ConditionFlag.Swimming])
