@@ -21,6 +21,7 @@ public sealed partial class RouteFollower : IDisposable
     private readonly GroundGuidance guidance = new();
     private readonly TransferExecution transfers;
     private readonly RouteRecovery recovery;
+    private readonly ReplanLimit replans = new();
     private RouteCursor route = Empty;
     private object? checkedFurniture;
     private Vector3? lastPosition;
@@ -74,6 +75,7 @@ public sealed partial class RouteFollower : IDisposable
     {
         moveId++;
         newMove = true;
+        replans.Reset();
         recovery.Begin();
     }
     internal void PreserveTransferAttempts() => recovery.Preserve();
@@ -458,14 +460,14 @@ public sealed partial class RouteFollower : IDisposable
             driver.Idle(p);
             return;
         }
-        if (p.Y < transfer.Landing.Y - 0.6f) { StopFailed(transfer, "landed too low"); return; }
+        if (p.Y < transfer.Landing.Y - 0.6f) { Fail(TransferOutcome.OffLevel, transfer, "landed too low"); return; }
         var slide = transfer.Plan.Slide;
         if (slide && p.Y < (route.Previous?.Y ?? start.Y) - 0.6f &&
             p.Y > transfer.Landing.Y + GroundTiles.Body.StepHeight && Horizontal(p, transfer.Landing) <= 1.5f)
         {
             driver.Idle(p);
             walkOffSeconds += frame.Seconds;
-            if (walkOffSeconds > 4) { StopFailed(transfer, "did not finish"); return; }
+            if (walkOffSeconds > 4) { Fail(TransferOutcome.FellBack, transfer, "did not finish"); return; }
             settledSeconds = lastPosition is { } prev && Vector3.DistanceSquared(prev, p) < 0.001f * 0.001f
                 ? settledSeconds + frame.Seconds : 0;
             lastPosition = p;
@@ -494,7 +496,7 @@ public sealed partial class RouteFollower : IDisposable
         if (!ReferenceEquals(activeWalkOff, transfer))
         {
             var aligning = Horizontal(p, start) > 0.055f;
-            if (!route.OnWalkOffApproach(p, aligning || slide)) { StopFailed("got off the way to a drop"); return; }
+            if (!route.OnWalkOffApproach(p, aligning || slide)) { RetireRoute("got off the way to a drop"); return; }
             if (progress.Stalled(frame, lastPosition, route[0].Type, Riding))
             {
                 if (!BeginStepBack(frame, start)) StopFailed("stuck", start);
@@ -542,7 +544,7 @@ public sealed partial class RouteFollower : IDisposable
         }
         if (walkOffSeconds > 4 || p.Y < start.Y - 1 || Horizontal(p, transfer.Landing) > Horizontal(start, transfer.Landing) + 0.5f)
         {
-            StopFailed(transfer, "missed the landing");
+            Fail(TransferOutcome.FellBack, transfer, "missed the landing");
             return;
         }
         if (transfer.Plan.LedgeJump && !ledgeJumpPressed && walkOffSeconds > frame.Seconds && MovementAllowed)
@@ -613,7 +615,7 @@ public sealed partial class RouteFollower : IDisposable
     /// <param name="reason">Why the route cannot be followed any further, for when no other one is planned.</param>
     private void RetireRoute(string reason)
     {
-        if (route.CanRetry) Interrupt(stalled: false);
+        if (route.CanRetry && replans.TryAgain(seen, DateTime.UtcNow)) Interrupt(stalled: false);
         else StopFailed(reason);
     }
 
@@ -843,12 +845,6 @@ public sealed partial class RouteFollower : IDisposable
         if (!RememberFailedJump(failed, why, blame) && why != null) LogTrouble(why);
         if (recovery.Retry(route, outcome, failed, route.CanRetry)) Interrupt(stalled: false);
         else GiveUp(why ?? "a jump failed");
-    }
-
-    private void StopFailed(GroundTransfer jump, string why)
-    {
-        if (RememberFailedJump(jump, why)) GiveUp(why);
-        else StopFailed(why);
     }
 
     private void Interrupt(bool stalled)

@@ -345,6 +345,21 @@ public sealed class GettingUnstuckTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Replans_in_one_place_only_so_often()
+    {
+        var limit = new ReplanLimit();
+        // Loading: many in a few seconds. A long way: one every few yalms, for minutes.
+        for (var i = 0; i < 30; i++) Assert.True(limit.TryAgain(At(10, 10), Now.AddSeconds(i * 0.5)));
+        for (var i = 0; i < 200; i++) Assert.True(limit.TryAgain(At(20 + i * 4, 10), Now.AddSeconds(20 + i)));
+
+        // Back and forth between two places without end.
+        limit.Reset();
+        var tries = 0;
+        while (tries < 1000 && limit.TryAgain(At(tries % 2 * 8, 10), Now.AddSeconds(tries * 2))) tries++;
+        Assert.InRange(tries, 15, 25);
+    }
+
+    [Fact]
     public void One_move_cannot_bounce_between_places_forever()
     {
         var spots = new StuckSpots();
