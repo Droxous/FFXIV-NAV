@@ -2,6 +2,7 @@ using System.Numerics;
 using MappingTheRealm.Geometry;
 using MappingTheRealm.Ground;
 using MappingTheRealm.Ground.Build;
+using MappingTheRealm.Ground.Search;
 using MappingTheRealm.Scene;
 using Xunit;
 
@@ -74,6 +75,52 @@ public class BuiltShapeTests
         var hall = House(door: true, soup);
         foreach (var x in (float[])[50, 57, 60, 63, 65, 68, 71])
             Assert.NotEqual(PolyRef.None, hall.Locate(new(x, 0, 32), 0.5f));
+    }
+
+    /// <summary>A slanted wall across the border at x 64, with a door in it. Counts the borders that a walk can cross.</summary>
+    private static (int Open, int Tries, double Milliseconds) SlantedDoors(float width)
+    {
+        var (open, tries, time) = (0, 0, 0d);
+        for (var turn = 1; turn <= 3; turn++)
+            for (var shift = 0; shift < 4; shift++, tries++)
+            {
+                var soup = new CollisionSoup.Builder();
+                Add(soup, InstanceKind.Box, Matrix4x4.CreateScale(62, 0.5f, 30) * Matrix4x4.CreateTranslation(64, -0.5f, 32));
+                var middle = new Vector3(63.8f + shift * 0.13f, 1.5f, 32 + shift * 0.07f);
+                var turned = Matrix4x4.CreateRotationY(turn * MathF.PI / 8) * Matrix4x4.CreateTranslation(middle);
+                foreach (var side in (float[])[-1, 1])
+                    Add(soup, InstanceKind.Box, Matrix4x4.CreateScale(0.2f, 2, 40) * Matrix4x4.CreateTranslation(0, 0, side * (40 + width / 2)) * turned);
+                var built = soup.Build(TestScene.Body);
+                var queries = new BodyQueries(built, new CollisionBvh(built), TestScene.Body);
+                var tiles = new[] { 0, 1 }.Select(x => new TileBuilder(queries, TestScene.Body, TestScene.Settings).Build(x, 0, -2, 8).Tile!).ToArray();
+                NavTile Link(int own)
+                {
+                    var world = NavWorld.WithSeams([tiles[own], tiles[1 - own]], TileLinker.Link([tiles[own], tiles[1 - own]], TestScene.Settings.SeamHeightTolerance));
+                    var start = System.Diagnostics.Stopwatch.GetTimestamp();
+                    var walks = BorderWalks.Find(tiles[own], world, new PointLocator(world), queries, TestScene.Body, TestScene.Settings, null, default);
+                    time += System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                    return tiles[own].WithTransfers(TileTransfers.Group(tiles[own].PolyCount, walks));
+                }
+                var world = new WorldBuilder(TestScene.Settings.SeamHeightTolerance);
+                world.Add([((0, 0), Link(0)), ((1, 0), Link(1))]);
+                var locator = world.Locator!;
+                var ahead = Vector3.TransformNormal(Vector3.UnitX, turned) * 5;
+                Vector3 a = (middle - ahead) with { Y = 0 }, b = (middle + ahead) with { Y = 0 };
+                var ways = new[] { (a, b), (b, a) }.Count(w => new PolyanyaSearch().Find(world.World!, w.Item1, locator.Locate(w.Item1, 0.5f), w.Item2,
+                    locator.Locate(w.Item2, 0.5f), static (_, _) => true) is { Found: true, Length: < 14 });
+                Assert.NotEqual(1, ways);
+                open += ways / 2;
+            }
+        return (open, tries, time / tries / 2);
+    }
+
+    [Fact]
+    public void Slanted_doors_on_a_tile_border_are_found()
+    {
+        var (open, tries, _) = SlantedDoors(1.25f);
+        Assert.Equal(tries, open);
+        // The character is 1 wide.
+        Assert.Equal(0, SlantedDoors(0.95f).Open);
     }
 
     private static void Add(CollisionSoup.Builder soup, InstanceKind kind, Matrix4x4 transform, Func<Vector3[], bool>? keep = null)

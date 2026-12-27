@@ -6,7 +6,7 @@ namespace MappingTheRealm.Ground.Build;
 
 public static class BuilderHash
 {
-    public const int Version = 2;
+    public const int Version = 3;
 
     public static ulong Compute(BuilderSettings settings, BodyParams body)
     {

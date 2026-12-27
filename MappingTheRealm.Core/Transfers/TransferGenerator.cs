@@ -283,7 +283,19 @@ public sealed partial class TransferGenerator(BodyQueries body, BodyParams bodyP
 
     public TileTransfers Generate(NavTile tile, IReadOnlyList<NavTile> neighbours, double seamHeightTolerance,
         bool[]? takeoffMask, CancellationToken cancel)
-        => GenerateCore(tile, neighbours, seamHeightTolerance, takeoffMask, true, cancel).Transfers;
+    {
+        var jumps = GenerateCore(tile, neighbours, seamHeightTolerance, takeoffMask, true, cancel).Transfers;
+        if (neighbours.Count == 0) return jumps;
+        NavTile[] tiles = [tile, .. neighbours];
+        var world = cachedWorld ?? NavWorld.WithSeams(tiles, TileLinker.Link(tiles, seamHeightTolerance));
+        var walks = BorderWalks.Find(tile, world, cachedLocator ?? new PointLocator(world), body, bodyParams, new(), takeoffMask, cancel);
+        if (walks.Count == 0) return jumps;
+        for (var p = 0; p < tile.PolyCount; p++)
+            for (var i = jumps.PolyStart[p]; i < jumps.PolyStart[p + 1]; i++)
+                walks.Add((p, jumps.Takeoff[i], jumps.Landing[i], jumps.LandingTile[i], jumps.LandingPoly[i], jumps.Direction[i],
+                    jumps.Kind[i], jumps.Cost[i], jumps.Rest[i]));
+        return TileTransfers.Group(tile.PolyCount, walks);
+    }
 
     public (TileTransfers Normal, GapFillState State) GenerateNormal(NavTile tile, IReadOnlyList<NavTile> neighbours,
         double seamHeightTolerance, CancellationToken cancel = default) => GenerateNormal(tile, neighbours, seamHeightTolerance, null, cancel);
