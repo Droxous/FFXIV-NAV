@@ -32,6 +32,7 @@ public partial class VoxelPathfind
     }
     private readonly Dictionary<ulong, List<VolumeLink>>? _linksByLeaf, _linksByRegion;
     private readonly FlightExits _exits;
+    private bool _exitMargin, _nearExit;
     private const float PortalCost = 10;
     private readonly OneWaySheet[] _sheets;
     private readonly FlightBoundsBatch[] _sheetBounds;
@@ -98,6 +99,34 @@ public partial class VoxelPathfind
 
     public List<PathPoint> FindPath(ulong fromVoxel, ulong toVoxel, Vector3 fromPos, Vector3 toPos, bool useRaycast, bool returnIntermediatePoints, CancellationToken cancel, Vector3? avoidCenter = null, float avoidRadius = 0,
         AvoidanceArea[]? hardAreas = null)
+    {
+        (_exitMargin, _nearExit) = (true, false);
+        try
+        {
+            var path = PlanPath(fromVoxel, toVoxel, fromPos, toPos, useRaycast, returnIntermediatePoints, cancel, avoidCenter, avoidRadius, hardAreas);
+            if (!_nearExit) return path;
+            var length = Length(path);
+            if (path.Count > 0 && length <= Vector3.Distance(fromPos, toPos) * 1.25f + LongExitDetour) return path;
+            // Only the narrow way may lead there, or the other one is much too long.
+            _exitMargin = false;
+            var narrow = PlanPath(fromVoxel, toVoxel, fromPos, toPos, useRaycast, returnIntermediatePoints, cancel, avoidCenter, avoidRadius, hardAreas);
+            return path.Count == 0 || narrow.Count > 0 && Length(narrow) + LongExitDetour < length ? narrow : path;
+        }
+        finally { _exitMargin = false; }
+
+        static float Length(List<PathPoint> points)
+        {
+            float length = 0;
+            for (int i = 1; i < points.Count; ++i)
+                length += Vector3.Distance(points[i - 1].p, points[i].p);
+            return length;
+        }
+    }
+
+    private const float LongExitDetour = 30;
+
+    private List<PathPoint> PlanPath(ulong fromVoxel, ulong toVoxel, Vector3 fromPos, Vector3 toPos, bool useRaycast, bool returnIntermediatePoints, CancellationToken cancel, Vector3? avoidCenter, float avoidRadius,
+        AvoidanceArea[]? hardAreas)
     {
         _hardAreas = hardAreas ?? [];
         var path = FindRoute(fromVoxel, toVoxel, fromPos, toPos, useRaycast, returnIntermediatePoints, cancel, avoidCenter, avoidRadius);
@@ -391,7 +420,7 @@ public partial class VoxelPathfind
         var a = _volume.FindLeafVoxel(from);
         var b = _volume.FindLeafVoxel(to);
         return a.empty && b.empty && !SheetBlocks(from, to) &&
-            _exits.FirstHit(from, to, from, false, out _, out _) < 0 &&
+            _exits.FirstHit(from, to, from, false, false, out _, out _) < 0 &&
             VoxelSearch.LineOfSight(_volume, a.voxel, b.voxel, from, to);
     }
 
@@ -441,7 +470,11 @@ public partial class VoxelPathfind
     private int ExitHit(Vector3 a, Vector3 b, bool endInside, out float t0, out float t1)
     {
         if (_allowVolumeLinks)
-            return _exits.FirstHit(a, b, _goalPos, endInside, out t0, out t1);
+        {
+            var hit = _exits.FirstHit(a, b, _goalPos, endInside, _exitMargin, out t0, out t1);
+            _nearExit |= hit >= 0;
+            return hit;
+        }
         (t0, t1) = (float.MaxValue, 0f);
         return -1;
     }

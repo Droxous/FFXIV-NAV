@@ -30,6 +30,14 @@ public readonly struct ExitBox
 		_valid = Matrix4x4.Invert(world, out _toLocal);
 	}
 
+	/// <summary>The box with every side moved outwards.</summary>
+	internal ExitBox Grown(float margin)
+	{
+		return new(Id, new() { Row0 = Longer(Transform.Row0), Row1 = Longer(Transform.Row1), Row2 = Longer(Transform.Row2), Row3 = Transform.Row3 }, Pop);
+
+		Vector3 Longer(Vector3 half) => half.Length() is > 0 and var length ? half * ((length + margin) / length) : half;
+	}
+
 	public bool Contains(Vector3 p)
 	{
 		if (!_valid || p.X < Bounds.Min.X || p.Y < Bounds.Min.Y || p.Z < Bounds.Min.Z || p.X > Bounds.Max.X || p.Y > Bounds.Max.Y || p.Z > Bounds.Max.Z)
