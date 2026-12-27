@@ -149,7 +149,7 @@ public static class RouteClearance
     private static bool LegOnMesh(PointLocator locator, Vector3 a, Vector3 b) =>
         FollowFloor(locator, a, b, out var height) && MathF.Abs(height - b.Y) <= 0.6f;
 
-    private static bool FollowFloor(PointLocator locator, Vector3 a, Vector3 b, out float height)
+    internal static bool FollowFloor(PointLocator locator, Vector3 a, Vector3 b, out float height)
     {
         int samples = (int)MathF.Ceiling(Vector3.Distance(a, b) / 0.1f);
         height = a.Y;
