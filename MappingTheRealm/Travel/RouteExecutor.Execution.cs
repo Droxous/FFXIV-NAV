@@ -227,6 +227,8 @@ internal sealed partial class RouteExecutor : IDisposable
             lastErrorToast = null;
             retriedWarpRange = false;
             mountDenied = false;
+            teleportCombat.Reset();
+            legMount.Reset();
             crossedRestrictedSubarea = false;
             interactionLandingStarted = default;
             interactionLandingHandoff = default;

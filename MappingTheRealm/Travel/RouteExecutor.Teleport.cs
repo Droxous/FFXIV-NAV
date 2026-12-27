@@ -5,12 +5,15 @@ using System.Threading.Tasks;
 using Dalamud.Game.ClientState.Conditions;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI;
+using MappingTheRealm.Runtime;
 using NativeCharacter = FFXIVClientStructs.FFXIV.Client.Game.Character.Character;
 
 namespace MappingTheRealm;
 
 internal sealed partial class RouteExecutor
 {
+    private readonly CombatWait teleportCombat = new();
+
     private void UpdateTeleport(MappingCommand command, bool navigationReady, ref CommandResult outcome)
     {
         var teleportTerritory = Svc.ClientState.TerritoryType;
@@ -24,10 +27,18 @@ internal sealed partial class RouteExecutor
 
         if (!commandIssued)
         {
-            if (Svc.Condition[ConditionFlag.InCombat])
+            var fighting = Svc.Condition[ConditionFlag.InCombat];
+            var waits = teleportCombat.Waits(fighting, DateTime.UtcNow);
+            if (fighting)
             {
                 commandStarted = DateTime.UtcNow;
                 teleportBlockedSince = default;
+                outcome.Failed = !waits;
+                if (outcome.Failed)
+                {
+                    outcome.FailureCode = "InCombat";
+                    outcome.FailureReason = "The character stayed in combat and could not teleport.";
+                }
                 return;
             }
             if (!IsReadyForMovement(requireNavmesh: false) || !AddonHelper.IsScreenReady() || TravelPlayer.IsMoving)

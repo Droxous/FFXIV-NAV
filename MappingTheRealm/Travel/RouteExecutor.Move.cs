@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Game.ClientState.Conditions;
+using MappingTheRealm.Runtime;
 using MappingTheRealm.WorldTravel;
 using MappingTheRealm.WorldTravel.Models;
 using MappingTheRealm.WorldTravel.Runtime;
@@ -335,7 +336,21 @@ internal sealed partial class RouteExecutor
             if (diving && Svc.Objects.LocalPlayer is { } diver && !ReadyForDiveMove(command, diver.Position))
                 return;
 
-            if (!useDiveMovement && groundMovement is 1 or 2 && !TryFinishMounting(out var walkReason))
+            var walkReason = (string?)null;
+            if (!useDiveMovement && groundMovement is 1 or 2 && !Svc.Condition[ConditionFlag.Mounted])
+                switch (legMount.Choose(Svc.Condition[ConditionFlag.InCombat], groundMovement == 2, DateTime.UtcNow))
+                {
+                    case MountChoice.Wait:
+                        commandStarted = DateTime.UtcNow;
+                        commandLastAttempt = default;
+                        return;
+                    case MountChoice.Walk:
+                        walkReason = "the character is in combat";
+                        legMount.Walks(groundMovement);
+                        break;
+                }
+
+            if (!useDiveMovement && groundMovement is 1 or 2 && (walkReason is not null || !TryFinishMounting(out walkReason)))
             {
                 if (walkReason is null)
                     return;
@@ -481,6 +496,8 @@ internal sealed partial class RouteExecutor
         }
         else
         {
+            if (!useDiveMovement && !Svc.Condition[ConditionFlag.Swimming] && ResumeMount(command, groundMovement))
+                return;
             var pathfinding = localNavigation.IsSimplePathfindInProgress;
             var moving = localNavigation.IsPathRunning;
             moveObserved |= moving;
@@ -689,6 +706,42 @@ internal sealed partial class RouteExecutor
         Svc.Log.Information("MappingTheRealm tried a jump after ground movement stalled at {Position}, accepted={Accepted}",
             position, jumped);
         return true;
+    }
+
+    private readonly LegMount legMount = new();
+
+    /// <summary>After a fight took the mount or kept the character from mounting: starts the leg again with it.</summary>
+    private bool ResumeMount(MappingCommand command, uint groundMovement)
+    {
+        var inCombat = Svc.Condition[ConditionFlag.InCombat];
+        // Near the end, the character may have dismounted on purpose.
+        var far = Svc.Objects.LocalPlayer is { } player &&
+            Vector3.Distance(player.Position, command.Position) > MathF.Max(20f, minMountDistance);
+        var worthIt = far && !mountDenied && IsReadyForMovement() && IsLocalPlayerGrounded() &&
+            !localNavigation.IsSimplePathfindInProgress && CanMountHere();
+        if (legMount.Lost(Svc.Condition[ConditionFlag.Mounted], inCombat) && far && groundMovement is (1 or 2))
+        {
+            Svc.Log.Information("MappingTheRealm lost the mount in combat on the way to {Position}", command.Position);
+            RecordRouteActivity("Lost the mount in combat");
+            // The rest of a flight cannot be walked, so it starts again and waits for the fight to end.
+            if (groundMovement == 2 && legMount.TryAgain()) return Restart(groundMovement);
+            legMount.Walks(groundMovement);
+        }
+        return legMount.Again(inCombat, worthIt, DateTime.UtcNow) is { } movement && Restart(movement);
+
+        bool Restart(uint movement)
+        {
+            localNavigation.StopMovement();
+            activeCommand = command.WithGroundMovement(movement);
+            commandIssued = triedLiveApproach = triedPlannedApproach = false;
+            commandPhase = 0;
+            flightMovePath = null;
+            npcLandingPath = null;
+            commandStarted = DateTime.UtcNow;
+            commandLastAttempt = default;
+            RecordRouteActivity("Mounting again once the fight is over");
+            return true;
+        }
     }
 
     private bool TryFinishMounting(out string? walkReason)

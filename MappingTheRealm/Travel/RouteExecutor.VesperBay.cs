@@ -17,6 +17,7 @@ internal sealed partial class RouteExecutor
         var start = await Svc.Framework.RunOnFrameworkThread(() => Svc.ClientState.TerritoryType).WaitAsync(token);
         var readySince = DateTime.UtcNow;
         var count = 0;
+        var combat = new MappingTheRealm.Runtime.CombatWait();
         RecordRouteActivity("Preparing Vesper Bay ticket");
         while (count == 0)
         {
@@ -25,8 +26,11 @@ internal sealed partial class RouteExecutor
                 token.ThrowIfCancellationRequested();
                 if (Svc.ClientState.TerritoryType != start)
                     throw new InvalidOperationException("The territory changed before ticket use.");
-                if (Svc.Condition[ConditionFlag.InCombat])
+                var fighting = Svc.Condition[ConditionFlag.InCombat];
+                var waits = combat.Waits(fighting, DateTime.UtcNow);
+                if (fighting)
                 {
+                    if (!waits) throw new RouteFailure("InCombat", "The character stayed in combat and could not use the Vesper Bay ticket.");
                     readySince = DateTime.UtcNow;
                     return 0;
                 }
