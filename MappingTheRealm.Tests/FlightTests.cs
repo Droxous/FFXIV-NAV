@@ -49,6 +49,20 @@ public sealed class FlightTests
     }
 
     [Fact]
+    public void Only_a_flight_from_the_ground_needs_a_mount()
+    {
+        Assert.True(Lacks());
+        Assert.False(Lacks(mounted: true));
+        Assert.False(Lacks(inAir: true));
+        Assert.False(Lacks(inWater: true));
+        Assert.False(Lacks(mounting: true));
+        Assert.False(FlightRules.LacksMount(default, new(3, 0, 0), false, false, false, false));
+
+        static bool Lacks(bool mounted = false, bool inAir = false, bool inWater = false, bool mounting = false) =>
+            FlightRules.LacksMount(default, new(100, 0, 0), mounted, inAir, inWater, mounting);
+    }
+
+    [Fact]
     public void The_trail_leads_back_and_forgets_circles()
     {
         var trail = new FlownTrail();

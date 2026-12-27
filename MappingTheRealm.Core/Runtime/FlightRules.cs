@@ -7,6 +7,8 @@ public static class FlightRules
     private const float Exact = 0.25f;
     private const float WidestPass = 2f;
     private const float LandingDistance = 5f;
+    /// <summary>Seconds that may pass between the end of the cast and sitting on the mount.</summary>
+    public const float MountGap = 1f;
 
     /// <summary>
     /// How close to a point on the way counts as reaching it. In one frame the character moves farther than the exact
@@ -19,4 +21,8 @@ public static class FlightRules
     /// <param name="end">Where the flight ends. Close to it, the character has landed and stays on the ground.</param>
     public static bool TakesOff(Vector3 position, Vector3 next, Vector3 end) =>
         next.Y > position.Y || Vector3.Distance(position, end) > LandingDistance;
+
+    /// <summary>Whether a flight cannot start because the character has no mount and is not getting on one. The last few steps it can walk.</summary>
+    public static bool LacksMount(Vector3 position, Vector3 end, bool mounted, bool inAir, bool inWater, bool mounting) =>
+        Vector3.Distance(position, end) > LandingDistance && !mounted && !inAir && !inWater && !mounting;
 }

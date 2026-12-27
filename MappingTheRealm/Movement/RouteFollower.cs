@@ -307,6 +307,7 @@ public sealed partial class RouteFollower : IDisposable
             Stop();
             return;
         }
+        if (WaitsForMount(frame)) return;
         var near = route.GroundLeg && route.Jump >= 0 && Horizontal(frame.Position, route[route.Jump].Position) <= 3;
         var (aim, passed) = guidance.Target(route, frame.Position, controller);
         Advance(passed);

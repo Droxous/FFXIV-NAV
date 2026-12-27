@@ -9,6 +9,7 @@ using MappingTheRealm.Ground.Build;
 using MappingTheRealm.IO;
 using MappingTheRealm.Navigation;
 using MappingTheRealm.Navigation.Movement;
+using MappingTheRealm.Runtime;
 
 namespace MappingTheRealm;
 
@@ -239,6 +240,11 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
             return player.Position;
         }
 
+        if (fly)
+            for (var deadline = DateTime.UtcNow.AddSeconds(FlightRules.MountGap);
+                 await Svc.Framework.RunOnFrameworkThread(() => RouteFollower.LacksMount(Origin(), points[^1])).WaitAsync(token);
+                 await Task.Delay(50, token))
+                if (DateTime.UtcNow > deadline) throw new InvalidOperationException("Flying needs a mount.");
         var start = await Svc.Framework.RunOnFrameworkThread(Origin).WaitAsync(token);
         var path = plan ? await Pathfind(start, points[0], fly, token, walkOnly: !fly && !follower.UseJumps) : new List<Vector3>(points);
         var cursor = await Svc.Framework.RunOnFrameworkThread(() =>

@@ -28,6 +28,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
         follower.OnRepath += OnRepath;
         follower.OnSteppedBack += OnSteppedBack;
         follower.OnGaveUp += OnGaveUp;
+        follower.OnCannotFly += OnCannotFly;
         territory.OnTilesRebuilt += OnTilesRebuilt;
     }
 
@@ -37,6 +38,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
         follower.OnRepath -= OnRepath;
         follower.OnSteppedBack -= OnSteppedBack;
         follower.OnGaveUp -= OnGaveUp;
+        follower.OnCannotFly -= OnCannotFly;
         territory.OnTilesRebuilt -= OnTilesRebuilt;
         delivery.Close();
     }
@@ -114,6 +116,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
     }
 
     private void OnGaveUp(Vector3 position) => LastFailure = $"Stuck at {position}";
+    private void OnCannotFly(string reason) => LastFailure = reason;
 
     private void OnRepath(Vector3 dest, bool fly, float range)
     {

@@ -14,6 +14,9 @@ public sealed partial class RouteFollower
     private readonly FlownTrail flown = new();
     private readonly FlightTrouble flightTrouble = new();
     private FlyBack? flyBack;
+    private float withoutMount;
+
+    internal event Action<string>? OnCannotFly;
 
     /// <summary>The area that a new flight of this move should stay out of.</summary>
     internal StuckCircle? FlightArea(Vector3 goal) => flightTrouble.Area(goal, moveId);
@@ -115,4 +118,36 @@ public sealed partial class RouteFollower
         }
         return end;
     }
+
+    /// <summary>
+    /// Stops a flight that starts on the ground without a mount, instead of walking along under it. It stands still for a
+    /// moment first, since there is a short gap between the end of the cast and sitting on the mount.
+    /// </summary>
+    private bool WaitsForMount(in MotionFrame frame)
+    {
+        if (route.Planar || route.IsGround || !Free(route[0].Type) || !LacksMount(frame.Position, route.ReplanGoal))
+        {
+            withoutMount = 0;
+            return false;
+        }
+        withoutMount += frame.Seconds;
+        if (withoutMount < FlightRules.MountGap)
+        {
+            progress.ResetStall();
+            lastPosition = frame.Position;
+            driver.Idle(frame.Position);
+            return true;
+        }
+        withoutMount = 0;
+        const string reason = "Flying needs a mount";
+        Svc.Log.Warning("Stopping a flight to {Goal}: the character is not mounted", route.ReplanGoal);
+        LogTrouble("not mounted for a flight, stops");
+        Stop();
+        OnCannotFly?.Invoke(reason);
+        return true;
+    }
+
+    internal static bool LacksMount(Vector3 position, Vector3 end) => FlightRules.LacksMount(position, end, Svc.Condition[ConditionFlag.Mounted],
+        Riding || Any(ConditionFlag.InFlight, ConditionFlag.Jumping), Any(ConditionFlag.Swimming, ConditionFlag.Diving),
+        Any(ConditionFlag.Mounting, ConditionFlag.Mounting71, ConditionFlag.MountOrOrnamentTransition, ConditionFlag.Casting, ConditionFlag.Casting87));
 }
