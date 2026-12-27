@@ -81,6 +81,9 @@ public sealed partial class PolyanyaSearch
 
     internal bool UseNarrowWalks { get; init; } = true;
 
+    /// <summary>For routes: count what a deep drop costs in time and health.</summary>
+    public bool AvoidHeavyDrops { get; init; }
+
     public PolyanyaSearch(int maxNodes = int.MaxValue, bool landingDominance = false, double heuristicWeight = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxNodes);

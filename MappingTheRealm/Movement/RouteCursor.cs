@@ -79,7 +79,7 @@ internal sealed class RouteCursor : IReadOnlyList<Waypoint>
     private float DropDepth(int i) => Math.Max(Source[i].Transfer?.Plan.WalkOffDrop ?? 0,
         Source[i].Position.Y - Source[i + 1].Position.Y);
 
-    internal const float HeavyDropHeight = 10;
+    internal const float HeavyDropHeight = MappingTheRealm.Ground.HeavyDrop.Height;
     private bool IsHeavy(int i) => DropDepth(i) >= HeavyDropHeight;
 
     internal bool ExceedsDropLimit(Vector3 position, float limit)

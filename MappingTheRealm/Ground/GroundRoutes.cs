@@ -52,7 +52,8 @@ public sealed record GroundTransfer(TransferKind Kind, JumpPlan Plan, Vector3 La
 public static partial class GroundRoutes
 {
     public const int RouteNodeLimit = 3_000_000;
-    public static PolyanyaSearch NewSearch(int maxNodes = RouteNodeLimit) => new PolyanyaSearch(maxNodes, landingDominance: true);
+    public static PolyanyaSearch NewSearch(int maxNodes = RouteNodeLimit) => 
+        new PolyanyaSearch(maxNodes, landingDominance: true) { AvoidHeavyDrops = true };
 
     private static readonly Func<int, int, bool> AllTransfers = static (_, _) => true;
 
@@ -509,9 +510,9 @@ public static partial class GroundRoutes
             return new(false, "no path", [], 0, default, [], [], 0);
 
         var validated = transfers
-            ? FindValidated(world, search, collision ?? throw new ArgumentNullException(nameof(collision)),
+            ? FindGentle(world, search, collision ?? throw new ArgumentNullException(nameof(collision)),
                 body ?? throw new ArgumentNullException(nameof(body)), physics ?? throw new ArgumentNullException(nameof(physics)),
-                from, start, end, goal, rates, excluded, maxDrop, cancel, fromRest, sprintReady, locator)
+                from, start, end, goal, rates, excluded, ref maxDrop, cancel, fromRest, sprintReady, locator)
             : null;
         var path = validated?.Path ?? search.Find(world, from, start, end, goal, LinksOnly(world), cancel: cancel);
         if (validated != null && path.Found && from.Y - end.Y > TransferGenerator.JumpDownLimit &&

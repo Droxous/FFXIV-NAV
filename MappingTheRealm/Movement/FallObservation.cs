@@ -5,13 +5,6 @@ namespace MappingTheRealm.Navigation.Movement;
 
 internal struct FallObservation
 {
-    internal static double EstimateFraction(float yalms)
-    {
-        if (!float.IsFinite(yalms) || yalms < 10) return 0;
-        var excess = Math.Min(1, (yalms - 10d) / 20d);
-        return 0.10 + 0.90 * excess * excess;
-    }
-
     internal static float DropLimit(uint hp, uint maximum, bool inCombat, float? manualCap = null)
     {
         var cap = manualCap is not float limit ? float.PositiveInfinity :
@@ -24,7 +17,7 @@ internal struct FallObservation
     {
         internal float Drop => Takeoff.Y - Landing.Y;
         internal double Percent => 100d * Lost / MaxHp;
-        internal int EstimatedLoss => (int)Math.Round(MaxHp * EstimateFraction(Drop));
+        internal int EstimatedLoss => (int)Math.Round(MaxHp * MappingTheRealm.Ground.HeavyDrop.Loss(Drop));
     }
 
     private long lastFrame, landed;

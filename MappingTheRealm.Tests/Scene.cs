@@ -41,11 +41,30 @@ public sealed class TestScene
         return new(new BodyQueries(built, new CollisionBvh(built), Body)) { MakeRoom = makeRoom };
     }
 
-    private TestScene(BodyQueries queries)
+    /// <summary>An upper floor that ends in a cliff, with a ramp down to the lower floor at x 54 to 58, or without one.</summary>
+    public static TestScene WithCliff(float height, bool ramp)
+    {
+        var soup = new CollisionSoup.Builder();
+        Add(soup, new(2, 62, 2, 30), -1, height);
+        Add(soup, new(2, 62, 30, 62), -1, 0);
+        var length = height * 1.25f;
+        if (ramp)
+            Add(soup, Matrix4x4.CreateScale(2, 0.5f, MathF.Sqrt(length * length + height * height) / 2) *
+                Matrix4x4.CreateTranslation(0, -0.5f, 0) * Matrix4x4.CreateRotationX(MathF.Atan2(height, length)) *
+                Matrix4x4.CreateTranslation(56, height / 2, 30 + length / 2));
+        var built = soup.Build(Body);
+        return new(new BodyQueries(built, new CollisionBvh(built), Body), jumps: true, height + 5);
+    }
+
+    private TestScene(BodyQueries queries, bool jumps = false, float top = 8)
     {
         (solid, floors, Collision) = ([], [], queries);
         var world = new WorldBuilder(Settings.SeamHeightTolerance);
-        world.Add([((0, 0), new TileBuilder(queries, Body, Settings).Build(0, 0, -2, 8).Tile!)]);
+        var tile = new TileBuilder(queries, Body, Settings).Build(0, 0, -2, top).Tile!;
+        if (jumps)
+            tile = tile.WithTransfers(new TransferGenerator(queries, Body, new JumpPhysics())
+                .GenerateNormal(tile, [], Settings.SeamHeightTolerance, default).Normal);
+        world.Add([((0, 0), tile)]);
         (World, Locator) = (world.World!, world.Locator!);
     }
 

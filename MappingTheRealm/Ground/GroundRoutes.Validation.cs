@@ -20,6 +20,31 @@ public static partial class GroundRoutes
         => FindValidated(world, NewSearch(), collision, body, physics, from, start, to, goal, rates, excluded, maxDrop, cancel,
             sprintReady: sprintReady);
 
+    /// <summary>Takes a drop that costs much health only when nothing else gets there. Sets the limit that the route keeps to.</summary>
+    private static ValidatedRoute FindGentle(NavWorld world, PolyanyaSearch search, Func<Aabb, BodyQueries?> collision,
+        BodyParams body, JumpPhysics physics, Vector3 from, long start, Vector3 to, long goal, float[]? rates,
+        IReadOnlySet<(int, int)>? excluded, ref float maxDrop, CancellationToken cancel,
+        IReadOnlySet<(int Tile, int Index)>? fromRest, bool sprintReady, PointLocator locator)
+    {
+        ValidatedRoute? gentle = null;
+        if (maxDrop > HeavyDrop.LastResort)
+        {
+            gentle = FindValidated(world, search, collision, body, physics, from, start, to, goal, rates,
+                excluded, HeavyDrop.LastResort, cancel, fromRest, sprintReady, locator);
+            if (gentle.Path.Found && gentle.UnvalidatedTransfers.Length == 0)
+            {
+                maxDrop = HeavyDrop.LastResort;
+                return gentle;
+            }
+        }
+        var route = FindValidated(world, search, collision, body, physics, from, start, to, goal, rates,
+            excluded, maxDrop, cancel, fromRest, sprintReady, locator);
+        if (gentle?.Path.Found != true || route.Path.Found && route.UnvalidatedTransfers.Length == 0)
+            return route;
+        maxDrop = HeavyDrop.LastResort;
+        return gentle;
+    }
+
     private static ValidatedRoute FindValidated(NavWorld world, PolyanyaSearch search, Func<Aabb, BodyQueries?> collision,
         BodyParams body, JumpPhysics physics, Vector3 from, long start, Vector3 to, long goal, float[]? rates,
         IReadOnlySet<(int, int)>? excluded, float maxDrop, CancellationToken cancel,

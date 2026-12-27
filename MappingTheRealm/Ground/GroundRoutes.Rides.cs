@@ -18,6 +18,12 @@ public static partial class GroundRoutes
         IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, Func<Aabb, BodyQueries?> collision, BodyParams body,
         JumpPhysics physics, float[] rates, IReadOnlySet<(int, int)>? excluded, float maxDrop, CancellationToken cancel)
     {
+        if (maxDrop > HeavyDrop.LastResort)
+        {
+            var gentle = FindRide(world, locator, search, from, to, blocked, collision, body, physics, rates, excluded,
+                HeavyDrop.LastResort, cancel);
+            if (gentle.Found) return gentle;
+        }
         static RouteResult None(string reason) => new(false, reason, [], 0, default, [], [], 0);
 
         if (!LocateStart(locator, ref from, out var start)) return None("start off mesh");
