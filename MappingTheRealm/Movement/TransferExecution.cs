@@ -16,6 +16,9 @@ internal readonly record struct MotionFrame(Vector3 Position, nint Address, Time
     internal unsafe bool Jumping => !Hangs && ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)Address)->IsJumping();
     internal unsafe bool Sprinting => ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)Address)->HasStatus(50);
 
+    /// <summary>Asks the game to turn Sprint off, like the /statusoff command.</summary>
+    internal static void ClearSprint() => FFXIVClientStructs.FFXIV.Client.Game.StatusManager.ExecuteStatusOff(50);
+
     internal unsafe bool ClearJog()
     {
         const uint jog = 4209;
@@ -31,7 +34,8 @@ internal sealed class TransferExecution(string traceDirectory, TerritoryNavigati
     private JumpFit? fit;
     private object? refitScene;
     private SprintWait sprintWait;
-    internal bool WaitingForSprint => sprintWait.Waiting;
+    private SlowDown slowDown;
+    internal bool WaitingForSprint => sprintWait.Waiting || slowDown.Waiting;
     internal GroundTransferController Controller { get; } = new();
     internal string Status => WaitingForSprint ? "Waiting for Sprint" : Controller.HeavyDropInFlight ? "Heavy drop" :
         Controller.Active ? Controller.Plan.Kind.ToString() : fit != null ? "Refitting takeoff" :
@@ -83,12 +87,27 @@ internal sealed class TransferExecution(string traceDirectory, TerritoryNavigati
     internal void RecordIdle(in MotionFrame frame)
     {
         sprintWait = default;
+        slowDown = default;
         if (!trace.ManualActive)
             trace.Frame(frame.Timestamp, frame.Seconds, frame.Position, null, false);
     }
 
     internal SprintState PrepareSprint(RouteCursor route, in MotionFrame frame)
     {
+        var next = route.Jump;
+        var away = float.PositiveInfinity;
+        var tooFast = route.GroundLeg && next >= 0 && !Controller.Active && !Controller.HeavyDropInFlight && !frame.Jumping &&
+            frame.Sprinting && route[next].Transfer is { Kind: not TransferKind.Link, Plan: { Kind: TransferKind.Jump, Sprint: false } } &&
+            route.InRange(frame.Position, next, out away);
+        switch (slowDown.Update(tooFast, away, frame.Seconds))
+        {
+            case SlowDownStep.TurnOff:
+                Svc.Log.Information("Turning Sprint off for the jump at waypoint {Index}, {Left:F1} m before its takeoff", route.Index + next, away);
+                MotionFrame.ClearSprint();
+                return away > SlowDown.StopDistance ? SprintState.Ready : SprintState.Waiting;
+            case SlowDownStep.Stop:
+                return SprintState.Waiting;
+        }
         var index = route.Sprint;
         if (!route.GroundLeg || index < 0 || route.Jump != index || Controller.Active ||
             Controller.HeavyDropInFlight || frame.Jumping || !route.InSprintRange(frame.Position, out var distance))
@@ -199,6 +218,7 @@ internal sealed class TransferExecution(string traceDirectory, TerritoryNavigati
         Controller.Reset();
         traced = sprinted = null;
         sprintWait = default;
+        slowDown = default;
         trace.End();
     }
 

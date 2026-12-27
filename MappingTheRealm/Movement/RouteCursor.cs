@@ -187,10 +187,12 @@ internal sealed class RouteCursor : IReadOnlyList<Waypoint>
     internal bool ShouldDismount(Vector3 position) =>
         NeedsJogRemoval && !RidesDrops && DistanceToTransfer(position, Remaining, PreparationDistance) <= PreparationDistance;
 
-    internal bool InSprintRange(Vector3 position, out float distance)
+    internal bool InSprintRange(Vector3 position, out float distance) => InRange(position, Sprint, out distance);
+
+    /// <summary>Whether the way to a point ahead is short enough to prepare for it.</summary>
+    internal bool InRange(Vector3 position, int index, out float distance)
     {
         distance = 0f;
-        var index = Sprint;
         if (index < 0) return false;
         var previous = new Vector2(position.X, position.Z);
         foreach (ref readonly var point in Remaining[..(index + 1)])

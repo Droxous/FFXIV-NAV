@@ -32,6 +32,41 @@ internal struct SprintWait
     private float lastCooldown;
 }
 
+internal enum SlowDownStep { None, TurnOff, Stop }
+
+/// <summary>
+/// A jump cannot be steered or slowed down in the air, so one planned for normal speed goes too far while sprinting.
+/// Turns Sprint off on the way to its takeoff, and waits there when that did not work.
+/// </summary>
+internal struct SlowDown
+{
+    internal const float StopDistance = 4f;
+    private const float Repeat = 0.5f;
+    private const float Longest = 25f;
+    private float elapsed, stopped, asked;
+    internal readonly bool Waiting => stopped > 0;
+
+    /// <param name="tooFast">Whether it sprints toward a jump that was planned without it.</param>
+    /// <param name="distance">How far the takeoff is away.</param>
+    internal SlowDownStep Update(bool tooFast, float distance, float seconds)
+    {
+        if (!tooFast)
+        {
+            this = default;
+            return SlowDownStep.None;
+        }
+        var ask = elapsed == 0 || elapsed - asked >= Repeat;
+        if (ask) asked = elapsed;
+        elapsed += seconds;
+        // Sprint never lasts this long. Rather a jump that goes too far than waiting forever.
+        if (stopped > Longest) return SlowDownStep.None;
+        if (ask) return SlowDownStep.TurnOff;
+        if (distance > StopDistance) return SlowDownStep.None;
+        stopped += seconds;
+        return SlowDownStep.Stop;
+    }
+}
+
 public static class GroundMovementMath
 {
     public static double NextMeanDelta(double mean, double delta) =>
