@@ -2,6 +2,7 @@ using Dalamud.Game.ClientState.Conditions;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Common.Component.BGCollision.Math;
 using MappingTheRealm.Navigation.Terrain;
+using MappingTheRealm.Runtime;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -154,6 +155,8 @@ public sealed partial class TerritoryNavigation : IDisposable
 
 	public void Dispose() => Retire();
 
+	private readonly LoadRetry _loadRetry = new();
+
 	internal bool LayoutDeferred { get; private set; }
 
 	public void Update()
@@ -177,6 +180,11 @@ public sealed partial class TerritoryNavigation : IDisposable
 			if (next == CurrentKey) Ground?.RefreshChangedTiles();
 			CurrentKey = prefs.AutoLoad ? next : "";
 			ReloadLayout(true, !prefs.AutoBuild);
+		}
+		if (_loadRetry.Due(CurrentKey, LoadState == BuildState.Failed && !FlightCacheMiss, LoadState == BuildState.Ready, DateTime.UtcNow))
+		{
+			LogInfo($"Loading the map of '{CurrentKey}' again, try {_loadRetry.Tries}");
+			ReloadLayout(true, CacheOnly);
 		}
 		CheckColliderChanges();
 	}

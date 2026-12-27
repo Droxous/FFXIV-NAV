@@ -279,6 +279,19 @@ public sealed partial class TerritoryNavigation
         return SaveColliderBaseline(cache, scene, builder.Scene);
     }
 
+    /// <summary>A full disk or a locked file only means building again next time. The finished map is used all the same.</summary>
+    private static Dictionary<ColliderKey, ColliderSnapshot> KeepFlight(FileInfo cache, SceneDefinition scene, FlightMapBuilder builder)
+    {
+        try { return PublishFlight(cache, scene, builder); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Svc.Log.Warning(ex, "Could not save the flight map {File}, using it without", cache.Name);
+            try { File.Delete(cache.FullName + ".tmp"); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Log($"Left {cache.Name}.tmp behind: {error.Message}"); }
+            return ColliderSurvey.Snapshot(scene, builder.Scene);
+        }
+    }
+
     private PreparedMap? PrepareMap(SceneDefinition scene, string key, bool useCache, TerritoryLoad load)
     {
         long before = GC.GetAllocatedBytesForCurrentThread();
@@ -346,7 +359,7 @@ public sealed partial class TerritoryNavigation
             builder.BuildTiles(load.Finished ? null : load.TileFinished, NavigationPreferences.Current.Ground.WorkerCount, load.Token, changed);
             load.Token.ThrowIfCancellationRequested();
             repack = false;
-            var baseline = PublishFlight(cache, scene, builder);
+            var baseline = KeepFlight(cache, scene, builder);
             ApplyLayout(builder.Map);
             return (builder.Map, baseline);
         }
