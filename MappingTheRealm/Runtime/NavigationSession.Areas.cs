@@ -61,6 +61,9 @@ internal sealed partial class NavigationSession
             var owner=add.GetContext()?.SourcePlugin?.InternalName ?? throw new InvalidOperationException("Unknown caller.");
             return Svc.Framework.RunOnFrameworkThread(()=>AddArea(owner,t,points,radius,(modes&1)!=0,(modes&2)!=0,cost));
         });
+        // The records of places where the character got stuck, as text without names. Empty when there are none.
+        endpoints.PublishFunc(plugin.GetIpcProvider<string>("MappingTheRealm.GetProblemReport"),()=>
+            Problems.Problems is { Count: > 0 } problems ? MappingTheRealm.Runtime.ProblemReport.All(problems,DateTime.UtcNow) : "");
         endpoints.PublishFunc(remove,id=>
         {
             var owner=remove.GetContext()?.SourcePlugin?.InternalName ?? throw new InvalidOperationException("Unknown caller.");

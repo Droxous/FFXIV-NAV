@@ -2,6 +2,10 @@
 
 The release takes its text from the section of its version.
 
+## 2.2.1.0
+
+- For other plugins: The new call `MappingTheRealm.GetProblemReport` gives the report of the places where the character got stuck, so that Tireless can put it into its own report.
+
 ## 2.2.0.0
 
 Fixes found in a review of the whole plugin. They were tested in simulation, but not in the game yet, so stay nearby at first. The first visit to each zone takes longer once, because its map is built again.

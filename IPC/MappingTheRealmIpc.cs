@@ -29,6 +29,7 @@ public sealed class MappingTheRealmIpc
     private readonly ICallGateSubscriber<Task> buildJumps;
     private readonly ICallGateSubscriber<string> getNavigationStatus;
     private readonly ICallGateSubscriber<string> getRouteOwner;
+    private readonly ICallGateSubscriber<string> getProblemReport;
     private readonly ICallGateSubscriber<bool> canFly;
     private readonly ICallGateSubscriber<Vector3, bool?> isLandable;
     private readonly ICallGateSubscriber<Vector3?> getMapFlagPosition;
@@ -102,6 +103,7 @@ public sealed class MappingTheRealmIpc
         buildJumps = pluginInterface.GetIpcSubscriber<Task>("MappingTheRealm.BuildJumps");
         getNavigationStatus = pluginInterface.GetIpcSubscriber<string>("MappingTheRealm.GetNavigationStatus");
         getRouteOwner = pluginInterface.GetIpcSubscriber<string>("MappingTheRealm.GetRouteOwner");
+        getProblemReport = pluginInterface.GetIpcSubscriber<string>("MappingTheRealm.GetProblemReport");
         canFly = pluginInterface.GetIpcSubscriber<bool>("MappingTheRealm.CanFly");
         isLandable = pluginInterface.GetIpcSubscriber<Vector3, bool?>("MappingTheRealm.IsLandable");
         getMapFlagPosition = pluginInterface.GetIpcSubscriber<Vector3?>("MappingTheRealm.GetMapFlagPosition");
@@ -178,6 +180,8 @@ public sealed class MappingTheRealmIpc
     public string GetNavigationStatus() => getNavigationStatus.InvokeFunc();
     /// <summary>The internal name of the plugin whose trip is running, "MappingTheRealm.UI" for the player's own, or nothing. Only Tireless Navigation answers.</summary>
     public string GetRouteOwner() => getRouteOwner.InvokeFunc();
+    /// <summary>The records of places where the character got stuck, as text without names, or nothing. Only Tireless Navigation answers.</summary>
+    public string GetProblemReport() => getProblemReport.InvokeFunc();
     public bool CanFly => canFly.InvokeFunc();
     public bool? IsLandable(Vector3 point) => isLandable.InvokeFunc(point);
     public Vector3? GetMapFlagPosition() => getMapFlagPosition.InvokeFunc();
