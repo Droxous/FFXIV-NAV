@@ -8,7 +8,7 @@ using System.Numerics;
 
 namespace MappingTheRealm.Navigation.Movement;
 
-public sealed class RouteFollower : IDisposable
+public sealed partial class RouteFollower : IDisposable
 {
     private static readonly RouteCursor Empty = new([], false);
     private readonly TerritoryNavigation territory;
@@ -34,7 +34,7 @@ public sealed class RouteFollower : IDisposable
     internal (Vector3 Target, float Scale, bool Walking) RecordedInput => driver.RecordedInput;
     internal string TransferStatus => transfers.Status;
     internal bool WaitingForSprint => transfers.WaitingForSprint;
-    internal string RecoveryStatus => recovery.Status;
+    internal string RecoveryStatus => back != null ? "Walking back" : recovery.Status;
     public bool MovementAllowed = true;
     private const float Tolerance = 0.25f;
     public IReadOnlyList<Waypoint> Waypoints => route;
@@ -67,7 +67,11 @@ public sealed class RouteFollower : IDisposable
     public void Dispose() => shutdown.Dispose();
 
     public string TraceManual(float seconds) => route.Count == 0 ? transfers.Trace(seconds) : "stop moving first";
-    internal void BeginNewMove() => recovery.Begin();
+    internal void BeginNewMove()
+    {
+        moveId++;
+        recovery.Begin();
+    }
     internal void PreserveTransferAttempts() => recovery.Preserve();
     internal (MeshSnapshot? Snapshot, FailedTransfer[] Transfers, FailedTransfer[] Exhausted, bool RetryFailedTransfer)
         SnapshotFailedTransfers() => recovery.Exclusions();
@@ -82,6 +86,7 @@ public sealed class RouteFollower : IDisposable
         }
         FinishedFacingRoute = null;
         ResetMotion();
+        WatchNewRoute();
         progress.Accept(route, recovery.Retrying);
         recovery.Accept(waypoints.Count == 0);
         var next = new RouteCursor(waypoints, waypoints is GroundRoute)
@@ -112,6 +117,7 @@ public sealed class RouteFollower : IDisposable
 
     private void ResetMotion()
     {
+        back = null;
         ResetDetour();
         activeWalkOff = null;
         dismountStarted = nextDismountAttempt = default;
@@ -156,6 +162,7 @@ public sealed class RouteFollower : IDisposable
     private void EndRoute()
     {
         route = Empty;
+        back = null;
         progress.ResetStall();
         ReleaseControls();
     }
@@ -185,10 +192,16 @@ public sealed class RouteFollower : IDisposable
                 sample.Before, sample.MaxHp, sample.Before - sample.Lost, sample.Lost, sample.Percent, sample.Takeoff, sample.Landing,
                 sample.EstimatedLoss, sample.Lost - sample.EstimatedLoss);
         transfers.RecordManual(frame, route.Count != 0);
+        RecordTrail(frame);
         if (route.Count != 0 && (Svc.Condition[ConditionFlag.BetweenAreas] || Svc.Condition[ConditionFlag.BetweenAreas51]))
         {
             progress.ResetStall();
             ReleaseControls();
+            return;
+        }
+        if (back is { } way)
+        {
+            StepBack(frame, way);
             return;
         }
         if (route.RetiredGroundLeg && !(route[0].Type == WaypointKind.Dive &&
@@ -457,7 +470,12 @@ public sealed class RouteFollower : IDisposable
         if (!ReferenceEquals(activeWalkOff, transfer))
         {
             var aligning = Horizontal(p, start) > 0.055f;
-            if (!route.OnWalkOffApproach(p, aligning || slide) || progress.Stalled(frame, lastPosition, route[0].Type, Riding)) { Stop(); return; }
+            if (!route.OnWalkOffApproach(p, aligning || slide)) { Stop(); return; }
+            if (progress.Stalled(frame, lastPosition, route[0].Type, Riding))
+            {
+                if (!BeginStepBack(frame, start)) Stop();
+                return;
+            }
             var lastStep = p - (lastPosition ?? p);
             lastPosition = p;
             if (aligning)
@@ -688,7 +706,7 @@ public sealed class RouteFollower : IDisposable
             if ((bouncing || lastDetour.HasValue) && retry || offMesh && !body.SweepClear(from, end))
             {
                 NavigationRecording.Active?.Record(bouncing ? "Repeated reversals" : lastDetour.HasValue ? "Detour failed" : "Blocked off mesh", $"{from} toward {waypoint}");
-                Interrupt(stalled: true);
+                if (!BeginStepBack(frame, waypoint)) Interrupt(stalled: true);
             }
             return target;
         }
@@ -715,9 +733,13 @@ public sealed class RouteFollower : IDisposable
             if (!driver.TryDive(frame.Position)) { Stop(); return; }
         }
         var wedged = checkStall && MovementAllowed && progress.Wedged(route, frame, lastPosition, Riding);
-        if ((wedged || checkStall && progress.Stalled(frame, lastPosition, next.Type, Riding)) && !TryHop(frame.Position, next.Position))
+        var noProgress = MadeNoProgress(frame, step, checkStall);
+        if ((wedged || noProgress || checkStall && progress.Stalled(frame, lastPosition, next.Type, Riding)) && !TryHop(frame.Position, next.Position))
         {
-            if (route.IsGround && route.HasTransfers && route.Count == 1) Fail(TransferOutcome.OffLevel);
+            var offLevel = route.IsGround && route.HasTransfers && route.Count == 1;
+            if (offLevel && MathF.Abs(next.Position.Y - frame.Position.Y) > 1) Fail(TransferOutcome.OffLevel);
+            else if (BeginStepBack(frame, route.GroundLeg ? aim : next.Position)) { }
+            else if (offLevel) Fail(TransferOutcome.OffLevel);
             else if (route.AllowStallRetry) Interrupt(stalled: true);
             else Stop();
             return;
@@ -763,7 +785,7 @@ public sealed class RouteFollower : IDisposable
             !step.Active && !frame.Jumping && next.Transfer == null && next.Type == WaypointKind.Default && target != frame.Position)
         {
             target = WalkTarget(frame, target);
-            if (route.Count == 0) return;
+            if (route.Count == 0 || back != null) return;
         }
         else ResetDetour();
         lastPosition = frame.Position;

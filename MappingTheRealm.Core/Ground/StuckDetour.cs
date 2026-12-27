@@ -40,6 +40,14 @@ public static class StuckDetour
         return withJump ?? normal;
     }
 
+    /// <summary>The first point of a path from which on it stays clear of the stuck places, or else its last point.</summary>
+    public static int JoinAfter(StuckCircle[] circles, IReadOnlyList<Vector3> path)
+    {
+        var join = path.Count - 1;
+        while (join > 0 && !Crosses([.. circles], path[join], [path[join - 1]])) join--;
+        return join;
+    }
+
     // The start and the goal must stay on the mesh, so a circle never reaches them.
     private static List<StuckCircle> Fit(StuckCircle[] circles, Vector3 from, Vector3 to, float scale)
     {
