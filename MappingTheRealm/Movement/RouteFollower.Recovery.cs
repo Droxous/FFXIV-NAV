@@ -25,6 +25,7 @@ public sealed partial class RouteFollower
     /// <summary>The character walked back from where the given route got stuck and needs a new one.</summary>
     internal event Action<RouteCursor>? OnSteppedBack;
     internal event Action<Vector3>? OnGaveUp;
+    internal StuckCircle[] LatestStuckPlace => spots.Latest;
 
     private static bool Any(params ReadOnlySpan<ConditionFlag> flags)
     {
@@ -58,12 +59,12 @@ public sealed partial class RouteFollower
 
     private bool CanStepBack(in MotionFrame frame) =>
         NavigationPreferences.Current.Movement.RetryOnStall && MovementAllowed && route.Planar && !route.InVolume &&
-        !route.ArrivalYaw.HasValue && !transfers.Busy && !frame.Jumping && OnGround && !Held;
+        !route.ArrivalYaw.HasValue && !transfers.Busy && !frame.Jumping && !driver.UserInput && OnGround && !Held;
 
     /// <summary>True after about two seconds of trying to walk without getting closer to the end of the route.</summary>
     private bool MadeNoProgress(in MotionFrame frame, in TransferFrame step, bool walking)
     {
-        if (!walking || step.Active || step.FineApproach || driver.UserInput || transfers.WaitingForSprint ||
+        if (!walking || !NavigationPreferences.Current.Movement.StopOnStall || step.Active || step.FineApproach || transfers.WaitingForSprint ||
             Svc.Condition[ConditionFlag.InCombat] || route[0].Type is not (WaypointKind.Default or WaypointKind.None or WaypointKind.Unlandable) ||
             !CanStepBack(frame))
         {

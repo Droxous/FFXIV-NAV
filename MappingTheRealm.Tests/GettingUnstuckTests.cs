@@ -163,8 +163,27 @@ public sealed class GettingUnstuckTests(ITestOutputHelper output)
     {
         Vector3[] path = [At(10, 10), At(20, 10), At(30, 10), At(30, 20)];
         Assert.Equal(1, StuckDetour.JoinAfter([new(At(15, 10), 1.5f)], path));
-        Assert.Equal(3, StuckDetour.JoinAfter([new(At(30, 15), 1.5f)], path));
+        Assert.Equal(1, StuckDetour.JoinAfter([new(At(30, 15), 1.5f)], path[2..]));
         Assert.Equal(0, StuckDetour.JoinAfter([new(At(50, 50), 1.5f)], path));
+    }
+
+    [Fact]
+    public void Keeps_the_rest_of_a_supplied_path_that_comes_by_the_same_place_again()
+    {
+        Vector3[] loop = [At(10, 10), At(20, 10), At(20, 20), At(10, 20), At(10, 10), At(20, 10)];
+        Assert.Equal(1, StuckDetour.JoinAfter([new(At(15, 10), 1.5f)], loop));
+    }
+
+    [Fact]
+    public void Remembers_only_the_latest_place_apart_from_the_others()
+    {
+        var spots = new StuckSpots();
+        var now = DateTime.UnixEpoch;
+        Assert.Empty(spots.Latest);
+        spots.Hit(1, At(10, 10), default, 1, now);
+        spots.Hit(1, At(40, 40), default, 1, now);
+        Assert.Equal(At(40, 40), Assert.Single(spots.Latest).Center);
+        Assert.Equal(2, spots.Active(1, now).Length);
     }
 
     [Fact]
