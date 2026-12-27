@@ -1,6 +1,6 @@
 name: Build and test
 
-# Builds and tests only. Releases are published by hand.
+# Builds and tests only. release.yml publishes new versions from main.
 on:
   push:
   pull_request:
