@@ -33,6 +33,36 @@ public sealed class GettingUnstuckTests(ITestOutputHelper output)
         Assert.InRange(after.LongestStandstill, 0, 3.5f);
     }
 
+    [Theory]
+    [InlineData(0.6f, 0.7f)]
+    [InlineData(1.2f, 1.2f)]
+    [InlineData(3f, 0.7f)]
+    [InlineData(3f, 1.2f)]
+    public void Gets_past_something_right_in_front_of_the_start(float width, float distance)
+    {
+        // After a teleport there is no way it came that it could walk back.
+        var scene = new TestScene([], new Block(30 - width / 2, 30 + width / 2, 20 + distance, 20.5f + distance));
+        var result = Walker.Walk(scene, At(30, 20), At(30, 50), new());
+        output.WriteLine(result.ToString());
+        Assert.True(result.Arrived);
+        Assert.InRange(result.TimesStuck, 1, 2);
+    }
+
+    [Fact]
+    public void Steps_away_only_over_free_ground()
+    {
+        var corridor = new TestScene([new(2, 29.4f, 10, 30), new(30.6f, 62, 10, 30)]);
+        var back = StepAway.Find(corridor.Locator, corridor.Collision, At(30, 20), new(0, 1));
+        Assert.Equal(17, back!.Value.Z, 0.1f);
+
+        var alcove = new TestScene([new(28, 32, 18, 19), new(28, 29.3f, 19, 30), new(30.7f, 32, 19, 30)]);
+        Assert.Null(StepAway.Find(alcove.Locator, alcove.Collision, At(30, 20), new(0, 1)));
+        Assert.Null(StepAway.Find(TestScene.WithFloors(true, new Block(20, 21.5f, 20, 21.5f)).Locator, null, At(20.7f, 20.7f), new(0, 1)));
+
+        var asked = StepAway.Find(new TestScene([]).Locator, null, At(30, 20), new(0, 1), p => p.X > 31);
+        Assert.True(asked!.Value.X > 31);
+    }
+
     [Fact]
     public void Goes_wider_when_it_gets_stuck_twice_in_the_same_place()
     {

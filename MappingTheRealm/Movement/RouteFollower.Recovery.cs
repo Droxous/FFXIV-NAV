@@ -218,6 +218,7 @@ public sealed partial class RouteFollower
         }
 
         var way = trail.Back(position, far);
+        if ((way.Count == 0 || Horizontal(way[^1], position) < StepAway.Enough) && FreeGroundBehind(position, heading) is { } free) way = [free];
         if (territory.Blocked(position, way.ConvertAll(p => new Waypoint(p)), false)) way.Clear();
         Svc.Log.Information("Stuck at {Position} on the way to {Goal}: walking back {Distance} yalms over {Count} points",
             position, route.ReplanGoal, far, way.Count);
@@ -227,6 +228,17 @@ public sealed partial class RouteFollower
         ResetDetour();
         back = new(way);
         return true;
+    }
+
+    private Vector3? FreeGroundBehind(Vector3 position, Vector2 heading)
+    {
+        if (territory.Ground is not { } ground || ground.WalkSnapshot(territory.CurrentKey) is not { } mesh) return null;
+        var extent = new Vector3(4);
+        return StepAway.Find(mesh.Locator, ground.Collision(new(position - extent, position + extent)), position, heading, point =>
+        {
+            Waypoint[] path = [new(position), new(point)];
+            return territory.Query?.CrossedExitRange(path, point) == null && territory.Query?.UnwantedRide(path, point) == null;
+        });
     }
 
     private void StepBack(in MotionFrame frame, BackWalk way)

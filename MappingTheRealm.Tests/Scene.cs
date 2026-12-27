@@ -195,7 +195,10 @@ public static class Walker
                     if (!recover) return new(false, t, 1, longest, position);
                     stuck++;
                     if (spots.Hit(1, position, direction, move, now) is not { } distance) return new(false, t, stuck, longest, position);
-                    back = new(trail.Back(position, distance));
+                    var way = trail.Back(position, distance);
+                    if ((way.Count == 0 || Vector3.Distance(way[^1], position) < StepAway.Enough) &&
+                        StepAway.Find(scene.Locator, null, position, direction) is { } free) way = [free];
+                    back = new(way);
                     continue;
                 }
             }
