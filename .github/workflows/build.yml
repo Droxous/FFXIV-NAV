@@ -27,7 +27,7 @@ jobs:
           curl -fsSL --retry 3 https://goatcorp.github.io/dalamud-distrib/latest.zip -o "$DALAMUD_HOME.zip"
           unzip -q "$DALAMUD_HOME.zip" -d "$DALAMUD_HOME"
       - name: Build the plugin
-        run: dotnet build MappingTheRealm/MappingTheRealm.csproj -c Release -p:Platform=x64 -p:EnableWindowsTargeting=true
+        run: dotnet build MappingTheRealm/MappingTheRealm.csproj -c Release -p:Platform=x64 -p:EnableWindowsTargeting=true -p:SourceRevisionId=${{ github.sha }}
       - uses: actions/upload-artifact@v4
         with:
           name: TirelessNavigation
