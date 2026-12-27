@@ -2,6 +2,7 @@ using MappingTheRealm.Geometry;
 using MappingTheRealm.Ground;
 using MappingTheRealm.Ground.Build;
 using MappingTheRealm.IO;
+using MappingTheRealm.Runtime;
 using MappingTheRealm.Transfers;
 using System.Globalization;
 using System.IO;
@@ -196,6 +197,8 @@ public sealed partial class GroundMeshManager : IDisposable
     private readonly string seedFile;
     private string? pendingKey;
     private string? failedKey;
+    private string? retryKey;
+    private readonly RetryDelay loadRetry = new();
     private string? housingWaitKey;
     private long housingWaitStart;
     private bool preparingScene;
@@ -401,7 +404,7 @@ public sealed partial class GroundMeshManager : IDisposable
 
     internal void RefreshChangedTiles(bool manual = false)
     {
-        failedKey = null;
+        ClearFailure();
         if (session is not { } s) return;
         if (manual && s.State.IsDuty && GenerationState == BuildState.Ready)
             s.CheckRequested = true;
@@ -412,7 +415,7 @@ public sealed partial class GroundMeshManager : IDisposable
     {
         if (session is not { } s)
         {
-            if (!restore) failedKey = null;
+            if (!restore) ClearFailure();
             return;
         }
         if (restore && s.PublishedAll) return;
@@ -423,7 +426,7 @@ public sealed partial class GroundMeshManager : IDisposable
 
     public void Rebuild() => _ = Svc.Framework.Run(() =>
     {
-        failedKey = null;
+        ClearFailure();
         if (session is not { } s)
             return;
         if (disposed || !NavigationPreferences.Current.GroundMeshWanted(Svc.ClientState.TerritoryType) ||
@@ -446,6 +449,11 @@ public sealed partial class GroundMeshManager : IDisposable
         var wanted = !disposed && NavigationPreferences.Current.GroundMeshWanted(territory) && key.Length > 0;
         if (!wanted || failedKey != key)
             failedKey = null;
+        if (retryKey != key)
+        {
+            retryKey = key;
+            loadRetry.Reset();
+        }
         var s = session;
         if (s != null && (!wanted || s.NavmeshKey != key || s.OptInTerritory != territory ||
             s.WithJumps != NavigationPreferences.Current.Ground.AllowJumps))
@@ -464,7 +472,8 @@ public sealed partial class GroundMeshManager : IDisposable
             pendingKey = null;
             pendingStartId++;
         }
-        var captureWanted = wanted && !navmesh.SamplingLayout && (s == null || s.CheckRequested) && !preparingScene && failedKey != key;
+        var captureWanted = wanted && !navmesh.SamplingLayout && (s == null || s.CheckRequested) && !preparingScene &&
+            (failedKey != key || loadRetry.Ready(Environment.TickCount64));
         var housingPending = captureWanted && TerritoryNavigation.HousingWardPending(territory);
         if (housingPending && housingWaitKey == null)
         {
@@ -501,6 +510,7 @@ public sealed partial class GroundMeshManager : IDisposable
                         layerFilterKey = layout->LayerFilterKey;
                     }
                 }
+                failedKey = null;
                 pendingKey = key;
                 preparingScene = true;
                 _ = PrepareScene(scene, territory, key, baseKey, navmesh, s,
@@ -508,8 +518,8 @@ public sealed partial class GroundMeshManager : IDisposable
             }
             catch (Exception ex)
             {
-                failedKey = key;
                 Svc.Log.Error(ex, "Ground scene capture failed");
+                RetryLater(key);
             }
         }
         if (s != null && Svc.Objects.LocalPlayer is { } player)
@@ -582,6 +592,19 @@ public sealed partial class GroundMeshManager : IDisposable
             after, before / 1048576, process.PrivateMemorySize64 / 1048576, timer.ElapsedMilliseconds);
     }
 
+    /// <summary>Remembers that the zone could not be loaded, and tries again after a while.</summary>
+    private void RetryLater(string key)
+    {
+        failedKey = key;
+        Svc.Log.Warning("The ground mesh of {Key} could not be loaded; trying again in {Seconds} s", key, loadRetry.Failed(Environment.TickCount64));
+    }
+
+    private void ClearFailure()
+    {
+        failedKey = null;
+        loadRetry.Reset();
+    }
+
     private void End(Session s, bool failed = false)
     {
         s.Cts.Cancel();
@@ -592,7 +615,7 @@ public sealed partial class GroundMeshManager : IDisposable
             Monitor.PulseAll(s.Gate);
             if (session == s)
             {
-                if (failed) failedKey = s.NavmeshKey;
+                if (failed) RetryLater(s.NavmeshKey);
                 session = null;
                 current = null;
                 routeCollision?.Clear();

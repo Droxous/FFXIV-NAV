@@ -258,7 +258,7 @@ public sealed partial class GroundMeshManager
         }
     }
 
-    private static void Work(Session s)
+    private void Work(Session s)
     {
         var cancel = s.Cts.Token;
         var around = new List<NavTile>(8);
@@ -555,6 +555,7 @@ public sealed partial class GroundMeshManager
         catch (Exception ex)
         {
             Svc.Log.Error(ex, "Mesh worker failed");
+            End(s, failed: true);
         }
         finally { variants?.Dispose(); }
     }

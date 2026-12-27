@@ -50,6 +50,20 @@ public sealed partial class TerritoryNavigation
 	internal bool UpdatingGate => _gateChanged && (_colliderRebuildRunning || Ground is { JumpsPending: true });
 	private bool _groundRetry;
 	private int _groundFailures;
+	private readonly MappingTheRealm.Runtime.RetryDelay _groundPause = new();
+
+	/// <summary>After three failures in a row the next attempts are further apart.</summary>
+	private void GroundUpdateFailed()
+	{
+		if (++_groundFailures >= 3) _groundPause.Failed(Environment.TickCount64);
+	}
+
+	private void ForgetGroundFailures()
+	{
+		_groundFailures = 0;
+		_groundPause.Reset();
+	}
+
 	private long _colliderCheckCount;
 	private long _colliderCheckBytes;
 
@@ -60,7 +74,7 @@ public sealed partial class TerritoryNavigation
 		_furniturePending = false;
 		Ground?.SetFurniture(null);
 		_groundRetry = false;
-		_groundFailures = 0;
+		ForgetGroundFailures();
 		HasDutyGates = false;
 		_gateCheckUntil = default;
 		_colliderBaseline = null;
@@ -421,9 +435,9 @@ public sealed partial class TerritoryNavigation
 		var changedScene = changed.Count != 0 || newFurnishings.Count != 0 || despawned;
 		var newBaseline = baseline != null && !ReferenceEquals(_guardColliderBaseline, baseline);
 		if (changedScene || newBaseline)
-			_groundFailures = 0;
+			ForgetGroundFailures();
 		var reconcile = previous != null && baseline != null &&
-			(newBaseline || _groundRetry && _groundFailures < 3 && Ground is { AcceptsChanges: true });
+			(newBaseline || _groundRetry && (_groundFailures < 3 || _groundPause.Ready(Environment.TickCount64)) && Ground is { AcceptsChanges: true });
 		var gateChanged = (waiting || HasDutyGates) && changed.Exists(key => !key.BgPart &&
 			MappingTheRealm.Scene.MaterialRules.Conditional(live.TryGetValue(key, out var state)
 				? state.MaterialId : applied[key].State.MaterialId));
@@ -617,7 +631,7 @@ public sealed partial class TerritoryNavigation
 				if (_active == active)
 				{
 					_nextColliderCheck = DateTime.Now.AddSeconds(10);
-					if (_groundRetry) _groundFailures++;
+					if (_groundRetry) GroundUpdateFailed();
 				}
 				throw;
 			}
@@ -639,13 +653,13 @@ public sealed partial class TerritoryNavigation
 					return;
 				if (!rebuilt)
 				{
-					_groundFailures++;
+					GroundUpdateFailed();
 					return;
 				}
 				if (!ReferenceEquals(ground.ColliderBaseline(CurrentKey), current))
 					return;
 				_groundRetry = false;
-				_groundFailures = 0;
+				ForgetGroundFailures();
 				lock (_rebuiltTilesGate)
 				{
 					_guardColliderBaseline = current;
@@ -657,7 +671,7 @@ public sealed partial class TerritoryNavigation
 			}
 			catch (Exception ex)
 			{
-				if (_active == active) _groundFailures++;
+				if (_active == active) GroundUpdateFailed();
 				Svc.Log.Error(ex, "Ground collider update failed");
 				NavigationRecording.Active?.Record("Ground rebuild failed", ex.GetType().Name);
 			}

@@ -11,7 +11,7 @@ namespace MappingTheRealm.Navigation.Terrain;
 
 public sealed partial class GroundMeshManager
 {
-    private static void LoadAndStart(Session s)
+    private void LoadAndStart(Session s)
     {
         try
         {
@@ -33,6 +33,12 @@ public sealed partial class GroundMeshManager
         {
             s.CacheMiss = true;
             Svc.Log.Warning(ex, "Ground cache validation failed in T{Territory}", s.Territory);
+            return;
+        }
+        catch (Exception ex)
+        {
+            Svc.Log.Error(ex, "Ground loader failed in T{Territory}", s.Territory);
+            End(s, failed: true);
             return;
         }
         finally

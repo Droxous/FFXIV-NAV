@@ -148,7 +148,7 @@ public sealed partial class GroundMeshManager
                 if (pendingStartId == startId)
                 {
                     pendingKey = null;
-                    failedKey = key;
+                    RetryLater(key);
                 }
                 Svc.Log.Error(ex, "Ground scene preparation failed");
             });
@@ -332,6 +332,7 @@ public sealed partial class GroundMeshManager
                     s.Tiles[mesh.Id] = mesh;
                 }
             s.CacheFinished = true;
+            if (session == s) loadRetry.Reset();
             StartJumps(s);
             return true;
         }
