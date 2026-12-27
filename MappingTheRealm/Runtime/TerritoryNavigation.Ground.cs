@@ -206,6 +206,11 @@ public sealed partial class TerritoryNavigation
         {
             var snapshot = scene.Snapshot;
             var (rejected, fromRest) = TransferRetry.ForSnapshot(snapshot, excludedSnapshot, excluded, failedForRest, LogInfo);
+            if (snapshot != null && view != null)
+            {
+                TransferCopies.AddCopies(rejected, snapshot.World, view.World);
+                TransferCopies.AddCopies(fromRest, snapshot.World, view.World);
+            }
             LogInfo($"Excluded transfers for query: {rejected?.Count ?? 0}");
             var rates = snapshot is null ? null : GroundMovement.Live.Rates();
             var blocked = manager.ChangedColliderAreas();
@@ -226,7 +231,7 @@ public sealed partial class TerritoryNavigation
                 route = Find(world, locator);
                 if (!route.Found || manager.Query is not { } query)
                     break;
-                var path = GroundRoute.FromPlan(route, snapshot, rideSpeed.HasValue);
+                var path = GroundRoute.FromPlan(route, view, rideSpeed.HasValue);
                 if (scene.Ground!.Furniture is { } furniture)
                 {
                     var hit = furniture.FirstHit(from, path);
@@ -354,7 +359,13 @@ public sealed partial class TerritoryNavigation
             }
             if (!route.Found)
                 return [];
-            var result = approved ?? GroundRoute.FromPlan(route, snapshot!, rideSpeed.HasValue);
+            var result = approved ?? GroundRoute.FromPlan(route, view, rideSpeed.HasValue);
+            // Failed jumps are remembered by their id in the scene's own mesh.
+            result.Snapshot = snapshot;
+            for (var i = 0; i < result.Count; i++)
+                if (result[i].Transfer is { } used && used.Tile >= snapshot.World.Tiles.Count &&
+                    TransferCopies.Original(snapshot.World, world, used.Tile, used.Index) is var (tile, index))
+                    result[i] = result[i] with { Transfer = used with { Tile = tile, Index = index } };
             foreach (var area in manager.Restrictions)
                 if (area.Ground && Crosses(area,from,result))
                 {

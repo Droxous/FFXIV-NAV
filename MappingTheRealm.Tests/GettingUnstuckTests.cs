@@ -103,6 +103,28 @@ public sealed class GettingUnstuckTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_blocked_jump_stays_excluded_when_the_ground_around_it_is_cut()
+    {
+        var scene = TestScene.WithGap(30, 31.5f);
+        var (from, to) = (At(30, 20), At(30, 42));
+        var failed = scene.Find(scene.World, scene.Locator, from, to).Transfers![0];
+        var takeoff = scene.World.Tiles[failed.Tile].Transfers.Takeoff[failed.Index];
+        var cut = AvoidCut.Create(scene.World, scene.Locator, new(10, 29), 2, TestScene.Settings.SeamHeightTolerance)!;
+
+        // The same jump comes back under another id.
+        var again = scene.Find(cut.World, cut.Locator, from, to).Transfers![0];
+        Assert.NotEqual((failed.Tile, failed.Index), (again.Tile, again.Index));
+        Assert.Equal((failed.Tile, failed.Index), TransferCopies.Original(scene.World, cut.World, again.Tile, again.Index));
+
+        HashSet<(int, int)> excluded = [(failed.Tile, failed.Index)];
+        TransferCopies.AddCopies(excluded, scene.World, cut.World);
+        var other = new PolyanyaSearch(3000000).Find(cut.World, from, cut.Locator.Locate(from), to, cut.Locator.Locate(to),
+            (tile, index) => !excluded.Contains((tile, index)));
+        Assert.True(other.Found);
+        Assert.NotEqual(takeoff, cut.World.Tiles[other.Transfers![0].Tile].Transfers.Takeoff[other.Transfers![0].Index]);
+    }
+
+    [Fact]
     public void A_stuck_place_around_the_goal_does_not_make_it_unreachable()
     {
         var scene = new TestScene([]);

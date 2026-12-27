@@ -44,10 +44,22 @@ public sealed partial class TerritoryNavigation
             (world, locator) =>
             {
                 token.ThrowIfCancellationRequested();
-                var view = ReferenceEquals(world, snapshot.World) ? snapshot : snapshot with { World = world, Locator = locator };
+                var view = ReferenceEquals(world, snapshot.World) ? snapshot
+                    : snapshot with { World = world, Locator = locator, LinkAreas = WithCopies(snapshot, world) };
                 return plan(view) is { Count: > 0 } route ? route : null;
             },
             static route => (route.ConvertAll(w => w.Position), route.Exists(w => w.Transfer != null))) ?? [];
+    }
+
+    private static IReadOnlyDictionary<(int, int), int>? WithCopies(MeshSnapshot snapshot, NavWorld cut)
+    {
+        if (snapshot.LinkAreas is not { Count: > 0 } areas) return snapshot.LinkAreas;
+        var all = new Dictionary<(int, int), int>(areas);
+        for (var tile = snapshot.World.Tiles.Count; tile < cut.Tiles.Count; tile++)
+            for (var i = 0; i < cut.Tiles[tile].Transfers.Count; i++)
+                if (TransferCopies.Original(snapshot.World, cut, tile, i) is { } id && areas.TryGetValue(id, out var area))
+                    all[(tile, i)] = area;
+        return all;
     }
 
     private List<Waypoint> PlanWithAreas(RouteRequest request, MeshSnapshot? snapshot, CancellationToken token, FlightQuery? worker = null,
