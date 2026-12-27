@@ -318,6 +318,12 @@ public sealed partial class RouteFollower : IDisposable
         }
         switch (step.Outcome)
         {
+            case TransferOutcome.Landed when route[0].Transfer is { } jump &&
+                !FailedJumps.Reached(route[0].Position, route[1].Position, frame.Position):
+                // It bounced off something, so walking on would lead straight into that.
+                Svc.Log.Information("Landed at {Position}, on the side it came from, on the way to {Landing}", frame.Position, route[1].Position);
+                Fail(TransferOutcome.FellBack, jump);
+                return;
             case TransferOutcome.Landed:
                 Advance(2);
                 guidance.Reset();
