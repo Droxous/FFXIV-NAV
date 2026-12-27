@@ -73,6 +73,9 @@ internal sealed class RouteDelivery(Func<RouteDelivery.Request, CancellationToke
         }
     }
 
+    /// <summary>The map it was being planned on is gone.</summary>
+    internal bool Retired => Active && load.IsCancellationRequested;
+
     internal bool DiscardRetired()
     {
         if (!load.IsCancellationRequested) return false;

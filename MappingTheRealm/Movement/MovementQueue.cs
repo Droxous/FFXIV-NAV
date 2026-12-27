@@ -125,6 +125,12 @@ public sealed class MovementQueue : IDisposable, IReceiver
     public void Update()
     {
         if (!delivery.NeedsUpdate) return;
+        if (delivery.Retired && Svc.ClientState.IsLoggedIn && plannedIn == Svc.ClientState.TerritoryType)
+        {
+            delivery.Cancel();
+            follower.GiveUp(RouteFollower.MapReloaded);
+            return;
+        }
         if (delivery.Deliver(this, out var preserveRecovery, territory.Ground?.CollisionVersion(), Environment.TickCount64,
                 territory.UpdatingGate) is { } retry)
         {
@@ -198,6 +204,8 @@ public sealed class MovementQueue : IDisposable, IReceiver
         return true;
     }
 
+    private uint plannedIn;
+
     private bool Start(Request request, bool repath)
     {
         delivery.DiscardRetired();
@@ -219,6 +227,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
 
         var ground = request is { Mode: Mode.Walk, Direct: false } && territory.HasDutyGates
             ? territory.Ground?.CollisionVersion() : null;
+        plannedIn = Svc.ClientState.TerritoryType;
         delivery.Begin(request, territory.CurrentLoadToken, repath, ground);
         return true;
     }

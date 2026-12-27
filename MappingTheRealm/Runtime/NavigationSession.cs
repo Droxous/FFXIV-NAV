@@ -90,7 +90,7 @@ internal sealed partial class NavigationSession : IDisposable
     {
         NavigationStorage.UpdateCharacterSettings();
         RefreshTeleportList();
-        Territory.Update();
+        Territory.Update(Follower.Waypoints.Count > 0 || Movement.TaskInProgress);
         if (!Territory.LayoutDeferred)
         {
             if (zoneTerritory != Svc.ClientState.TerritoryType) RefreshAreas();

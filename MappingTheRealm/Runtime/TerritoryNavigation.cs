@@ -164,6 +164,9 @@ public sealed partial class TerritoryNavigation : IDisposable
 	private readonly BuildWatch _buildWatch = new();
 	private DateTime _nextBuildCheck;
 
+	/// <summary>The map failed to load, but the next try comes soon.</summary>
+	internal bool RetriesSoon => _loadRetry.Soon(CurrentKey, DateTime.UtcNow);
+
 	/// <summary>Something is being built, but nothing has been finished for ten minutes. Nobody should wait for it any longer.</summary>
 	internal bool BuildStalled => _buildWatch.Stalled;
 
@@ -185,7 +188,8 @@ public sealed partial class TerritoryNavigation : IDisposable
 
 	internal bool LayoutDeferred { get; private set; }
 
-	public void Update()
+	/// <param name="moving">The character is on its way, which loading the map again would end.</param>
+	public void Update(bool moving)
 	{
 		var loggedIn = Svc.ClientState.IsLoggedIn;
 		var watching = InCutscene;
@@ -209,7 +213,7 @@ public sealed partial class TerritoryNavigation : IDisposable
 			ReloadLayout(true, !prefs.AutoBuild);
 		}
 		var failed = LoadState == BuildState.Failed && !FlightCacheMiss || LoadState == BuildState.Busy && BuildStalled;
-		if (_loadRetry.Due(CurrentKey, failed, LoadState == BuildState.Ready, DateTime.UtcNow))
+		if (_loadRetry.Due(CurrentKey, failed, LoadState == BuildState.Ready, DateTime.UtcNow, later: moving))
 		{
 			LogInfo($"Loading the map of '{CurrentKey}' again, try {_loadRetry.Tries}");
 			ReloadLayout(true, CacheOnly);

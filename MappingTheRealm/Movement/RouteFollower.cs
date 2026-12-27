@@ -106,6 +106,7 @@ public sealed partial class RouteFollower : IDisposable
         };
         checkedFurniture = (waypoints as GroundRoute)?.FurnitureVersion;
         route = next;
+        routeZone = Svc.ClientState.TerritoryType;
         LogRoute(waypoints);
         if (next.Count == 0) ReleaseControls();
         if (route == next && next.CanRetry && !next.HasTransfers && Svc.Objects.LocalPlayer is { } player)
@@ -149,8 +150,14 @@ public sealed partial class RouteFollower : IDisposable
         finally { EndRoute(); }
     }
 
+    private uint routeZone;
+
     private void ChangeMap(TerritoryMap? map, FlightQuery? query)
     {
+        // This walk started while the map for flying was still being loaded, and it does not need that map.
+        if (map != null && route is { Count: > 0, Planar: true }) return;
+        if (route.Count > 0 && Svc.ClientState.IsLoggedIn && routeZone == Svc.ClientState.TerritoryType)
+            StopFailed(MapReloaded);
         lastPosition = null;
         recovery.ChangeMap();
         if (transfers.Busy) Stop();
@@ -162,6 +169,8 @@ public sealed partial class RouteFollower : IDisposable
             EndRoute();
         }
     }
+
+    internal const string MapReloaded = "the map of the zone was loaded again";
 
     private void ReleaseControls()
     {

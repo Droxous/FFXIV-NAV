@@ -28,6 +28,30 @@ public class LoadRetryTests
         Assert.Equal([30, 151, 230], Tries(new(), 240, s => s < 200 ? "one" : "two"));
 
     [Fact]
+    public void The_next_try_waits_until_the_character_stands_still()
+    {
+        var retry = new LoadRetry();
+        for (var s = 0; s < 100; s++) Assert.False(retry.Due("zone", true, false, Start.AddSeconds(s), later: true));
+        Assert.True(retry.Due("zone", true, false, Start.AddSeconds(100)));
+    }
+
+    [Fact]
+    public void Only_a_try_within_three_minutes_is_worth_waiting_for()
+    {
+        var retry = new LoadRetry();
+        List<int> soon = [];
+        for (var s = 0; s <= 700; s += 10)
+        {
+            if (retry.Soon("zone", Start.AddSeconds(s))) soon.Add(s);
+            retry.Due("zone", true, false, Start.AddSeconds(s));
+        }
+        // The third try comes ten minutes after the second one at 160 seconds.
+        Assert.Equal([.. Enumerable.Range(0, 17).Select(i => i * 10), .. Enumerable.Range(59, 12).Select(i => i * 10)], soon);
+        Assert.True(retry.Soon("another zone", Start));
+        Assert.False(retry.Soon("", Start));
+    }
+
+    [Fact]
     public void A_map_that_loads_is_left_alone()
     {
         var retry = new LoadRetry();

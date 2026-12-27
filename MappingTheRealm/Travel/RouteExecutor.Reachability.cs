@@ -80,6 +80,25 @@ internal sealed partial class RouteExecutor
         }
     }
 
+    /// <summary>Waits for the map while the next try to load it comes soon.</summary>
+    private async Task<bool> WaitForNextLoadAsync(uint territory, CancellationToken token)
+    {
+        DateTime started = default;
+        while (true)
+        {
+            var ready = await Svc.Framework.RunOnFrameworkThread(() =>
+            {
+                if (disposed || Svc.ClientState.TerritoryType != territory) return false;
+                if (localNavigation.IsReady) return true;
+                if (localNavigation.MapFailed && !localNavigation.MapRetriesSoon) return false;
+                localNavigation.CheckMeshWait(ref started);
+                return (bool?)null;
+            }).WaitAsync(token).ConfigureAwait(false);
+            if (ready is { } result) return result;
+            await Task.Delay(250, token).ConfigureAwait(false);
+        }
+    }
+
     private async Task<bool> BeginRouteWithLiveChecksAsync(
         uint startTerritory, Vector3 start, uint goalTerritory, Vector3? goal, bool? directReachable,
         Func<RuntimeQueryContext, int[]?, int[]?, bool?, bool> begin,
@@ -101,8 +120,12 @@ internal sealed partial class RouteExecutor
         }, "PlanningSnapshot")).ConfigureAwait(false);
         if (mapFailed)
             // Nothing here can be walked to, but a teleport still leads away.
-            return startTerritory != goalTerritory && await BeginAsync([], null, null, initial).ConfigureAwait(false)
-                ? true : throw new InvalidOperationException("The local mesh failed to load.");
+        {
+            if (startTerritory != goalTerritory && await BeginAsync([], null, null, initial).ConfigureAwait(false)) return true;
+            if (preview || !await WaitForNextLoadAsync(startTerritory, token).ConfigureAwait(false))
+                throw new InvalidOperationException("The local mesh failed to load.");
+            return await BeginRouteWithLiveChecksAsync(startTerritory, start, goalTerritory, goal, directReachable, begin, token).ConfigureAwait(false);
+        }
         if (probes is null)
             return await BeginAsync(null, null, directReachable, initial).ConfigureAwait(false);
 
