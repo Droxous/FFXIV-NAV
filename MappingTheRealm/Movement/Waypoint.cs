@@ -9,6 +9,8 @@ public readonly record struct Waypoint(Vector3 Position, WaypointKind Type = Way
 {
     internal bool BlendFlight { get; init; }
     internal bool BlendGround { get; init; }
+    /// <summary>A turn next to a wall, which must not be cut short.</summary>
+    internal bool NearWall { get; init; }
 
     internal static int NearestSegment(List<Waypoint> path, Vector3 start, Vector3 position)
     {

@@ -36,6 +36,7 @@ public sealed class GroundRoute(int capacity) : List<Waypoint>(capacity)
         foreach (var point in walk.Points)
             path.Add(new(point));
         path.MarkLinks(walk.Transfers, snapshot);
+        path.MarkTurns(snapshot);
         return path;
     }
 
@@ -55,7 +56,15 @@ public sealed class GroundRoute(int capacity) : List<Waypoint>(capacity)
             path[at] = path[at] with { Transfer = transfer };
         }
         path.MarkLinks(route.Transfers, snapshot);
+        path.MarkTurns(snapshot);
         return path;
+    }
+
+    private void MarkTurns(MeshSnapshot snapshot)
+    {
+        for (var i = 0; i < Count - 1; i++)
+            if (this[i] is { Type: WaypointKind.Default, Transfer: null } turn && RouteRoom.IsNearWall(snapshot.Locator, turn.Position))
+                this[i] = turn with { NearWall = true };
     }
 
     internal GroundRoute RoundTurns(MeshSnapshot mesh, int style, (Vector2 Min, Vector2 Max)[] blocked, CancellationToken token)
@@ -108,7 +117,8 @@ public sealed class GroundRoute(int capacity) : List<Waypoint>(capacity)
                     for (int k = 1; k <= count; ++k)
                     {
                         var q = Vector3.Lerp(last, p, (float)k / count);
-                        if (locator.Locate(q, .15f) == PolyRef.None || !locator.ClearForTurn(q)) return false;
+                        if (locator.Locate(q, .15f) == PolyRef.None || !locator.ClearForTurn(q) ||
+                            !RouteRoom.HasRoom(locator, q)) return false;
                     }
                     points[j] = new(p) { BlendGround = true };
                 }
