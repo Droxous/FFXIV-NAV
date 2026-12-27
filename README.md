@@ -86,6 +86,8 @@ dotnet test MappingTheRealm.Tests -c Release
 
 ### Taking over fixes from the original
 
+Every Monday a workflow looks for new changes in the original and lists them in an issue here. `tools/upstream-merged.txt` says how far it is merged.
+
 The original repository uses SHA-256 object ids, which Git cannot fetch into this one. This script converts its history into a local `upstream` branch:
 
 ```bash
@@ -102,7 +104,7 @@ git merge upstream
 | `MappingTheRealm.WorldTravel/` | Travel graph and bundled travel data |
 | `MappingTheRealm.Tests/` | Tests that run without the game |
 | `IPC/` | Client files for other plugins |
-| `tools/` | Script that fetches changes from the original |
+| `tools/` | Scripts that look for changes in the original and fetch them |
 
 ## Reporting a problem
 
