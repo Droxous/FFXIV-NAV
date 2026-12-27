@@ -210,7 +210,12 @@ public sealed partial class TerritoryNavigation
             if (route.Count > 0 || normalSpeed || GroundMovement.Live.RunSpeed is MappingTheRealm.Runtime.SpeedWatch.Normal or >= MappingTheRealm.Transfers.JumpPhysics.SprintSpeed)
                 return route;
             normalSpeed = true;
-            return Plan(cancel);
+            route = Plan(cancel);
+            // It already knows that the speed is another one, so that is no reason to plan again before the jump.
+            for (var i = 0; i < route.Count; i++)
+                if (route[i].Transfer is { } transfer)
+                    route[i] = route[i] with { Transfer = transfer with { Plan = transfer.Plan with { Speed = 0 } } };
+            return route;
         }
 
         private List<Waypoint> Plan(CancellationToken cancel)

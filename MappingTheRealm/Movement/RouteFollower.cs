@@ -22,6 +22,9 @@ public sealed partial class RouteFollower : IDisposable
     private readonly TransferExecution transfers;
     private readonly RouteRecovery recovery;
     private readonly ReplanLimit replans = new();
+    // Planning again for another running speed must not end the move, so it does that only a few times.
+    private const int MostSpeedReplans = 2;
+    private int speedReplans;
     private RouteCursor route = Empty;
     private object? checkedFurniture;
     private Vector3? lastPosition;
@@ -77,6 +80,7 @@ public sealed partial class RouteFollower : IDisposable
         newMove = true;
         withoutMount = 0;
         replans.Reset();
+        speedReplans = 0;
         recovery.Begin();
     }
     internal void PreserveTransferAttempts() => recovery.Preserve();
@@ -328,9 +332,9 @@ public sealed partial class RouteFollower : IDisposable
             PrepareUnmountedTransfer(frame);
             return;
         }
-        var sprint = mounted ? SprintState.Ready : transfers.PrepareSprint(route, frame);
+        var sprint = mounted ? SprintState.Ready : transfers.PrepareSprint(route, frame, route.CanRetry && speedReplans < MostSpeedReplans);
         if (sprint == SprintState.Failed) { StopFailed("could not sprint before a jump"); return; }
-        if (sprint == SprintState.OtherSpeed) { RetireRoute("the running speed changed before a jump"); return; }
+        if (sprint == SprintState.OtherSpeed) { speedReplans++; Interrupt(stalled: false); return; }
         if (sprint == SprintState.OnCooldown) { RetireRoute("Sprint is not ready for a jump"); return; }
         if (sprint == SprintState.Waiting)
         {

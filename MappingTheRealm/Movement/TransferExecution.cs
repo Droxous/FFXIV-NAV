@@ -95,14 +95,14 @@ internal sealed class TransferExecution(string traceDirectory, TerritoryNavigati
             trace.Frame(frame.Timestamp, frame.Seconds, frame.Position, null, false);
     }
 
-    internal SprintState PrepareSprint(RouteCursor route, in MotionFrame frame)
+    internal SprintState PrepareSprint(RouteCursor route, in MotionFrame frame, bool checkSpeed)
     {
         var next = route.SpeedMatters;
         var away = float.PositiveInfinity;
         var ahead = next >= 0 && !Controller.Active && !Controller.HeavyDropInFlight && !frame.Jumping &&
             route.InRange(frame.Position, next, out away);
         var plan = ahead ? route[next].Transfer!.Plan : default;
-        if (ahead && !frame.Sprinting && !plan.Sprint && plan.Speed > 0 && route.CanRetry &&
+        if (ahead && !frame.Sprinting && !plan.Sprint && plan.Speed > 0 && checkSpeed &&
             MathF.Abs(GroundMovement.Live.RunSpeed - plan.Speed) > plan.Speed * 0.04f)
         {
             Svc.Log.Information("Runs at {Speed:F1} y/s, but the jump ahead was planned for {Planned:F1}", GroundMovement.Live.RunSpeed, plan.Speed);
