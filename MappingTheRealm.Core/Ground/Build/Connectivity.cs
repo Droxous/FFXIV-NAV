@@ -129,7 +129,7 @@ public sealed class Connectivity
                 var s = m[probes == 1 ? 0 : k * (m.Count - 1) / (probes - 1)];
                 inside = body.InsideSolid(grid.Position(s) + new Vector3(0, bodyParams.CenterHeight, 0), reach);
             }
-            remap[r] = inside ? -1 : kept++;
+            remap[r] = inside && !LeadsOutOfSolid(grid, body, bodyParams, reach, m) ? -1 : kept++;
         }
         if (kept == count)
             return (region, count);
@@ -137,6 +137,58 @@ public sealed class Connectivity
             if (region[s] >= 0)
                 region[s] = remap[region[s]];
         return (region, kept);
+    }
+
+    private const int MaxBeyond = 8_000;
+
+    /// <summary>
+    /// The walls of a house often only have an outside, so that its rooms look like the inside of a rock. A room is told apart
+    /// by its door, but that can be in the next tile. This follows the floor over the border, as far as the scene is known there.
+    /// </summary>
+    private static bool LeadsOutOfSolid(SampleGrid grid, BodyQueries body, BodyParams bodyParams, float reach, List<int> members)
+    {
+        var (size, spacing) = (grid.Size, grid.Spacing);
+        var beyond = (int)((reach - 1) / spacing);
+        var reached = new List<Vector3>();
+        var seen = new HashSet<(int I, int J, int Level)>();
+        var (scratch, supports) = (new List<float>(), new List<float>());
+        foreach (var s in members)
+        {
+            var c = grid.SampleColumn[s];
+            var (i, j) = (c % size, c / size);
+            if (i == 0 || j == 0 || i == size - 1 || j == size - 1) Spread(i, j, grid.Position(s));
+        }
+        for (var next = 0; next < reached.Count && reached.Count < MaxBeyond; next++)
+        {
+            var p = reached[next];
+            Spread((int)MathF.Floor((p.X - grid.MinX) / spacing), (int)MathF.Floor((p.Z - grid.MinZ) / spacing), p);
+        }
+        var probes = Math.Min(9, reached.Count);
+        for (var k = 0; k < probes; k++)
+        {
+            var p = reached[probes == 1 ? 0 : k * (reached.Count - 1) / (probes - 1)];
+            if (!body.InsideSolid(p + new Vector3(0, bodyParams.CenterHeight, 0), reach)) return true;
+        }
+        return false;
+
+        void Spread(int i, int j, Vector3 from)
+        {
+            foreach (var (di, dj) in Directions)
+            {
+                var (ni, nj) = (i + di, j + dj);
+                if (ni >= 0 && nj >= 0 && ni < size && nj < size || ni < -beyond || nj < -beyond || ni >= size + beyond || nj >= size + beyond)
+                    continue;
+                var to = new Vector3(grid.CellX(ni), from.Y, grid.CellZ(nj));
+                body.Supports(to.X, to.Z, from.Y - bodyParams.StepHeight, from.Y + bodyParams.StepHeight, supports);
+                foreach (var h in supports)
+                {
+                    to.Y = h;
+                    if (seen.Contains((ni, nj, (int)MathF.Floor(h))) || !body.Clear(to) || !Walk(body, bodyParams, from, to, scratch, false)) continue;
+                    seen.Add((ni, nj, (int)MathF.Floor(h)));
+                    reached.Add(to);
+                }
+            }
+        }
     }
 
     private static (int[] region, int count) GrowRegions(SampleGrid grid, int[] link)
