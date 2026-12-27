@@ -120,7 +120,6 @@ public sealed partial class RouteFollower : IDisposable
     private void ResetMotion()
     {
         back = null;
-        leftAt = -1;
         ResetDetour();
         activeWalkOff = null;
         dismountStarted = nextDismountAttempt = default;
@@ -233,6 +232,8 @@ public sealed partial class RouteFollower : IDisposable
         }
         if (dropProgress == DropProgress.Landed)
         {
+            activeWalkOff = null;
+            if (route.Count > 0 && ReferenceEquals(route[0].Transfer, finishedDrop)) NoteTakeoff(route.Index);
             var passedLanding = route.DropPassage(finishedDrop!, frame.Position, Tolerance);
             if (passedLanding == 0)
             {
@@ -331,7 +332,7 @@ public sealed partial class RouteFollower : IDisposable
                 driver.RestoreWalking();
                 break;
             case TransferOutcome.FellBack or TransferOutcome.OffLevel or TransferOutcome.Failed:
-                Fail(step.Outcome, route[0].Transfer, blame: step.Event != "no sprint");
+                Fail(step.Outcome, route[0].Transfer, blame: step.Event != "no sprint" && !(step.Event == "no takeoff" && transfers.Refused));
                 return;
         }
 
@@ -533,10 +534,11 @@ public sealed partial class RouteFollower : IDisposable
         }
         if (transfer.Plan.LedgeJump && !ledgeJumpPressed && walkOffSeconds > frame.Seconds && MovementAllowed)
         {
-            if (Vector3.DistanceSquared(p, start) > 0.1f * 0.1f || !MotionDriver.UseAction(2))
+            var moved = Vector3.DistanceSquared(p, start) > 0.1f * 0.1f;
+            if (moved || !MotionDriver.UseAction(2))
             {
                 driver.Idle(p);
-                Fail(TransferOutcome.FellBack);
+                Fail(TransferOutcome.FellBack, blame: moved);
                 return;
             }
             ledgeJumpPressed = true;
