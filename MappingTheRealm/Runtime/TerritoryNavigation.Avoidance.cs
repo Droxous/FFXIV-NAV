@@ -1,9 +1,12 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Threading;
+using MappingTheRealm.Ground;
 using MappingTheRealm.Navigation.Movement;
 using MappingTheRealm.Navigation.Terrain;
+using MappingTheRealm.Runtime;
 
 namespace MappingTheRealm.Navigation;
 
@@ -29,8 +32,29 @@ public sealed partial class TerritoryNavigation
         return false;
     }
 
-    private List<Waypoint> PlanWithAreas(RouteRequest request, MeshSnapshot? snapshot, CancellationToken token, FlightQuery? worker = null)
+    /// <summary>Places on foot where the character got stuck recently, in the current zone.</summary>
+    internal volatile StuckCircle[] StuckCircles = [];
+
+    private List<Waypoint> PlanAroundStuckSpots(Vector3 from, Vector3 to, MeshSnapshot snapshot, CancellationToken token,
+        Func<MeshSnapshot, List<Waypoint>> plan)
     {
+        var circles = StuckCircles;
+        if (circles.Length == 0 || Dive?.Divable(from) == true || Dive?.Divable(to) == true) return plan(snapshot);
+        return StuckDetour.Plan(snapshot.World, snapshot.Locator, circles, from, to, GroundTiles.Settings.SeamHeightTolerance,
+            (world, locator) =>
+            {
+                token.ThrowIfCancellationRequested();
+                var view = ReferenceEquals(world, snapshot.World) ? snapshot : snapshot with { World = world, Locator = locator };
+                return plan(view) is { Count: > 0 } route ? route : null;
+            },
+            static route => (route.ConvertAll(w => w.Position), route.Exists(w => w.Transfer != null))) ?? [];
+    }
+
+    private List<Waypoint> PlanWithAreas(RouteRequest request, MeshSnapshot? snapshot, CancellationToken token, FlightQuery? worker = null,
+        bool avoidStuckSpots = true)
+    {
+        if (avoidStuckSpots && !request.Flying && snapshot != null)
+            return PlanAroundStuckSpots(request.From, request.To, snapshot, token, view => PlanWithAreas(request, view, token, worker, false));
         var furniture = request.Flying ? null : Ground?.Furniture;
         for (int cuts = 0; ; ++cuts)
         {
