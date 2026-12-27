@@ -363,6 +363,9 @@ public static class GroundTiles
         return TileReuse.Fingerprint(buffer);
     }
 
+    /// <summary>Called when parts of a tile could not be built: the tile and their number.</summary>
+    internal static Action<int, int, int>? RegionsLost { get; set; }
+
     public static NavTile? BuildMesh(CollisionSoup soup, int x, int z, CancellationToken cancel, out long buildTicks)
     {
         buildTicks = 0;
@@ -372,8 +375,9 @@ public static class GroundTiles
         cancel.ThrowIfCancellationRequested();
         var start = Stopwatch.GetTimestamp();
         var builder = new TileBuilder(new BodyQueries(soup, new CollisionBvh(soup), Body), Body, MeshSettings) { MaxParallelism = 1 };
-        var tile = builder.Build(x, z, soup.Bounds.Min.Y - 1, soup.Bounds.Max.Y + 1, false, cancel).Tile;
+        var (tile, stats, _) = builder.Build(x, z, soup.Bounds.Min.Y - 1, soup.Bounds.Max.Y + 1, false, cancel);
         buildTicks = Stopwatch.GetTimestamp() - start;
+        if (stats.FailedRegions > 0) RegionsLost?.Invoke(x, z, stats.FailedRegions);
         return tile;
     }
 

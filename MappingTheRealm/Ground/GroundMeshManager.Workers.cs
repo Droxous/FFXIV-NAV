@@ -470,9 +470,19 @@ public sealed partial class GroundMeshManager
                     }
                     catch (Exception ex)
                     {
+                        bool again;
                         lock (s.Gate)
-                            s.Failed.Add(tile);
-                        Svc.Log.Error(ex, "Tile ({X},{Z}) of territory {Territory} failed; treated as empty", tile.X, tile.Z, s.Territory);
+                        {
+                            again = s.Jobs.Retry(tile);
+                            if (again) Monitor.PulseAll(s.Gate);
+                            else s.Failed.Add(tile);
+                        }
+                        if (again)
+                        {
+                            Svc.Log.Warning(ex, "Tile ({X},{Z}) of territory {Territory} failed; trying once more", tile.X, tile.Z, s.Territory);
+                            continue;
+                        }
+                        Svc.Log.Error(ex, "Tile ({X},{Z}) of territory {Territory} failed again; treated as empty", tile.X, tile.Z, s.Territory);
                     }
                 }
                 var meshHash = validatedMeshHash ?? (kind == TileJob.Mesh && built != null ? GroundTiles.MeshHash(built) : TileReuse.Absent);

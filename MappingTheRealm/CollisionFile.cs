@@ -1,5 +1,6 @@
 using MappingTheRealm.Scene;
 using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System;
 using FFXIVClientStructs.FFXIV.Common.Component.BGCollision.Math;
@@ -9,18 +10,29 @@ namespace MappingTheRealm.Navigation;
 
 internal static unsafe class CollisionFile
 {
-    public static CollisionModel Load(byte[]? file, InstanceKind kind)
+    private static readonly ConcurrentDictionary<string, bool> reported = new();
+
+    public static CollisionModel Load(string path, byte[]? file, InstanceKind kind)
     {
         var mesh = new CollisionModel(kind);
-        if (file != null)
-            Decode(file, mesh.Parts);
+        if (file == null) Report(path, "missing");
+        else if (file.Length < sizeof(MeshPCB.FileHeader)) Report(path, "too short");
+        else if (!Decode(file, mesh.Parts)) Report(path, "of an unknown version");
         return mesh;
+    }
+
+    private static void Report(string path, string problem)
+    {
+        if (reported.TryAdd(path, true)) Svc.Log.Warning("The collision file {Path} is {Problem}, so its walls and floors are not on the map", path, problem);
     }
 
     public static void LoadTerrain(string directory, Func<string, byte[]?> read, Dictionary<string, CollisionModel> meshes)
     {
-        if (read(directory + "/list.pcb") is not { } index)
+        if (read(directory + "/list.pcb") is not { } index || index.Length < sizeof(ColliderStreamed.FileHeader))
+        {
+            Report(directory + "/list.pcb", "missing or too short");
             return;
+        }
         fixed (byte* bytes = &index[0])
         {
             var header = (ColliderStreamed.FileHeader*)bytes;
@@ -28,20 +40,21 @@ internal static unsafe class CollisionFile
             foreach (ref readonly var entry in entries)
             {
                 string path = $"{directory}/tr{entry.MeshId:d4}.pcb";
-                var mesh = Load(read(path), InstanceKind.Terrain);
+                var mesh = Load(path, read(path), InstanceKind.Terrain);
                 mesh.Instances.Add(new(0, Matrix4x3.Identity, entry.Bounds, 0, default, default, 0, InstanceOrigin.Terrain));
                 meshes[path] = mesh;
             }
         }
     }
 
-    private static void Decode(byte[] file, List<MeshPart> parts)
+    private static bool Decode(byte[] file, List<MeshPart> parts)
     {
         fixed (byte* bytes = &file[0])
         {
             var header = (MeshPCB.FileHeader*)bytes;
-            if (header->Version is 1 or 4)
-                Visit((MeshPCB.FileNode*)(header + 1), parts);
+            if (header->Version is not (1 or 4)) return false;
+            Visit((MeshPCB.FileNode*)(header + 1), parts);
+            return true;
         }
     }
 

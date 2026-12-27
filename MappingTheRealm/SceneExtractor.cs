@@ -95,7 +95,7 @@ public class SceneExtractor
 		foreach (var (key, kind, geometry) in Templates)
 			Meshes[key] = new(kind, geometry);
 		foreach (var path in scene.MeshPaths.Values)
-			Meshes[path] = CollisionFile.Load(readFile(path), InstanceKind.FileMesh);
+			Meshes[path] = CollisionFile.Load(path, readFile(path), InstanceKind.FileMesh);
 		foreach (var terrain in scene.Terrains)
 			CollisionFile.LoadTerrain(terrain, readFile, Meshes);
 

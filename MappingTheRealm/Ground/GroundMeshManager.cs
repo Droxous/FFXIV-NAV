@@ -227,6 +227,8 @@ public sealed partial class GroundMeshManager : IDisposable
     {
         this.cacheFolder = cacheFolder;
         this.seedFile = seedFile;
+        GroundTiles.RegionsLost = static (x, z, count) => Svc.Log.Warning(
+            "{Count} parts of tile ({X},{Z}) could not be built and are missing on the map", count, x, z);
     }
 
     internal volatile FurnitureCollision? Furniture;

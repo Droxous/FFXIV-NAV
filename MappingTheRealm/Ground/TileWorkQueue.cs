@@ -16,6 +16,8 @@ internal sealed class TileWorkQueue
     private readonly Queue<int> waves = new();
     private readonly Queue<Tile> transfers = new();
     private readonly Queue<Tile> extended = new();
+    private readonly Queue<Tile> again = new();
+    private readonly HashSet<Tile> retried = [];
 
     internal int WaveCount => waves.Count;
     internal bool HasExtended => extended.Count != 0;
@@ -80,6 +82,14 @@ internal sealed class TileWorkQueue
         static int SpanAt(int index, int size) => 1 + (index > 0 ? 1 : 0) + (index + 1 < size ? 1 : 0);
     }
 
+    /// <summary>Builds the mesh of a tile once more after the others. False when that was done before.</summary>
+    internal bool Retry(Tile tile)
+    {
+        if (!retried.Add(tile)) return false;
+        again.Enqueue(tile);
+        return true;
+    }
+
     internal void EnqueueWave(int index) => waves.Enqueue(index);
     internal void EnqueueTransfers(Tile tile) => transfers.Enqueue(tile);
     internal void EnqueueExtended(Tile tile) => extended.Enqueue(tile);
@@ -92,6 +102,7 @@ internal sealed class TileWorkQueue
             tile = meshes[start++].Tile;
             return true;
         }
+        if (again.TryDequeue(out tile)) return true;
         if (waves.TryDequeue(out int index))
         {
             tile = (x0 + index % width, z0 + index / width);
