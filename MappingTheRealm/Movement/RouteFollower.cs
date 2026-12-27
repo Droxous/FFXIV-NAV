@@ -653,18 +653,20 @@ public sealed partial class RouteFollower : IDisposable
 
     private static bool Riding => Svc.Condition.Any(ConditionFlag.Jumping61, ConditionFlag.Unknown101);
 
-    private readonly struct WaypointConditions(GroundTransferController controller) : IWaypointConditions
+    private readonly struct WaypointConditions(GroundTransferController controller, TerritoryNavigation territory) : IWaypointConditions
     {
         public bool InFlight => Svc.Condition[ConditionFlag.InFlight];
         public bool Diving => Svc.Condition[ConditionFlag.Diving];
         public bool OnClientPath => Riding;
         public bool IsExpired(GroundTransfer transfer) => controller.IsExpired(transfer);
+        public bool ClearAhead(Vector3 from, Vector3 to) => territory.Query?.VolumeQuery?.ClearSteering(from, to) == true &&
+            !territory.Blocked(from, [new(to)], true);
     }
 
     private void PassTargets(in MotionFrame frame, bool near)
     {
         var passage = WaypointPassage.Evaluate(route, frame.Position, lastPosition ?? frame.Position,
-            frame.Delta, Tolerance, near, new WaypointConditions(transfers.Controller));
+            frame.Delta, Tolerance, near, new WaypointConditions(transfers.Controller, territory));
         if (route.ArrivalYaw.HasValue && passage.Passed == route.Count && route.Count > 0)
         {
             standStillSeconds += frame.Seconds;

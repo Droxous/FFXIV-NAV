@@ -1,5 +1,6 @@
 using MappingTheRealm.Ground;
 using MappingTheRealm.Navigation.Terrain;
+using MappingTheRealm.Runtime;
 using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -12,6 +13,8 @@ internal interface IWaypointConditions
     bool Diving { get; }
     bool OnClientPath { get; }
     bool IsExpired(GroundTransfer transfer);
+    /// <summary>Whether a flight can go straight from one place to the other.</summary>
+    bool ClearAhead(Vector3 from, Vector3 to);
 }
 
 internal readonly record struct WaypointPassage(int Passed, bool InRange = false)
@@ -70,7 +73,12 @@ internal readonly record struct WaypointPassage(int Passed, bool InRange = false
             if (nearTransfer && route.Jump == i + 1 && point.Transfer == null && !point.BlendGround &&
                 Vector3.Distance(position, path[i + 1].Position) <= GroundTiles.Body.Radius)
                 radius = GroundTiles.Body.Radius;
-            if (RouteCursor.DistanceToSegment(target, current, start) > radius ||
+            var gap = RouteCursor.DistanceToSegment(target, current, start);
+            // A fast flight can miss a point on the way. Going on is fine as long as that does not cut a corner into something.
+            if (gap > radius && !last && !route.IsGround && !route.Planar && gap <= FlightRules.PassRadius(Vector3.Distance(position, previous)) &&
+                path[i + 1].Type is WaypointKind.None or WaypointKind.Default && conditions.ClearAhead(position, path[i + 1].Position))
+                continue;
+            if (gap > radius ||
                 (route.MustLand && last && conditions.InFlight))
                 return new(i);
         }

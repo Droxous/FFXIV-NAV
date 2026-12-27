@@ -29,4 +29,11 @@ public sealed class FlightTests
         Assert.False(timer.Observe(0.3f, Frame, 0.05f, 1.5f));
         for (var i = 0; i < 80; i++) Assert.False(timer.Observe(0, Frame, 0.05f, 1.5f));
     }
+
+    [Theory]
+    [InlineData(0f, 0.25f)]
+    [InlineData(0.1f, 0.25f)]
+    [InlineData(1.33f, 1.33f)]
+    [InlineData(30f, 2f)]
+    public void A_fast_flight_passes_points_with_more_room(float moved, float radius) => Assert.Equal(radius, FlightRules.PassRadius(moved));
 }
