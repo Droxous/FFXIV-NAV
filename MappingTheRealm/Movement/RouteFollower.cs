@@ -45,9 +45,9 @@ public sealed partial class RouteFollower : IDisposable
     public event Action<Vector3, bool, float>? OnStuck;
     public event Action<Vector3, bool, float>? OnRepath;
 
-    public RouteFollower(string traceDirectory, TerritoryNavigation manager, TroubleMemory memory)
+    public RouteFollower(string traceDirectory, TerritoryNavigation manager, TroubleMemory memory, ProblemLog problems)
     {
-        this.memory = memory;
+        (this.memory, this.problems) = (memory, problems);
         territory = manager;
         try
         {
@@ -100,6 +100,7 @@ public sealed partial class RouteFollower : IDisposable
         };
         checkedFurniture = (waypoints as GroundRoute)?.FurnitureVersion;
         route = next;
+        LogRoute(waypoints);
         if (next.Count == 0) ReleaseControls();
         if (route == next && next.CanRetry && !next.HasTransfers && Svc.Objects.LocalPlayer is { } player)
             Advance(next.InitialSkip(player.Position));
@@ -227,7 +228,7 @@ public sealed partial class RouteFollower : IDisposable
         if (dropProgress == DropProgress.Missed)
         {
             Svc.Log.Information("Drop landed on a different level at {Position}, expected {Landing}", frame.Position, finishedDrop!.Landing);
-            Fail(TransferOutcome.OffLevel, finishedDrop);
+            Fail(TransferOutcome.OffLevel, finishedDrop, "landed on another level");
             return;
         }
         if (dropProgress == DropProgress.Landed)
@@ -323,7 +324,7 @@ public sealed partial class RouteFollower : IDisposable
                 !FailedJumps.Reached(route[0].Position, route[1].Position, frame.Position):
                 // It bounced off something, so walking on would lead straight into that.
                 Svc.Log.Information("Landed at {Position}, on the side it came from, on the way to {Landing}", frame.Position, route[1].Position);
-                Fail(TransferOutcome.FellBack, jump);
+                Fail(TransferOutcome.FellBack, jump, "bounced back to the side it came from");
                 return;
             case TransferOutcome.Landed:
                 Advance(2);
@@ -332,7 +333,8 @@ public sealed partial class RouteFollower : IDisposable
                 driver.RestoreWalking();
                 break;
             case TransferOutcome.FellBack or TransferOutcome.OffLevel or TransferOutcome.Failed:
-                Fail(step.Outcome, route[0].Transfer, blame: step.Event != "no sprint" && !(step.Event == "no takeoff" && transfers.Refused));
+                Fail(step.Outcome, route[0].Transfer, step.Event == "no takeoff" && transfers.Refused ? "the game did not accept the jump" : step.Event,
+                    step.Event != "no sprint" && !(step.Event == "no takeoff" && transfers.Refused));
                 return;
         }
 
@@ -341,6 +343,7 @@ public sealed partial class RouteFollower : IDisposable
         if (free && !route.PrecisionExit && (arrivalYaw == null || !frame.Jumping)) PassTargets(frame, near);
         if (route.Count == 0)
         {
+            Log(() => problems.Arrived(DateTime.UtcNow));
             if (arrivalYaw.HasValue) FinishedFacingRoute = (GroundRoute)route.Source;
             Release(frame.Position, frame.Address, arrivalYaw);
             return;
@@ -350,7 +353,7 @@ public sealed partial class RouteFollower : IDisposable
             FollowWalkOff(frame, walkOff);
             return;
         }
-        if (progress.WrongLevel(route, frame, free)) { Fail(TransferOutcome.OffLevel); return; }
+        if (progress.WrongLevel(route, frame, free)) { Fail(TransferOutcome.OffLevel, why: "on the wrong level"); return; }
         Drive(frame, step, aim, free, near && !route.PrecisionExit);
     }
 
@@ -365,6 +368,7 @@ public sealed partial class RouteFollower : IDisposable
         else if (landingStall.Observe(frame.Position, previous, frame.Delta, 0.05f, 3000))
         {
             Svc.Log.Warning("Could not land for the ground route at {Position}", frame.Position);
+            LogTrouble("could not land, stops");
             Stop();
             return;
         }
@@ -399,6 +403,7 @@ public sealed partial class RouteFollower : IDisposable
         if (now - dismountStarted >= TimeSpan.FromSeconds(4))
         {
             Svc.Log.Warning("Could not dismount for the ground transfer");
+            LogTrouble("could not dismount for a jump or drop, stops");
             Stop();
         }
         else if (now >= nextDismountAttempt && !Svc.Condition[ConditionFlag.MountOrOrnamentTransition])
@@ -444,21 +449,21 @@ public sealed partial class RouteFollower : IDisposable
             driver.Idle(p);
             return;
         }
-        if (p.Y < transfer.Landing.Y - 0.6f) { RememberFailedJump(transfer); Stop(); return; }
+        if (p.Y < transfer.Landing.Y - 0.6f) { RememberFailedJump(transfer, "landed too low"); Stop(); return; }
         var slide = transfer.Plan.Slide;
         if (slide && p.Y < (route.Previous?.Y ?? start.Y) - 0.6f &&
             p.Y > transfer.Landing.Y + GroundTiles.Body.StepHeight && Horizontal(p, transfer.Landing) <= 1.5f)
         {
             driver.Idle(p);
             walkOffSeconds += frame.Seconds;
-            if (walkOffSeconds > 4) { RememberFailedJump(transfer); Stop(); return; }
+            if (walkOffSeconds > 4) { RememberFailedJump(transfer, "did not finish"); Stop(); return; }
             settledSeconds = lastPosition is { } prev && Vector3.DistanceSquared(prev, p) < 0.001f * 0.001f
                 ? settledSeconds + frame.Seconds : 0;
             lastPosition = p;
             if (settledSeconds >= 0.2f)
             {
                 Svc.Log.Information("Ridge descent caught a ledge at {Position}, replanning to {Goal}", p, transfer.Landing);
-                Fail(TransferOutcome.FellBack);
+                Fail(TransferOutcome.FellBack, why: "caught on a ledge");
             }
             return;
         }
@@ -472,7 +477,7 @@ public sealed partial class RouteFollower : IDisposable
             else if ((settledSeconds += frame.Seconds) >= 0.5f)
             {
                 Svc.Log.Information("Ledge step stalled at {Position} after {Seconds} s", p, walkOffSeconds);
-                Fail(TransferOutcome.FellBack);
+                Fail(TransferOutcome.FellBack, why: "could not step off the ledge");
                 return;
             }
         }
@@ -483,7 +488,7 @@ public sealed partial class RouteFollower : IDisposable
             if (!route.OnWalkOffApproach(p, aligning || slide)) { Stop(); return; }
             if (progress.Stalled(frame, lastPosition, route[0].Type, Riding))
             {
-                if (!BeginStepBack(frame, start)) Stop();
+                if (!BeginStepBack(frame, start)) StopStuck(start);
                 return;
             }
             var lastStep = p - (lastPosition ?? p);
@@ -528,7 +533,7 @@ public sealed partial class RouteFollower : IDisposable
         }
         if (walkOffSeconds > 4 || p.Y < start.Y - 1 || Horizontal(p, transfer.Landing) > Horizontal(start, transfer.Landing) + 0.5f)
         {
-            RememberFailedJump(transfer);
+            RememberFailedJump(transfer, "missed the landing");
             Stop();
             return;
         }
@@ -538,7 +543,7 @@ public sealed partial class RouteFollower : IDisposable
             if (moved || !MotionDriver.UseAction(2))
             {
                 driver.Idle(p);
-                Fail(TransferOutcome.FellBack, blame: moved);
+                Fail(TransferOutcome.FellBack, why: moved ? "slipped off the takeoff" : "the game did not accept the jump", blame: moved);
                 return;
             }
             ledgeJumpPressed = true;
@@ -750,12 +755,12 @@ public sealed partial class RouteFollower : IDisposable
         if ((wedged || noProgress || checkStall && progress.Stalled(frame, lastPosition, next.Type, Riding)) && !TryHop(frame.Position, next.Position))
         {
             var offLevel = route.IsGround && route.HasTransfers && route.Count == 1;
-            if (next.Transfer is { } unfinished && transfers.Controller.IsExpired(unfinished)) RememberFailedJump(unfinished);
-            if (offLevel && MathF.Abs(next.Position.Y - frame.Position.Y) > 1) Fail(TransferOutcome.OffLevel);
+            if (next.Transfer is { } unfinished && transfers.Controller.IsExpired(unfinished)) RememberFailedJump(unfinished, "did not get to the landing");
+            if (offLevel && MathF.Abs(next.Position.Y - frame.Position.Y) > 1) Fail(TransferOutcome.OffLevel, why: "on the wrong level");
             else if (BeginStepBack(frame, route.GroundLeg ? aim : next.Position)) { }
-            else if (offLevel) Fail(TransferOutcome.OffLevel);
+            else if (offLevel) Fail(TransferOutcome.OffLevel, why: "on the wrong level");
             else if (route.AllowStallRetry) Interrupt(stalled: true);
-            else Stop();
+            else StopStuck(next.Position);
             return;
         }
         if (NavigationPreferences.Current.Movement.CancelOnInput && driver.UserInput) { Stop(); return; }
@@ -822,15 +827,22 @@ public sealed partial class RouteFollower : IDisposable
     private static float Horizontal(Vector3 a, Vector3 b) => Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
 
     /// <param name="blame">Whether the jump itself is the reason.</param>
-    private void Fail(TransferOutcome outcome, GroundTransfer? failed = null, bool blame = true)
+    private void Fail(TransferOutcome outcome, GroundTransfer? failed = null, string? why = null, bool blame = true)
     {
-        if (blame) RememberFailedJump(failed);
+        if (!RememberFailedJump(failed, why, blame) && why != null) LogTrouble(why);
         if (recovery.Retry(route, outcome, failed, route.CanRetry)) Interrupt(stalled: false);
         else Stop();
     }
 
+    private void StopStuck(Vector3 target)
+    {
+        LogTrouble("stuck, stops", target);
+        Stop();
+    }
+
     private void Interrupt(bool stalled)
     {
+        if (stalled) LogTrouble("stuck, looks for a new route from here", route.Count > 0 ? route[0].Position : null);
         var previous = route;
         var goal = previous.ReplanGoal;
         Stop();

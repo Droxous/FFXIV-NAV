@@ -20,6 +20,7 @@ internal sealed partial class NavigationSession : IDisposable
     internal GroundMeshManager Ground { get; }
     internal RouteFollower Follower { get; }
     internal TroubleMemory Trouble { get; }
+    internal ProblemLog Problems { get; }
     internal MovementQueue Movement { get; }
     internal NavigationRecording Recording { get; } = new();
     internal TravelHost Travel { get; }
@@ -59,7 +60,9 @@ internal sealed partial class NavigationSession : IDisposable
             Generation = new(new ZoneBuilder(this));
             Trouble = shutdown.Own(new TroubleMemory(storage.TroubleFile, DateTime.UtcNow,
                 static e => Svc.Log.Warning(e, "Could not read or save the remembered trouble spots")));
-            Follower = shutdown.Own(new RouteFollower(System.IO.Path.Combine(plugin.GetPluginConfigDirectory(), "jumptraces"), Territory, Trouble));
+            Problems = shutdown.Own(new ProblemLog(storage.ProblemFile, DateTime.UtcNow,
+                static e => Svc.Log.Warning(e, "Could not read or save the recorded problems")));
+            Follower = shutdown.Own(new RouteFollower(System.IO.Path.Combine(plugin.GetPluginConfigDirectory(), "jumptraces"), Territory, Trouble, Problems));
             Movement = shutdown.Own(new MovementQueue(Territory, Follower));
             shutdown.Prepend(Movement.Stop);
             shutdown.Prepend(Recording.Dispose);

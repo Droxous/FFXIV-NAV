@@ -12,6 +12,7 @@ internal sealed class NavigationStorage : IDisposable
     internal MappingPluginConfiguration Shared { get; }
     internal DirectoryInfo MeshCache { get; }
     internal string TroubleFile { get; }
+    internal string ProblemFile { get; }
     private readonly string defaultMeshCache;
     internal bool MeshFolderIsActive => string.Equals(Path.TrimEndingDirectorySeparator(MeshCache.FullName),
         Path.TrimEndingDirectorySeparator(string.IsNullOrWhiteSpace(Shared.MeshFolder) ? defaultMeshCache : Shared.MeshFolder),
@@ -22,6 +23,7 @@ internal sealed class NavigationStorage : IDisposable
         var directory = dalamud.ConfigDirectory.CreateSubdirectory("Navigation");
         defaultMeshCache = Path.Combine(directory.FullName, "meshcache");
         TroubleFile = Path.Combine(directory.FullName, "trouble-spots.json");
+        ProblemFile = Path.Combine(directory.FullName, "problems.json");
         settings = new FileInfo(Path.Combine(directory.FullName, "config.json"));
         try
         {

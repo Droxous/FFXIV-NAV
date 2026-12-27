@@ -13,6 +13,7 @@ Please report problems with this fork here, not to Knightmore or Puni.sh.
 - It notices when the character is trying to move but gets nowhere, walks back along the path it came from and plans a route around that spot.
 - It keeps up to 1 yalm of space at corners and pillars, goes through the middle of doors, and checks walking routes against the loaded collision.
 - It remembers places where the character got stuck and jumps that failed, also after a restart, and avoids them while there is another way. Clear them under Settings > Navigation > Movement.
+- It records the last 50 times that the character got stuck or a jump failed, with the planned and the walked path and what was tried. Copy them as text under Settings > Navigation > Movement. The text has no character or account data.
 - It has its own name and settings. On the first start it takes over your MappingTheRealm settings and saved addresses.
 - It warns you if the original is running too.
 
