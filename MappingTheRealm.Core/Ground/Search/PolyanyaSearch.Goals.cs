@@ -20,7 +20,7 @@ public sealed partial class PolyanyaSearch
             var j = fastIndex[i];
             var allowedRide = allowed == null || allowed(fastTile[i], j);
             rideDone[i] = !allowedRide;
-            rideCost[i] = allowedRide ? Cost(transfers, j) + ToGoal(Dist(transfers.Landing[j].X, transfers.Landing[j].Z, goalX, goalZ))
+            rideCost[i] = allowedRide ? Cost(fastTile[i], j) + ToGoal(Dist(transfers.Landing[j].X, transfers.Landing[j].Z, goalX, goalZ))
                 : double.PositiveInfinity;
         }
         while (true)
@@ -39,7 +39,7 @@ public sealed partial class PolyanyaSearch
                     continue;
                 var transfers = tiles[fastTile[i]].Transfers;
                 var landing = transfers.Landing[fastIndex[i]];
-                var via = Cost(transfers, fastIndex[i]) + Dist(landing.X, landing.Z, from.X, from.Z) + rideCost[best];
+                var via = Cost(fastTile[i], fastIndex[i]) + Dist(landing.X, landing.Z, from.X, from.Z) + rideCost[best];
                 if (via < rideCost[i])
                     rideCost[i] = via;
             }
@@ -70,9 +70,14 @@ public sealed partial class PolyanyaSearch
         return h;
     }
 
-    private float Cost(TileTransfers transfers, int index) => AvoidHeavyDrops && transfers.Kind[index] != TransferKind.Link
-        ? transfers.Cost[index] + HeavyDrop.Cost(transfers.Takeoff[index].Y - transfers.Landing[index].Y)
-        : transfers.Cost[index];
+    private float Cost(int tile, int index)
+    {
+        var transfers = tiles[tile].Transfers;
+        var cost = transfers.Cost[index];
+        if (transfers.Kind[index] == TransferKind.Link) return cost;
+        if (AvoidHeavyDrops) cost += HeavyDrop.Cost(transfers.Takeoff[index].Y - transfers.Landing[index].Y);
+        return Proven?.Contains((tile, index)) == false ? cost + Untried : cost;
+    }
 
     private double ToGoal(double distance) => Math.Max(0, distance - goalRadius);
 

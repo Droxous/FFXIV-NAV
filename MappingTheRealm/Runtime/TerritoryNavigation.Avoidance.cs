@@ -39,6 +39,9 @@ public sealed partial class TerritoryNavigation
     /// <summary>Jumps in the current zone that failed before.</summary>
     internal volatile AvoidedJumpLevels FailedJumps = AvoidedJumpLevels.None;
 
+    /// <summary>Jumps in the current zone that worked before.</summary>
+    internal volatile ProvenJumps Proven = ProvenJumps.None;
+
     private List<Waypoint> PlanAroundStuckSpots(Vector3 from, Vector3 to, MeshSnapshot snapshot, CancellationToken token,
         Func<MeshSnapshot, List<Waypoint>> plan)
     {

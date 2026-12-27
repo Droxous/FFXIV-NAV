@@ -28,6 +28,8 @@ public sealed partial class TerritoryNavigation
 
     private void ReturnSearch(PolyanyaSearch search)
     {
+        // Those belong to one mesh.
+        search.Proven = null;
         if (search.NodeCapacity <= 262_144)
             spareSearch = search;
     }

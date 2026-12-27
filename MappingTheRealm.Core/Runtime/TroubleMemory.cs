@@ -6,12 +6,14 @@ namespace MappingTheRealm.Runtime;
 public sealed class TroubleMemory : IDisposable
 {
     private const int Version = 1;
-    private sealed record Saved(int Version, StuckPlace?[]? Places, FailedJump?[]? Jumps);
+    private sealed record Saved(int Version, StuckPlace?[]? Places, FailedJump?[]? Jumps, WorkedJump?[]? Worked = null);
 
     private readonly SavedFile<Saved> file;
 
     public StuckSpots Places { get; } = new();
     public FailedJumps Jumps { get; } = new();
+    /// <summary>Not trouble, so it is not counted or cleared with the rest.</summary>
+    public WorkedJumps Worked { get; } = new();
     public int Count => Places.Count + Jumps.Count;
     public int CountIn(uint zone) => Places.CountIn(zone) + Jumps.CountIn(zone);
 
@@ -25,7 +27,12 @@ public sealed class TroubleMemory : IDisposable
             if (saved.Version != Version) return;
             Places.Load((saved.Places ?? []).OfType<StuckPlace>().Where(p => p.Centers is { Length: > 0 } centers && centers.All(Valid)), now);
             Jumps.Load((saved.Jumps ?? []).OfType<FailedJump>().Where(j => Valid(j.Takeoff) && Valid(j.Landing)), now);
-        }, () => Clear());
+            Worked.Load((saved.Worked ?? []).OfType<WorkedJump>().Where(j => Valid(j.Takeoff) && Valid(j.Landing)), now);
+        }, () =>
+        {
+            Clear();
+            Worked.Clear();
+        });
     }
 
     public void Clear(uint? zone = null)
@@ -34,7 +41,7 @@ public sealed class TroubleMemory : IDisposable
         Jumps.Clear(zone);
     }
 
-    public void Save(DateTime now) => file.Save(new(Version, Places.Save(now), Jumps.Save(now)));
+    public void Save(DateTime now) => file.Save(new(Version, Places.Save(now), Jumps.Save(now), Worked.Save(now)));
 
     public void Dispose() => file.Dispose();
 

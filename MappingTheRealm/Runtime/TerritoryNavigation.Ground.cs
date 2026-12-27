@@ -307,6 +307,7 @@ public sealed partial class TerritoryNavigation
                     !GroundRoutes.Uses(step, avoided))
                     return step;
                 var search = manager.TakeSearch();
+                search.Proven = manager.Proven.Ids(world);
                 var found = GroundRoutes.FindDestination(world, locator, from, to, blocked, jumps,
                     scene.Ground!.Collision, GroundTiles.Body, physics, rates!, rejected, maxDrop,
                     fromRest, sprintReady, cancel, scene.Ground.CollisionVersion, search, avoided);

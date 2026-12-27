@@ -73,7 +73,7 @@ public sealed partial class PolyanyaSearch
         if ((allowed != null && !allowed(tileIndex, node.Transfer)) || landingTiles[tileIndex][node.Transfer] < 0)
             return;
         var transfers = tiles[tileIndex].Transfers;
-        var landingG = node.G + Cost(transfers, node.Transfer);
+        var landingG = node.G + Cost(tileIndex, node.Transfer);
         if (landingG > BestG(TransferKey(tileIndex, node.Transfer)) - Eps)
         {
             pruned++;
@@ -91,7 +91,7 @@ public sealed partial class PolyanyaSearch
         var key = TransferKey(tileIndex, node.Transfer);
         var walking = node.Transfer < 0;
         var walk = walking ? tiles[tileIndex].Walks!.Edges[~node.Transfer] : default;
-        var g = walking ? node.G : node.G + Cost(transfers, node.Transfer);
+        var g = walking ? node.G : node.G + Cost(tileIndex, node.Transfer);
         if (!TryClaimRoot(key, g))
         {
             landingRejected++;

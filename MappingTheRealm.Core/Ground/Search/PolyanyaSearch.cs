@@ -84,6 +84,12 @@ public sealed partial class PolyanyaSearch
     /// <summary>For routes: count what a deep drop costs in time and health.</summary>
     public bool AvoidHeavyDrops { get; init; }
 
+    /// <summary>Jumps that worked before. The others cost a little more, since each one can fail. Without it all count the same.</summary>
+    public IReadOnlySet<(int Tile, int Index)>? Proven { get; set; }
+
+    // In yalms. A failed jump takes about ten seconds, but only a few in a hundred fail.
+    internal const float Untried = 2;
+
     public PolyanyaSearch(int maxNodes = int.MaxValue, bool landingDominance = false, double heuristicWeight = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxNodes);

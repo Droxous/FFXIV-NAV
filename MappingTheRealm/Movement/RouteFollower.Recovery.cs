@@ -119,7 +119,12 @@ public sealed partial class RouteFollower
         var result = jumpWatch.Observe(frame.Position, !frame.Jumping, frame.Seconds);
         if (jumpWatch.Active) return;
         left = null;
-        if (result == JumpResult.Worked && memory.Jumps.Worked(circlesFor.Territory, jump.Takeoff, jump.Landing)) SaveMemory();
+        if (result == JumpResult.Worked)
+        {
+            var proven = memory.Worked.Worked(circlesFor.Territory, jump.Takeoff, jump.Landing, DateTime.UtcNow);
+            if (proven) provenChanged = true;
+            if (memory.Jumps.Worked(circlesFor.Territory, jump.Takeoff, jump.Landing) || proven) SaveMemory();
+        }
         if (result != JumpResult.TooLow) return;
         Svc.Log.Information("Came down at {Position}, below the landing at {Landing}", frame.Position, jump.Landing);
         Remember(jump, "landed too low");
@@ -152,11 +157,18 @@ public sealed partial class RouteFollower
         blamed = jump.Transfer;
         Svc.Log.Information("Remembering the failed jump from {Takeoff} to {Landing}", jump.Takeoff, jump.Landing);
         memory.Jumps.Failed(circlesFor.Territory, jump.Takeoff, jump.Landing, DateTime.UtcNow);
+        provenChanged |= memory.Worked.Failed(circlesFor.Territory, jump.Takeoff, jump.Landing);
         SaveMemory();
     }
 
+    private bool provenChanged = true;
+
     private void RefreshStuckCircles(long timestamp)
     {
+        // It keeps the ids of the jumps, so it only changes when it has to.
+        if (provenChanged || circlesFor.Territory != Svc.ClientState.TerritoryType)
+            territory.Proven = memory.Worked.In(Svc.ClientState.TerritoryType, DateTime.UtcNow);
+        provenChanged = false;
         circlesFor = (Svc.ClientState.TerritoryType, timestamp);
         territory.StuckCircles = spots.Active(circlesFor.Territory, DateTime.UtcNow);
         territory.FailedJumps = memory.Jumps.Avoided(circlesFor.Territory, DateTime.UtcNow);
