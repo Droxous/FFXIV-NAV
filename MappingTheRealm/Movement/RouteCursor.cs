@@ -47,6 +47,22 @@ internal sealed class RouteCursor : IReadOnlyList<Waypoint>
     internal int Surface => Relative(surface);
     internal int Jump => Relative(jump);
     internal int Sprint => Relative(sprint);
+    private const float DeepEnough = 2f;
+
+    /// <summary>The next takeoff from where the running speed decides where it lands, or -1.</summary>
+    internal int SpeedMatters
+    {
+        get
+        {
+            if (!GroundLeg || lastTakeoff < Index || Source is GroundRoute { Ride: true }) return -1;
+            for (var i = Index; i <= lastTakeoff; ++i)
+                if (Source[i].Transfer is { Kind: not TransferKind.Link } transfer)
+                    return transfer.Plan.Kind == TransferKind.Jump ||
+                        transfer.Plan is { Kind: TransferKind.Drop, WalkOffDrop: 0, Speed: > 0 } && DropDepth(i) > DeepEnough ? i - Index : -1;
+            return -1;
+        }
+    }
+
     internal int HeavyDrop => heavyDrop < jump ? Relative(heavyDrop) : -1;
 
     internal int DropPassage(GroundTransfer drop, Vector3 position, float tolerance)

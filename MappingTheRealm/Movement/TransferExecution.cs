@@ -1,12 +1,13 @@
 using MappingTheRealm.Navigation.Terrain;
 using MappingTheRealm.Ground;
+using MappingTheRealm.Transfers;
 using System;
 using System.Globalization;
 using System.Numerics;
 
 namespace MappingTheRealm.Navigation.Movement;
 
-internal enum SprintState { Ready, Waiting, OnCooldown, Failed }
+internal enum SprintState { Ready, Waiting, OnCooldown, Failed, OtherSpeed }
 
 internal readonly record struct MotionFrame(Vector3 Position, nint Address, TimeSpan Delta, long Timestamp)
 {
@@ -19,9 +20,11 @@ internal readonly record struct MotionFrame(Vector3 Position, nint Address, Time
     /// <summary>Asks the game to turn Sprint off, like the /statusoff command.</summary>
     internal static void ClearSprint() => FFXIVClientStructs.FFXIV.Client.Game.StatusManager.ExecuteStatusOff(50);
 
+    private const uint jog = 4209;
+    internal unsafe bool Jogging => ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)Address)->HasStatus(jog);
+
     internal unsafe bool ClearJog()
     {
-        const uint jog = 4209;
         var player = (FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)Address;
         return !player->HasStatus(jog) || FFXIVClientStructs.FFXIV.Client.Game.StatusManager.ExecuteStatusOff(jog);
     }
@@ -94,11 +97,18 @@ internal sealed class TransferExecution(string traceDirectory, TerritoryNavigati
 
     internal SprintState PrepareSprint(RouteCursor route, in MotionFrame frame)
     {
-        var next = route.Jump;
+        var next = route.SpeedMatters;
         var away = float.PositiveInfinity;
-        var tooFast = route.GroundLeg && next >= 0 && !Controller.Active && !Controller.HeavyDropInFlight && !frame.Jumping &&
-            frame.Sprinting && route[next].Transfer is { Kind: not TransferKind.Link, Plan: { Kind: TransferKind.Jump, Sprint: false } } &&
+        var ahead = next >= 0 && !Controller.Active && !Controller.HeavyDropInFlight && !frame.Jumping &&
             route.InRange(frame.Position, next, out away);
+        var plan = ahead ? route[next].Transfer!.Plan : default;
+        if (ahead && !frame.Sprinting && !plan.Sprint && plan.Speed > 0 && route.CanRetry &&
+            MathF.Abs(GroundMovement.Live.RunSpeed - plan.Speed) > plan.Speed * 0.04f)
+        {
+            Svc.Log.Information("Runs at {Speed:F1} y/s, but the jump ahead was planned for {Planned:F1}", GroundMovement.Live.RunSpeed, plan.Speed);
+            return SprintState.OtherSpeed;
+        }
+        var tooFast = ahead && frame.Sprinting && !plan.Sprint && plan.Speed < JumpPhysics.SprintSpeed;
         switch (slowDown.Update(tooFast, away, frame.Seconds))
         {
             case SlowDownStep.TurnOff:

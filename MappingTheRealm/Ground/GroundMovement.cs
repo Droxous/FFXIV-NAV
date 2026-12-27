@@ -18,6 +18,7 @@ public sealed class GroundMovement
 
     public FrameTimeRing Frames { get; } = new();
     public float RunSpeed => _runSpeed;
+    internal MappingTheRealm.Runtime.SpeedWatch Speed { get; } = new();
     public float[] Rates() => GroundMovementMath.Rates(_frameRate);
 
     internal static unsafe bool SprintReady()
@@ -52,6 +53,6 @@ public sealed class GroundMovement
             settings.AutomaticDropLimit ? null : settings.MaxDrop);
         var player = Control.GetLocalPlayer();
         if (player is not null)
-            _runSpeed = GroundMovementMath.RunSpeed(player->HasStatus(50));
+            _runSpeed = player->HasStatus(50) ? GroundMovementMath.RunSpeed(true) : Speed.RunSpeed;
     }
 }

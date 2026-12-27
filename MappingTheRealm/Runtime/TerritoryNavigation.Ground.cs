@@ -201,7 +201,19 @@ public sealed partial class TerritoryNavigation
     {
         internal MeshSnapshot? MissingGoal { get; private set; }
 
+        // Something may make the character faster only for a moment, so that must not be the reason to find no way.
+        private bool normalSpeed;
+
         public List<Waypoint> Execute(CancellationToken cancel)
+        {
+            var route = Plan(cancel);
+            if (route.Count > 0 || normalSpeed || GroundMovement.Live.RunSpeed is MappingTheRealm.Runtime.SpeedWatch.Normal or >= MappingTheRealm.Transfers.JumpPhysics.SprintSpeed)
+                return route;
+            normalSpeed = true;
+            return Plan(cancel);
+        }
+
+        private List<Waypoint> Plan(CancellationToken cancel)
         {
             var scene = new PlanningScene(manager, from, to, cancel);
             return report is null && scene.Snapshot is { } mesh
@@ -222,7 +234,7 @@ public sealed partial class TerritoryNavigation
             LogInfo($"Excluded transfers for query: {rejected?.Count ?? 0}");
             var rates = snapshot is null ? null : GroundMovement.Live.Rates();
             var blocked = manager.ChangedColliderAreas();
-            var physics = new MappingTheRealm.Transfers.JumpPhysics { RunSpeed = rideSpeed ?? GroundMovement.Live.RunSpeed };
+            var physics = new MappingTheRealm.Transfers.JumpPhysics { RunSpeed = rideSpeed ?? (normalSpeed ? MappingTheRealm.Runtime.SpeedWatch.Normal : GroundMovement.Live.RunSpeed) };
             var maxDrop = GroundMovement.Live.DropLimit;
             if (snapshot is null || view is null)
             {
@@ -335,6 +347,7 @@ public sealed partial class TerritoryNavigation
                     return step;
                 var search = manager.TakeSearch();
                 search.Proven = manager.Proven.Ids(world);
+                search.Risky = null;
                 var found = GroundRoutes.FindDestination(world, locator, from, to, blocked, jumps,
                     scene.Ground!.Collision, GroundTiles.Body, physics, rates!, rejected, maxDrop,
                     fromRest, sprintReady, cancel, scene.Ground.CollisionVersion, search, avoided);

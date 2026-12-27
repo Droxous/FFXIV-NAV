@@ -330,6 +330,7 @@ public sealed partial class RouteFollower : IDisposable
         }
         var sprint = mounted ? SprintState.Ready : transfers.PrepareSprint(route, frame);
         if (sprint == SprintState.Failed) { StopFailed("could not sprint before a jump"); return; }
+        if (sprint == SprintState.OtherSpeed) { RetireRoute("the running speed changed before a jump"); return; }
         if (sprint == SprintState.OnCooldown) { RetireRoute("Sprint is not ready for a jump"); return; }
         if (sprint == SprintState.Waiting)
         {

@@ -61,6 +61,7 @@ public sealed partial class RouteFollower
             trail.Clear();
             flown.Clear();
             left = null;
+            GroundMovement.Live.Speed.Reset();
         }
         if (zone != circlesFor.Territory || frame.Timestamp - circlesFor.At > CircleRefreshMs) RefreshStuckCircles(frame.Timestamp);
         seen = frame.Position;
@@ -68,6 +69,7 @@ public sealed partial class RouteFollower
         Log(() => problems.Observe(zone, at, route.Count > 0 || back != null || flyBack != null, seconds, DateTime.UtcNow));
         JudgeJump(frame);
         var walking = OnGround && !frame.Jumping;
+        GroundMovement.Live.Speed.Observe(frame.Position, frame.Seconds, walking && !frame.Sprinting && !frame.Jogging);
         trail.Observe(frame.Position, frame.Seconds, walking);
         flown.Observe(frame.Position, frame.Seconds, Airborne);
         if (!walking || !spots.Walked(zone, frame.Position)) return;
