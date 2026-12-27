@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using MappingTheRealm.Geometry;
 using MappingTheRealm.Ground;
+using MappingTheRealm.Ground.Search;
 using MappingTheRealm.Scene;
 
 namespace MappingTheRealm.Navigation.Terrain;
@@ -230,7 +231,7 @@ public static partial class GroundRoutes
         {
             if (CrossesChange(Entry, Exit, blocked) || SlideLanding is { } end && CrossesChange(Exit, end, blocked) ||
                 collision(new Aabb(Entry, Entry).Encapsulate(Exit).Encapsulate(Goal).Expand(3)) is not { } body || !Supported(body)) return null;
-            var first = FindWalk(world, locator, NewSearch(), from, Entry, blocked, cancel);
+            var first = FindWalk(world, locator, NewSearch(), from, Entry, blocked, cancel, RouteRoom.Ends.Takeoff);
             if (!first.Found || first.Transfers.Length != 0) return null;
             if (SlideLanding.HasValue)
             {
@@ -241,7 +242,7 @@ public static partial class GroundRoutes
                     [new(first.Points.Length, TransferKind.Drop, direction, -1, -1)],
                     [new(TransferKind.Drop, 0, 0, direction, WalkOffDrop: DropDepth) { Slide = true }], 1);
             }
-            var last = FindWalk(world, locator, NewSearch(), Exit, Goal, blocked, cancel);
+            var last = FindWalk(world, locator, NewSearch(), Exit, Goal, blocked, cancel, RouteRoom.Ends.Landing);
             if (!last.Found || last.Transfers.Length != 0) return null;
             return new(true, "walk across supported terrain seam", [.. first.Points, .. last.Points],
                 first.Length + Vector3.Distance(Entry, Exit) + last.Length, last.Stats, [], [], 1);

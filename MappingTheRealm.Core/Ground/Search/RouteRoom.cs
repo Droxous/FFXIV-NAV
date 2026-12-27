@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace MappingTheRealm.Ground.Search;
 
@@ -22,6 +23,15 @@ public static class RouteRoom
     // Jumps are planned for one exact way to the takeoff.
     private const float BeforeTakeoff = 3f;
     private const float AfterLanding = 2f;
+
+    /// <summary>How much of a route to leave as it is, when a jump is added at its start or end later.</summary>
+    public readonly record struct Ends(float Start, float End)
+    {
+        public static Ends Takeoff => new(0, BeforeTakeoff);
+        public static Ends Landing => new(AfterLanding, 0);
+        public static Ends Both => new(AfterLanding, BeforeTakeoff);
+    }
+
     // Bounds the time for very long routes. The rest of the route keeps the normal margin and is planned again on the way.
     private const int MostChecks = 60_000;
 
@@ -57,11 +67,12 @@ public static class RouteRoom
         return locator.SpaceAt(point, Wanted).Room >= Wanted * Slack;
     }
 
-    public static void Widen(ref Vector3[] points, ref PathTransfer[]? transfers, PointLocator locator)
+    /// <returns>Whether the route changed.</returns>
+    public static bool Widen(ref Vector3[] points, ref PathTransfer[]? transfers, PointLocator locator, Ends keep = default)
     {
         ArgumentNullException.ThrowIfNull(points);
         ArgumentNullException.ThrowIfNull(locator);
-        if (points.Length < 2) return;
+        if (points.Length < 2) return false;
         var search = new Search(locator);
         var result = new List<Vector3>(points.Length + 8);
         var moved = transfers is { Length: > 0 } ? (PathTransfer[])transfers.Clone() : transfers;
@@ -71,13 +82,15 @@ public static class RouteRoom
             var takeoff = i < (transfers?.Length ?? 0);
             var last = takeoff ? transfers![i].Takeoff : points.Length - 1;
             // Transfers that are out of order cannot be told apart from walking.
-            if (last < first) return;
-            WidenWalk(points.AsSpan(first, last - first + 1), i > 0 ? AfterLanding : 0, takeoff ? BeforeTakeoff : 0, locator, search, result);
+            if (last < first) return false;
+            WidenWalk(points.AsSpan(first, last - first + 1), i > 0 ? AfterLanding : keep.Start, takeoff ? BeforeTakeoff : keep.End, locator, search, result);
             if (takeoff) moved![i] = moved[i] with { Takeoff = result.Count - 1 };
             first = last + 1;
         }
+        if (points.AsSpan().SequenceEqual(CollectionsMarshal.AsSpan(result))) return false;
         points = [.. result];
         transfers = moved;
+        return true;
     }
 
     private static void WidenWalk(ReadOnlySpan<Vector3> walk, float keepStart, float keepEnd, PointLocator locator, Search search,
@@ -102,7 +115,8 @@ public static class RouteRoom
             var section = samples.GetRange(i - 1, end - i + 2);
             if (search.Checks <= MostChecks && MakeRoom(section, locator, search) is { } better)
             {
-                if (!samples[i - 1].Corner) result.Add(samples[i - 1].Position);
+                // Two sections can share the point between them.
+                if (!samples[i - 1].Corner && result[^1] != samples[i - 1].Position) result.Add(samples[i - 1].Position);
                 result.AddRange(better);
                 if (!samples[end].Corner) result.Add(samples[end].Position);
             }
