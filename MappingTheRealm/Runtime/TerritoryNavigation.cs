@@ -84,6 +84,11 @@ public sealed partial class TerritoryNavigation : IDisposable
 				LogInfo("Walking query: no path, the ground mesh of this territory failed to build");
 				return null;
 			}
+			if (BuildStalled)
+			{
+				LogInfo("Walking query: no path, building the ground mesh of this territory makes no progress");
+				return null;
+			}
 			if (!waited)
 				LogInfo("Path query waits for the ground mesh");
 			await Task.Delay(100, cancel);
@@ -156,6 +161,27 @@ public sealed partial class TerritoryNavigation : IDisposable
 	public void Dispose() => Retire();
 
 	private readonly LoadRetry _loadRetry = new();
+	private readonly BuildWatch _buildWatch = new();
+	private DateTime _nextBuildCheck;
+
+	/// <summary>Something is being built, but nothing has been finished for ten minutes. Nobody should wait for it any longer.</summary>
+	internal bool BuildStalled => _buildWatch.Stalled;
+
+	private void WatchBuild(bool possible)
+	{
+		var now = DateTime.UtcNow;
+		if (possible && now < _nextBuildCheck) return;
+		_nextBuildCheck = now.AddSeconds(1);
+		var territory = Svc.ClientState.TerritoryType;
+		var awaited = CurrentKey.Length > 0 && Ground is { GenerationState: BuildState.Unavailable } &&
+			NavigationPreferences.Current.GroundMeshWanted(territory);
+		var stalled = BuildStalled;
+		_buildWatch.Observe(!possible || !awaited && LoadState != BuildState.Busy && Ground?.GenerationState != BuildState.Busy ? null :
+			(territory, LoadOwner, LoadState, LoadTaskProgress, Ground?.GenerationId, Ground?.Progress is { } p
+				? (p.Phase, p.Done, p.Meshed, p.Total, p.Polygons, p.Cached, p.WaveCompleted, p.WorkerMb) : default), now);
+		if (BuildStalled && !stalled)
+			Svc.Log.Error("Building the map of '{Key}' has made no progress for {Minutes} minutes", CurrentKey, BuildWatch.Limit.TotalMinutes);
+	}
 
 	internal bool LayoutDeferred { get; private set; }
 
@@ -164,6 +190,7 @@ public sealed partial class TerritoryNavigation : IDisposable
 		var loggedIn = Svc.ClientState.IsLoggedIn;
 		var watching = InCutscene;
 		var next = loggedIn && !watching ? _identity.Read() : "";
+		WatchBuild(loggedIn && !watching && !LayoutDeferred);
 		var resuming = LayoutDeferred && !watching && loggedIn;
 		var transitioning = resuming && (Svc.Condition[ConditionFlag.BetweenAreas] ||
 			Svc.Condition[ConditionFlag.BetweenAreas51] || Svc.Objects.LocalPlayer == null ||
@@ -181,7 +208,8 @@ public sealed partial class TerritoryNavigation : IDisposable
 			CurrentKey = prefs.AutoLoad ? next : "";
 			ReloadLayout(true, !prefs.AutoBuild);
 		}
-		if (_loadRetry.Due(CurrentKey, LoadState == BuildState.Failed && !FlightCacheMiss, LoadState == BuildState.Ready, DateTime.UtcNow))
+		var failed = LoadState == BuildState.Failed && !FlightCacheMiss || LoadState == BuildState.Busy && BuildStalled;
+		if (_loadRetry.Due(CurrentKey, failed, LoadState == BuildState.Ready, DateTime.UtcNow))
 		{
 			LogInfo($"Loading the map of '{CurrentKey}' again, try {_loadRetry.Tries}");
 			ReloadLayout(true, CacheOnly);

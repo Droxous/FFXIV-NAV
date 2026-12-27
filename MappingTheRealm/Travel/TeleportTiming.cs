@@ -15,9 +15,11 @@ internal static class TeleportTiming
     internal static bool VesperTicketArrival(Vector3 position, int before, int after) =>
         after < before && Vector3.DistanceSquared(position, new(-394.465f, 23f, -351.01f)) < 15 * 15;
 
-    internal static Exception? MeshWaitFailure(ref DateTime started, DateTime now, bool failed, bool building, string? destination = null, bool manualLoad = false)
+    internal static Exception? MeshWaitFailure(ref DateTime started, DateTime now, bool failed, bool building, string? destination = null, bool manualLoad = false,
+        bool stalled = false)
     {
         if (failed) return new InvalidOperationException("The local mesh failed to load.");
+        if (building && stalled) return new TimeoutException("Building the local mesh makes no progress.");
         if (building)
         {
             started = default;

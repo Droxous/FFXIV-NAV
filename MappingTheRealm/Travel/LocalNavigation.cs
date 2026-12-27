@@ -38,7 +38,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
         manager.CacheMiss ? new InvalidOperationException("No matching zone cache. Use /mtr reload to build it or enable automatic building.") :
         TeleportTiming.MeshWaitFailure(ref started, now, manager.LoadState == BuildState.Failed,
             manager.LoadState == BuildState.Busy || manager.Ground?.GenerationState == BuildState.Busy, destination,
-            !NavigationPreferences.Current.AutoLoad && manager.CurrentKey.Length == 0 && !manager.LayoutDeferred);
+            !NavigationPreferences.Current.AutoLoad && manager.CurrentKey.Length == 0 && !manager.LayoutDeferred, manager.BuildStalled);
 
     internal bool IsSearching => movement.TaskInProgress || manager.PathfindInProgress;
 
@@ -51,12 +51,12 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
         var flight = current && manager.Query?.VolumeQuery != null;
         var jumps = walk && ground!.JumpsReady && NavigationPreferences.Current.Ground.AllowJumps;
         if (manager.LoadState == BuildState.Busy)
-            return (territory, walk, flight, jumps, true, manager.LoadTaskProgress);
+            return (territory, walk, flight, jumps, !manager.BuildStalled, manager.LoadTaskProgress);
         if (ground?.GenerationState != BuildState.Busy)
             return (territory, walk, flight, jumps, false, current && ground?.GenerationState != BuildState.Failed ? 1f : -1f);
         var progress = ground.Progress;
         var completed = walk ? progress.Done : progress.Meshed;
-        return (territory, walk, flight, jumps, true, progress.Total > 0 ? (float)completed / progress.Total : -1f);
+        return (territory, walk, flight, jumps, !manager.BuildStalled, progress.Total > 0 ? (float)completed / progress.Total : -1f);
     }
 
     internal Vector3? Floor(Vector3 point, bool allowUnreachable, float radius) =>
@@ -109,7 +109,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
         var building = manager.Ground?.GenerationState == BuildState.Busy;
         var result = await manager.VistaLandings(targets, area, token).ConfigureAwait(false);
         if (!building || result is null || result is [{ Crossing: null }, ..]) return result;
-        while (ReferenceEquals(map, manager.CurrentMap) && manager.Ground?.GenerationState == BuildState.Busy)
+        while (ReferenceEquals(map, manager.CurrentMap) && manager.Ground?.GenerationState == BuildState.Busy && !manager.BuildStalled)
             await Task.Delay(250, token).ConfigureAwait(false);
         if (!ReferenceEquals(map, manager.CurrentMap))
             throw new InvalidOperationException("The map changed while building the vista approach.");
