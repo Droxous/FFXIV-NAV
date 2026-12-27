@@ -114,6 +114,20 @@ public sealed class ProblemTests : IDisposable
         Assert.Equal(end, log.Problems[0].End);
     }
 
+    [Theory]
+    [InlineData(100, 1)]
+    [InlineData(60, 2)]
+    public void After_arriving_only_the_same_goal_continues_the_record(float goal, int records)
+    {
+        using var log = New();
+        Wait(log, 1, true);
+        log.Trouble(Context(At(0, 100)), "stuck", now);
+        log.Arrived(now);
+        Wait(log, 60, false);
+        log.Trouble(Context(At(0, goal)), "stuck", now);
+        Assert.Equal(records, log.Problems.Count);
+    }
+
     [Fact]
     public void A_later_try_continues_the_record_but_other_trips_do_not()
     {

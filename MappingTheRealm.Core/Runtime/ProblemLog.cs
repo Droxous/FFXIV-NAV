@@ -188,7 +188,10 @@ public sealed class ProblemLog : IDisposable
     {
         bool Here(Problem p) => p.Context.Zone == context.Zone && Vector3.Distance(p.Context.Position, context.Position) <= SamePlace;
         if (open && Here(problems[^1])) return true;
-        var index = problems.FindLastIndex(p => p.EndedAt is { } end && now - end <= SameProblem && Here(p));
+        // After it got to its goal, another goal is another trip.
+        bool SameTrip(Problem p) => p.End != ReachedGoal ||
+            p.Context.Target is { } old && context.Target is { } goal && Vector3.Distance(old, goal) <= SameSpot;
+        var index = problems.FindLastIndex(p => p.EndedAt is { } end && now - end <= SameProblem && Here(p) && SameTrip(p));
         if (index < 0) return false;
         if (open) Finish("got to another place", now);
         // The one that goes on is always the last.
@@ -228,6 +231,7 @@ public sealed class ProblemLog : IDisposable
     private const string NewRoute = "new route";
     private const string Stopped = "stopped";
     private const string GivenUp = "gave up";
+    private const string ReachedGoal = "reached the goal";
 
     /// <summary>Adds the route that was planned after a problem. Of several in a row only the last one is kept.</summary>
     /// <param name="points">Gets the route, empty when none was found. Only called when it is needed.</param>
@@ -295,7 +299,7 @@ public sealed class ProblemLog : IDisposable
     /// <summary>The character got where it was going.</summary>
     public void Arrived(DateTime now)
     {
-        if (open) Finish("reached the goal", now);
+        if (open) Finish(ReachedGoal, now);
     }
 
     /// <summary>The plugin does not try any longer.</summary>
