@@ -7,8 +7,11 @@ public static class FlightRules
     private const float Exact = 0.25f;
     private const float WidestPass = 2f;
     private const float LandingDistance = 5f;
-    /// <summary>Seconds that may pass between the end of the cast and sitting on the mount.</summary>
-    public const float MountGap = 1f;
+    /// <summary>
+    /// Seconds that a flight waits for a mount. Some plugins start the flight first and mount right after, and there is
+    /// also a gap between the end of the cast and sitting on the mount.
+    /// </summary>
+    public const float MountGap = 3f;
 
     /// <summary>
     /// How close to a point on the way counts as reaching it. In one frame the character moves farther than the exact
