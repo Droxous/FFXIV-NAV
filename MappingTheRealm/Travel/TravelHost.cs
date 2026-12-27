@@ -83,6 +83,8 @@ internal sealed partial class TravelHost : IDisposable
             shutdown.Prepend(() => pluginInterface.ActivePluginsChanged -= OnPluginsChanged);
             Svc.Toasts.ErrorToast += LogRouteErrorToast;
             shutdown.Prepend(() => Svc.Toasts.ErrorToast -= LogRouteErrorToast);
+            Svc.Framework.Update += WatchCutscene;
+            shutdown.Prepend(() => Svc.Framework.Update -= WatchCutscene);
         }
         catch (Exception error)
         {
@@ -92,6 +94,9 @@ internal sealed partial class TravelHost : IDisposable
             throw;
         }
     }
+
+    private void WatchCutscene(Dalamud.Plugin.Services.IFramework framework) =>
+        automationLocks.Observe(Navigation.TerritoryNavigation.InCutscene);
 
     private void LogRouteErrorToast(ref SeString message, ref bool isHandled)
     {

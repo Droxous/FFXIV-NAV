@@ -12,17 +12,31 @@ internal sealed class SharedAutomationLocks : IDisposable
     private HashSet<string>? textAdvance;
     private HashSet<string>? yesAlready;
     private bool active;
+    private bool inCutscene;
 
     internal void SetActive(bool value)
     {
         if (active == value)
             return;
         active = value;
+        Apply();
+    }
 
+    /// <summary>A trip waits for a cutscene to end, so TextAdvance may skip it. YesAlready stays paused.</summary>
+    internal void Observe(bool cutscene)
+    {
+        if (inCutscene == cutscene)
+            return;
+        inCutscene = cutscene;
+        if (active) Apply();
+    }
+
+    private void Apply()
+    {
         textAdvance ??= Get(TextAdvanceKey);
         yesAlready ??= Get(YesAlreadyKey);
-        Set(textAdvance, value);
-        Set(yesAlready, value);
+        Set(textAdvance, active && !inCutscene);
+        Set(yesAlready, active);
     }
 
     private static HashSet<string>? Get(string key) =>
