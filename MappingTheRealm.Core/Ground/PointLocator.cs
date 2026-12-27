@@ -36,6 +36,21 @@ public sealed class PointLocator
     private readonly NavTile[] tiles;
     private readonly TileGrid[] grids;
 
+    // Which tiles can matter for a query near a place, so that large zones do not go through all of them every time.
+    private const float AreaSize = 64f;
+    private const float AreaReach = 4f;
+    private readonly int[] everywhere;
+    private readonly int[][] areas;
+    private readonly int areaX, areaZ, areasX, areasZ;
+
+    /// <summary>All tiles within reach of a place, in order.</summary>
+    private int[] TilesNear(float x, float z, float reach)
+    {
+        if (reach > AreaReach) return everywhere;
+        var (ax, az) = ((int)MathF.Floor(x / AreaSize) - areaX, (int)MathF.Floor(z / AreaSize) - areaZ);
+        return (uint)ax < (uint)areasX && (uint)az < (uint)areasZ ? areas[az * areasX + ax] : [];
+    }
+
     public (float MinX, float MaxX, float MinZ, float MaxZ) PolygonBounds(int tile, int polygon)
     {
         var bounds = grids[tile].PolyBounds;
@@ -50,6 +65,32 @@ public sealed class PointLocator
         for (var i = 0; i < tiles.Length; i++)
             grids[i] = previous != null && i < previous.tiles.Length && previous.tiles[i].SharesGeometry(tiles[i])
                 ? previous.grids[i] : Build(tiles[i]);
+
+        everywhere = [.. Enumerable.Range(0, grids.Length)];
+        areas = [];
+        var covers = new (int X0, int X1, int Z0, int Z1)[grids.Length];
+        var (minX, maxX, minZ, maxZ) = (int.MaxValue, int.MinValue, int.MaxValue, int.MinValue);
+        for (var i = 0; i < grids.Length; i++)
+        {
+            var g = grids[i];
+            covers[i] = (0, -1, 0, -1);
+            if (tiles[i].PolyCount == 0) continue;
+            const float reach = AreaReach + CellSize;
+            var (x0, x1) = (Area(g.MinX - reach), Area(g.MinX + g.Nx * CellSize + reach));
+            var (z0, z1) = (Area(g.MinZ - reach), Area(g.MinZ + g.Nz * CellSize + reach));
+            covers[i] = (x0, x1, z0, z1);
+            (minX, maxX, minZ, maxZ) = (Math.Min(minX, x0), Math.Max(maxX, x1), Math.Min(minZ, z0), Math.Max(maxZ, z1));
+        }
+        if (minX > maxX) return;
+        (areaX, areaZ, areasX, areasZ) = (minX, minZ, maxX - minX + 1, maxZ - minZ + 1);
+        var lists = new List<int>?[areasX * areasZ];
+        for (var i = 0; i < covers.Length; i++)
+            for (var z = covers[i].Z0; z <= covers[i].Z1; z++)
+                for (var x = covers[i].X0; x <= covers[i].X1; x++)
+                    (lists[(z - minZ) * areasX + x - minX] ??= []).Add(i);
+        areas = Array.ConvertAll(lists, static list => list?.ToArray() ?? []);
+
+        static int Area(float position) => (int)MathF.Floor(position / AreaSize);
     }
 
     private static TileGrid Build(NavTile t)
@@ -101,7 +142,7 @@ public sealed class PointLocator
     {
         var best = PolyRef.None;
         var bestH = 0f;
-        for (var ti = 0; ti < grids.Length; ti++)
+        foreach (var ti in TilesNear(p.X, p.Z, 0))
         {
             var g = grids[ti];
             if (p.X < g.MinX - Eps || p.Z < g.MinZ - Eps) continue;
@@ -207,27 +248,39 @@ public sealed class PointLocator
 
     internal Space SpaceAt(Vector3 point, float limit)
     {
-        var probe = new SpaceProbe(this, new(point.X, point.Z), limit);
+        var probe = new SpaceProbe(this, point, limit);
         VisitWithin(point, limit + SpaceProbe.Overhang, 0.6f, ref probe);
+        // On a slope the edges next to the point can be much higher or lower than it is.
+        if (probe.Steep) VisitWithin(point, 2 * (limit + SpaceProbe.Overhang), 2 * (limit + SpaceProbe.Overhang), ref probe);
         return new(probe.Room, probe.Ledge, probe.Away);
     }
 
-    private struct SpaceProbe(PointLocator locator, Vector2 position, float limit) : IPointVisitor
+    private struct SpaceProbe(PointLocator locator, Vector3 point, float limit) : IPointVisitor
     {
         // Far enough to get past the seam between two tiles, but not across the thinnest wall.
         private const float Beyond = 0.05f;
         private const float Step = 0.5f;
         // The body is still held up this far past an edge, so the mesh goes on beyond it.
         internal const float Overhang = 0.35f;
+        private const float Steepest = 1.5f;
+        private readonly float height = point.Y;
+        private readonly Vector2 position = new(point.X, point.Z);
         public float Room = limit, Ledge = limit;
+        public bool Steep;
         public Vector2 Away;
 
         public readonly bool Accept(long poly) => true;
 
-        public bool Visit(long poly, Vector3 point, float distanceSquared)
+        public bool Visit(long poly, Vector3 closest, float distanceSquared)
         {
             var tile = locator.tiles[PolyRef.Tile(poly)];
             var p = PolyRef.Poly(poly);
+            var rise = tile.PolyMaxY[p] - tile.PolyMinY[p];
+            if (!Steep && rise > Step)
+            {
+                var (x0, x1, z0, z1) = locator.PolygonBounds(PolyRef.Tile(poly), p);
+                Steep = rise > 0.35f * MathF.Max(x1 - x0, z1 - z0);
+            }
             for (var e = 0; e < tile.EdgeCount(p); e++)
             {
                 var kind = tile.EdgeKinds[tile.PolyStart[p] + e];
@@ -256,8 +309,10 @@ public sealed class PointLocator
                 // Not at the very end of the edge, where another edge takes over.
                 var probe = start + delta / length * Math.Clamp(along, MathF.Min(Beyond, length / 2), MathF.Max(length - Beyond, length / 2))
                     - inward * Beyond;
-                var height = locator.HeightAt(poly, nearest.X, nearest.Y);
-                if (locator.Locate(new(probe.X, height, probe.Y), Step) != PolyRef.None) continue;
+                var floor = locator.HeightAt(poly, nearest.X, nearest.Y);
+                // Another floor above or below.
+                if (MathF.Abs(floor - height) > 0.6f + apart * Steepest) continue;
+                if (locator.Locate(new(probe.X, floor, probe.Y), Step) != PolyRef.None) continue;
                 if (kind == EdgeKind.Ledge) Ledge = distance;
                 if (distance >= Room) continue;
                 Room = distance;
@@ -312,7 +367,7 @@ public sealed class PointLocator
     internal void VisitWithin<T>(Vector3 p, float radius, float halfExtentY, ref T visitor) where T : struct, IPointVisitor
     {
         float qx0 = p.X - radius, qx1 = p.X + radius, qz0 = p.Z - radius, qz1 = p.Z + radius;
-        for (var ti = 0; ti < grids.Length; ti++)
+        foreach (var ti in TilesNear(p.X, p.Z, radius))
         {
             var g = grids[ti];
             var t = tiles[ti];
