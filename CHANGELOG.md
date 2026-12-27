@@ -9,7 +9,7 @@ These were tested in simulation, but not in the game yet, so stay nearby at firs
 - Jumps: Prefers jumps that still work when the character starts a little early, late or beside the takeoff, and presses at the frame closest to the takeoff.
 - Jumps: Measures how fast the character really runs. With an effect that makes it faster, jumps and deep drops are planned for that speed.
 - Drops: Turns Sprint off before deep drops too, not only before jumps.
-- Jumps: Notices after about a second when something is in the way of a run-up, instead of after ten.
+- Jumps: Notices after about a second when something is in the way of a run-up, instead of after ten. Waiting for a cast or another plugin does not count.
 - Flying and diving: Remembers every place where it touched an obstacle that the map does not know, works out how it is turned, and goes around its nearer end. It also notices sooner when it touches it again.
 - Map: Finds narrow doors on the border of two map tiles that are not in line with the grid.
 - Source: A workflow looks for new changes in the original MappingTheRealm every week and lists them in an issue.
