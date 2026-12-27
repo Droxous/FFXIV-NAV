@@ -1,36 +1,33 @@
 <p align="center">
-  <img src="icon_punish.png" alt="MappingTheRealm icon" width="160">
+  <img src="icon_punish.png" alt="Tireless Navigation icon" width="160">
 </p>
 
-# MappingTheRealm
+# Tireless Navigation
 
-MappingTheRealm (MTR) is a [Dalamud](https://github.com/goatcorp/Dalamud) plugin for Final Fantasy XIV, made by [Knightmore](https://github.com/Knightmore) for [Puni.sh](https://puni.sh/). It plans routes and moves your character along them, handling walking and flying within a zone as well as travel between territories, housing wards and worlds.
+Tireless Navigation is a [Dalamud](https://github.com/goatcorp/Dalamud) plugin for Final Fantasy XIV. It is a fork of [MappingTheRealm](https://github.com/PunishXIV/MappingTheRealm) (MTR), made by [Knightmore](https://github.com/Knightmore) for [Puni.sh](https://puni.sh/). It exists so that the quest plugin [Tireless](https://github.com/Droxous/FFXIV-ADDON) can run for hours without the character staying stuck.
 
-## Features
+Please report problems with this fork here, not to Knightmore or Puni.sh.
 
-- **Local navigation.** Walk or fly to coordinates, your target or the map flag. Jumps and drops are on by default and can be turned off.
-- **World travel.** Combine teleports, Aethernet, zone exits and other transport in one route. Compare the estimated time and gil before you leave.
-- **Housing and World Visit.** Travel to a ward or plot, or request a visit to another world.
-- **Map tools.** Travel, preview or save an address with a click on the game map. Mark areas to avoid.
-- **Exploration.** Find undiscovered map regions, aether currents, sightseeing vistas and locked transport.
-- **Fishing.** Find reachable fishing stands and travel to them.
-- **Quest guidance.** Travel to a quest objective, or follow directions while you move yourself.
-- **Plugin integration.** Other plugins can use MTR through a typed IPC client. A bridge supports many existing vnavmesh integrations during the migration phase.
+## What this fork changes
 
-The interface is available in English, German, French, Japanese, Korean, and Simplified and Traditional Chinese.
+- It notices when the character is trying to move but gets nowhere, walks back along the path it came from and plans a route around that spot.
+- It has its own name and settings. On the first start it takes over your MappingTheRealm settings and saved addresses.
+- It warns you if the original is running too.
+
+Everything else works as in MappingTheRealm: local navigation on foot, mounted and flying, world travel, housing, map tools, exploration, fishing and quest guidance. The commands and every `MappingTheRealm.*` IPC name, signature and failure code are unchanged.
 
 ## Installation
 
-1. Enter `/xlsettings` in game and open the **Experimental** tab.
-2. Add `https://love.puni.sh/ment.json` under **Custom Plugin Repositories**, then save.
-3. Enter `/xlplugins`, search for **MappingTheRealm** and install it.
+There is no release yet. Build it from source (see below) and load it as a development plugin.
 
-If you use vnavmesh, consider disabling it. MTR provides the legacy vnavmesh IPC channels only while vnavmesh is disabled or absent.
+Do not run it together with MappingTheRealm: both answer the same calls from other plugins. If you did, disable MappingTheRealm, then turn Tireless Navigation off and on again. Consider disabling vnavmesh too.
+
+Zone data is built again on the first visit. To skip that, copy `pluginConfigs/MappingTheRealm/Navigation/meshcache` to `pluginConfigs/TirelessNavigation/Navigation/meshcache` while the game is closed.
 
 ## Quick start
 
 1. Enter `/mtr` to open the main window. The setup wizard opens on first installation.
-2. Let MTR build navigation data for the current zone. The first build of a zone can take a while. Later visits use the cache.
+2. Let it build navigation data for the current zone. The first build of a zone can take a while. Later visits use the cache.
 3. Place a map flag and enter `/mtr flag` to travel there.
 4. Enter `/mtr stop` to cancel at any time.
 
@@ -68,7 +65,22 @@ You need Windows, the .NET 10 SDK and the Dalamud API 15 development files. Set 
 dotnet build MappingTheRealm/MappingTheRealm.csproj -c Release -p:Platform=x64
 ```
 
-Load `MappingTheRealm/bin/x64/Release/MappingTheRealm.dll` as a development plugin. A rebuild can reload the plugin in a running game.
+Load `MappingTheRealm/bin/x64/Release/TirelessNavigation.dll` as a development plugin. A rebuild can reload the plugin in a running game.
+
+The tests need neither Windows nor the game:
+
+```powershell
+dotnet test MappingTheRealm.Tests -c Release
+```
+
+### Taking over fixes from the original
+
+The original repository uses SHA-256 object ids, which Git cannot fetch into this one. This script converts its history into a local `upstream` branch:
+
+```bash
+tools/sync-upstream.sh
+git merge upstream
+```
 
 ### Repository layout
 
@@ -77,18 +89,20 @@ Load `MappingTheRealm/bin/x64/Release/MappingTheRealm.dll` as a development plug
 | `MappingTheRealm/` | Dalamud plugin: interface, movement, flight navigation and game integration |
 | `MappingTheRealm.Core/` | Ground mesh, path search and jump generation, independent of the game |
 | `MappingTheRealm.WorldTravel/` | Travel graph and bundled travel data |
+| `MappingTheRealm.Tests/` | Tests that run without the game |
 | `IPC/` | Client files for other plugins |
+| `tools/` | Script that fetches changes from the original |
 
 ## Reporting a problem
 
-Open **Travel > Overview** and choose **Save diagnostic report**. MTR saves a local JSON file and sends nothing. Review the file, then attach it to your report with the plugin version, the zone and what you expected to happen.
+Open **Travel > Overview** and choose **Save diagnostic report**. The plugin saves a local JSON file and sends nothing. Review the file, then attach it to your report with the plugin version, the zone and what you expected to happen.
 
 ## Credits
 
-MappingTheRealm began as a fork of [vnavmesh](https://github.com/awgil/ffxiv_navmesh) by Andrew Gilewsky (awgil) and its contributors. It has since been mostly rewritten, with many additional features. Thanks to Andrew for laying the foundation of navigation in this game.
+Tireless Navigation is based on [MappingTheRealm](https://github.com/PunishXIV/MappingTheRealm) by Knightmore, who wrote nearly all of this code. MappingTheRealm began as a fork of [vnavmesh](https://github.com/awgil/ffxiv_navmesh) by Andrew Gilewsky (awgil) and its contributors. It has since been mostly rewritten, with many additional features. Thanks to Andrew for laying the foundation of navigation in this game.
 
 ## License
 
-MappingTheRealm is licensed under the [GNU AGPL v3.0](LICENSE).
+Tireless Navigation and MappingTheRealm are licensed under the [GNU AGPL v3.0](LICENSE).
 
-MappingTheRealm is an unofficial project and is not affiliated with Square Enix.
+Tireless Navigation is an unofficial project and is not affiliated with Square Enix.
