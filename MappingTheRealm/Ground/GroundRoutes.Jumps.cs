@@ -374,7 +374,7 @@ public static partial class GroundRoutes
             first.Length + second.Length, second.Stats, transfers, [.. first.Plans, .. second.Plans], first.Rounds + second.Rounds)
             { NodeLimitHit = first.NodeLimitHit || second.NodeLimitHit,
                 RejectedTransfers = [.. first.RejectedTransfers, .. second.RejectedTransfers],
-                UnvalidatedTransfers = [.. first.UnvalidatedTransfers, .. second.UnvalidatedTransfers] };
+                UnvalidatedTransfers = [.. first.UnvalidatedTransfers, .. second.UnvalidatedTransfers], Beside = second.Beside };
     }
 
     internal static RouteResult? FindWalkOffs(NavWorld world, PointLocator locator, Func<Aabb, BodyQueries?> collision,
@@ -616,7 +616,7 @@ public static partial class GroundRoutes
                     new(option.Landing.X, option.Landing.Z)), route.Stats, transfers,
                 [new JumpPlan(option.Kind, option.Rest, 0, option.Direction), .. route.Plans], route.Rounds)
                 { NodeLimitHit = nodeLimitHit || route.NodeLimitHit, RejectedTransfers = route.RejectedTransfers,
-                    UnvalidatedTransfers = route.UnvalidatedTransfers };
+                    UnvalidatedTransfers = route.UnvalidatedTransfers, Beside = route.Beside };
         }
         return new(false, "rescue: no landing with a route", [], 0, default, [], [], 0) { NodeLimitHit = nodeLimitHit };
     }

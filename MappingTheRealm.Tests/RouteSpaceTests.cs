@@ -3,7 +3,9 @@ using System.Numerics;
 using MappingTheRealm.Geometry;
 using MappingTheRealm.Ground;
 using MappingTheRealm.Ground.Search;
+using MappingTheRealm.Navigation.Terrain;
 using MappingTheRealm.Runtime;
+using MappingTheRealm.Transfers;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -310,11 +312,26 @@ public class LastStretchTests
     }
 
     [Fact]
+    public void KnowsAGoalBesideTheFloorAfterARescueJump()
+    {
+        var scene = TestScene.WithCliff(6, false);
+        var goal = new Vector3(63.5f, 0, 45);
+        var route = GroundRoutes.FindRescue(scene.World, scene.Locator, GroundRoutes.NewSearch(), new(40, 6, 29.5f), goal, [],
+            _ => scene.Collision, TestScene.Body, new JumpPhysics(), [60], default, 9);
+        Assert.True(route.Found, route.Reason);
+        Assert.True(route.Beside);
+        Assert.False(Walkable(scene, route.Points[^2], goal));
+    }
+
+    [Fact]
     public void SaysWhenItEndsTooFarAway()
     {
         Assert.False(LastStretch.FallsShort(new(20, 0, 20), new(20.4f, 1, 20), 0));
         Assert.True(LastStretch.FallsShort(new(20, 0, 20), new(22, 0, 20), 0));
         Assert.False(LastStretch.FallsShort(new(20, 0, 20), new(22, 0, 20), 3));
         Assert.True(LastStretch.FallsShort(new(20, 0, 20), new(20, 4, 20), 3));
+        // A route to within 3 yalms may stop a little before its last point.
+        Assert.False(LastStretch.FallsShort(new(20, 0, 20), new(23.24f, 0, 20), 3));
+        Assert.True(LastStretch.FallsShort(new(20, 0, 20), new(23.4f, 0, 20), 3));
     }
 }

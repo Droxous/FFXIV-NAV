@@ -11,6 +11,8 @@ public static class LastStretch
     // What still counts as standing at the goal: the body covers this much, and heights of goals are often rough.
     private const float Near = 0.6f;
     private const float NearHeight = 2.5f;
+    // A route counts as finished this far before its last point.
+    private const float Reach = 0.25f;
 
     /// <summary>Whether there is floor all the way and nothing in the way.</summary>
     public static bool Walkable(BodyQueries body, Vector3 from, Vector3 goal)
@@ -29,7 +31,7 @@ public static class LastStretch
     /// <summary>Whether the end of a route is too far from its goal to say that it got there.</summary>
     /// <param name="range">How close it was asked to get.</param>
     public static bool FallsShort(Vector3 position, Vector3 goal, float range) =>
-        Vector3.Distance(position, goal) > range && (WalkedDistance(position, goal) > Near || MathF.Abs(position.Y - goal.Y) > NearHeight);
+        Vector3.Distance(position, goal) > range + Reach && (WalkedDistance(position, goal) > Near || MathF.Abs(position.Y - goal.Y) > NearHeight);
 
     private static float WalkedDistance(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
 }
