@@ -431,14 +431,18 @@ public sealed class AvoidCut
     {
         if (restOf.Count == 0)
             return;
+        // The remainders carry transfers too, and theirs still name the landing tile by id.
+        var indexOf = new Dictionary<int, int>(world.Tiles.Count);
         for (var t = 0; t < world.Tiles.Count; t++)
+            indexOf[world.Tiles[t].Id] = t;
+        for (var t = 0; t < tiles.Count; t++)
         {
             var transfers = tiles[t].Transfers;
-            var landingTiles = world.LandingTile[t];
             int[]? landingTile = null, landingPoly = null;
             for (var i = 0; i < transfers.Count; i++)
             {
-                if (landingTiles[i] < 0 || !restOf.TryGetValue(PolyRef.Make(landingTiles[i], transfers.LandingPoly[i]), out var r) ||
+                var landing = t < world.Tiles.Count ? world.LandingTile[t][i] : indexOf.GetValueOrDefault(transfers.LandingTile[i], -1);
+                if (landing < 0 || !restOf.TryGetValue(PolyRef.Make(landing, transfers.LandingPoly[i]), out var r) ||
                     PolygonAt(tiles[r], transfers.Landing[i]) is not (>= 0 and var poly))
                     continue;
                 landingTile ??= (int[])transfers.LandingTile.Clone();
