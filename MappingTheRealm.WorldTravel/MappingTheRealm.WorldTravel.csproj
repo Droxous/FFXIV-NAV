@@ -9,7 +9,7 @@
     <DalamudHome Condition="'$(DalamudHome)' == ''">$(APPDATA)\XIVLauncher\addon\Hooks\dev</DalamudHome>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="MappingTheRealm" />
+    <InternalsVisibleTo Include="TirelessNavigation" />
     <Reference Include="Lumina" HintPath="$(DalamudHome)\Lumina.dll" />
     <Reference Include="Lumina.Excel" HintPath="$(DalamudHome)\Lumina.Excel.dll" />
     <Reference Include="FFXIVClientStructs" HintPath="$(DalamudHome)\FFXIVClientStructs.dll" />

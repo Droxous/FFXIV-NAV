@@ -29,6 +29,7 @@ public sealed class Plugin : IDalamudPlugin
             shutdown.Prepend(() => Svc.Framework.Update -= navigation.Update);
             shutdown.Prepend(navigation.Travel.StopActiveRoute);
             WarnAboutVnavmesh(dalamud);
+            shutdown.Prepend(OriginalPlugin.Watch(dalamud));
             Svc.Log.Information($"Plugin init allocated {(GC.GetAllocatedBytesForCurrentThread() - initAllocated) / 1048576.0:F1} MB in {Stopwatch.GetElapsedTime(initStart).TotalMilliseconds:F0} ms");
         }
         catch (Exception error)
@@ -63,7 +64,7 @@ public sealed class Plugin : IDalamudPlugin
             Svc.Chat.Print(new XivChatEntry
             {
                 Type = XivChatType.Echo,
-                Message = "MappingTheRealm: You still have vnavmesh installed and enabled, it may be obsolete. Tell your favourite plugin developers to transition to MTR!"
+                Message = "Tireless Navigation: You still have vnavmesh installed and enabled, it may be obsolete. Tell your favourite plugin developers to transition to MTR!"
             });
         }
     }

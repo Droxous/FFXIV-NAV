@@ -21,7 +21,7 @@ internal sealed partial class StatusHud : Window
         ? flight : ground.Running ? ground : queue.Running ? queue : null;
 
     internal StatusHud(NavigationSession session, NavigationActivity activity, UiLayout layout, Action stop, Action openMain, Action<bool> openZones, Action save)
-        : base("MappingTheRealm status###MappingTheRealmStatusHud",
+        : base("Tireless Navigation status###MappingTheRealmStatusHud",
             ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoScrollWithMouse |
             ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize |
             ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav)

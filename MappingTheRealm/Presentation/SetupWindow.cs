@@ -18,7 +18,7 @@ internal sealed class SetupWindow : Window
     private IDisposable? theme;
 
     internal SetupWindow(MappingPluginConfiguration config, WorldTravelUI travel, PreferencesPanel preferences, Action overlays, ZonePage zones)
-        : base($"MappingTheRealm — {T("Setup")}###MTRSetup", ImGuiWindowFlags.NoCollapse)
+        : base($"Tireless Navigation — {T("Setup")}###MTRSetup", ImGuiWindowFlags.NoCollapse)
     {
         this.config = config;
         this.zones = zones;

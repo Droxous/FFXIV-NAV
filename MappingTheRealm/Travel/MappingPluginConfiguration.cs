@@ -48,7 +48,8 @@ public sealed class MappingPluginConfiguration : MappingTheRealm.Navigation.Sett
         var current = pluginInterface.ConfigFile.FullName;
         using var migrationLock = new MeshFileLock(current, CancellationToken.None);
         var parent = pluginInterface.ConfigDirectory.Parent?.FullName ?? "";
-        var previous = Path.Combine(parent, "MappingTheRealm_Native.json");
+        var previous = Navigation.OriginalPlugin.CopySettings(parent, current, navigationDirectory)
+            ?? Path.Combine(parent, "MappingTheRealm_Native.json");
         var source = File.Exists(current) ? current : File.Exists(previous) ? previous : null;
         if (source != null)
         {
