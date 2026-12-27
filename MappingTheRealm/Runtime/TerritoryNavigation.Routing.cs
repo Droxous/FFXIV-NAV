@@ -159,7 +159,7 @@ public sealed partial class TerritoryNavigation
         }
         if (water == WaterLeg.Underwater)
         {
-            var swim = AroundStuckArea(request.StuckArea, (center, radius) =>
+            var swim = AroundStuckArea(request.StuckArea, cancel, (center, radius, cancel) =>
             {
                 var path = query.PathfindVolume(request.From, request.To, UseRaycasts, cancel, center, radius);
                 return GroundRoutes.StaysInWater(ranges!, request.From, path) ? path : [];
@@ -176,7 +176,7 @@ public sealed partial class TerritoryNavigation
         if (request.ExitRangeId != 0)
             return query.PathfindVolumeToExitRange(request.From, request.To, request.ExitRangeId, UseRaycasts, cancel);
         if (request.AvoidCenter == null)
-            return AroundStuckArea(request.StuckArea, (center, radius) => query.PathfindVolume(request.From, request.To, UseRaycasts, cancel,
+            return AroundStuckArea(request.StuckArea, cancel, (center, radius, cancel) => query.PathfindVolume(request.From, request.To, UseRaycasts, cancel,
                 center, radius, GroundLanding(), BodySweep(), airborneStart: request.AirborneStart));
         return query.PathfindVolume(request.From, request.To, UseRaycasts, cancel,
             request.AvoidCenter, request.AvoidRadius, GroundLanding(), BodySweep(),
@@ -184,12 +184,14 @@ public sealed partial class TerritoryNavigation
     }
 
     /// <summary>Plans around the place where the flight got stuck, or past it when there is no other way.</summary>
-    private static List<Waypoint> AroundStuckArea(StuckCircle? area, Func<Vector3?, float, List<Waypoint>> plan)
+    private static List<Waypoint> AroundStuckArea(StuckCircle? area, CancellationToken cancel,
+        Func<Vector3?, float, CancellationToken, List<Waypoint>> plan)
     {
         if (area is { } stuck)
             foreach (var scale in (ReadOnlySpan<float>)[1, 0.5f])
-                if (plan(stuck.Center, stuck.Radius * scale) is { Count: > 0 } around) return around;
-        return plan(null, 0);
+                if (TimeLimit.Run(LateRoute.DetourLimit, cancel, token => plan(stuck.Center, stuck.Radius * scale, token), () => []) is
+                    { Count: > 0 } around) return around;
+        return plan(null, 0, cancel);
     }
 
     private List<Waypoint> Walk(RouteRequest request, MeshSnapshot snapshot, FlightQuery query, CancellationToken cancel)

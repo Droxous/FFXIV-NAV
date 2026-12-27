@@ -11,6 +11,8 @@ namespace MappingTheRealm.Navigation;
 internal sealed class LateRoute : List<Waypoint>
 {
     internal static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
+    /// <summary>For each try to get around something, so that time is left for the plain route.</summary>
+    internal static readonly TimeSpan DetourLimit = TimeSpan.FromSeconds(3);
     internal static string Reason => $"No flight route found within {Limit.TotalSeconds:F0} seconds";
 }
 
