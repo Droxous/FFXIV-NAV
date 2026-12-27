@@ -19,7 +19,7 @@ namespace MappingTheRealm.Navigation.Terrain;
 
 public static class GroundTiles
 {
-    public const int SoupVersion = 1;
+    public const int SoupVersion = 2;
     private const float Height = 5000f;
     internal const float WorldLimit = 1024f;
 
