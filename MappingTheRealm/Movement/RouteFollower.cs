@@ -75,6 +75,7 @@ public sealed partial class RouteFollower : IDisposable
     {
         moveId++;
         newMove = true;
+        withoutMount = 0;
         replans.Reset();
         recovery.Begin();
     }
