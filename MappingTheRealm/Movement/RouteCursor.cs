@@ -101,7 +101,7 @@ internal sealed class RouteCursor : IReadOnlyList<Waypoint>
 
     internal void RecordRebuild(Vector3 from, IReadOnlyList<(Vector2 Min, Vector2 Max)> tiles)
     {
-        if (CanRetry && !RebuildPending && CrossesChanges(from, tiles))
+        if (CanRetry && !RebuildPending && (CrossesChanges(from, tiles) || Source is GroundRoute { AroundChanges: true }))
             RebuildPending = true;
     }
 

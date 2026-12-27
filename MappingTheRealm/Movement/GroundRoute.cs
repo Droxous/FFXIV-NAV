@@ -19,6 +19,8 @@ public sealed class GroundRoute(int capacity) : List<Waypoint>(capacity)
     internal float? ArrivalYaw;
     internal Vector3? GateDestination { get; set; }
     internal bool Ride { get; init; }
+    /// <summary>Goes around areas whose mesh was not rebuilt yet, so another way may be better afterwards.</summary>
+    internal bool AroundChanges { get; private init; }
     internal bool SprintIsLastResort { get; set; }
     private readonly CancellationToken lifetime;
     private readonly PointLocator? locator;
@@ -32,7 +34,7 @@ public sealed class GroundRoute(int capacity) : List<Waypoint>(capacity)
 
     internal static GroundRoute FromWalk(in WalkRoute walk, MeshSnapshot snapshot, int extraCapacity = 0)
     {
-        var path = new GroundRoute(walk.Points.Length + extraCapacity, snapshot);
+        var path = new GroundRoute(walk.Points.Length + extraCapacity, snapshot) { AroundChanges = walk.AroundChanges };
         foreach (var point in walk.Points)
             path.Add(new(point));
         path.MarkLinks(walk.Transfers, snapshot);
@@ -42,7 +44,7 @@ public sealed class GroundRoute(int capacity) : List<Waypoint>(capacity)
 
     internal static GroundRoute FromPlan(in RouteResult route, MeshSnapshot snapshot, bool ride = false)
     {
-        var path = new GroundRoute(route.Points.Length, snapshot) { Snapshot = snapshot, Ride = ride };
+        var path = new GroundRoute(route.Points.Length, snapshot) { Snapshot = snapshot, Ride = ride, AroundChanges = route.AroundChanges };
         foreach (var point in route.Points)
             path.Add(new(point));
 
@@ -94,7 +96,7 @@ public sealed class GroundRoute(int capacity) : List<Waypoint>(capacity)
                 arc ??= new Waypoint[13];
                 var samples = arc.AsSpan(0, steps + 1);
                 if (!TryArc(samples, size, false) && !TryArc(samples, size, true)) continue;
-                result ??= new(Count + steps, mesh) { Snapshot = Snapshot, Ride = Ride };
+                result ??= new(Count + steps, mesh) { Snapshot = Snapshot, Ride = Ride, AroundChanges = AroundChanges };
                 result.AddRange(CollectionsMarshal.AsSpan(this)[copied..i]);
                 result.AddRange(samples);
                 copied = i + 1;

@@ -24,6 +24,8 @@ public readonly record struct WalkRoute(bool Found, string Reason, Vector3[] Poi
     PathTransfer[] Transfers)
 {
     internal NarrowRoute? Narrow { get; init; }
+    /// <summary>The way round a part of the mesh that is out of date, and may be no longer needed once it is rebuilt.</summary>
+    internal bool AroundChanges { get; init; }
 }
 /// <summary>A route as it was before it got more room around corners, in case that leads through something it must not enter.</summary>
 internal sealed record NarrowRoute(Vector3[] Points, PathTransfer[] Transfers);
@@ -31,6 +33,8 @@ public readonly record struct RouteResult(bool Found, string Reason, Vector3[] P
     PathTransfer[] Transfers, JumpPlan[] Plans, int Rounds)
 {
     internal NarrowRoute? Narrow { get; init; }
+    /// <summary>The way round a part of the mesh that is out of date, and may be no longer needed once it is rebuilt.</summary>
+    internal bool AroundChanges { get; init; }
     public bool NodeLimitHit { get; init; }
     public RejectedTransfer[] RejectedTransfers { get; init; } = [];
     public RejectedTransfer[] UnvalidatedTransfers { get; init; } = [];
@@ -76,14 +80,14 @@ public static partial class GroundRoutes
         return TileReuse.WithinPose(live, file, 0.5f, 0.05f);
     }
 
-    public static WalkRoute FindWalk(NavWorld world, PointLocator locator, PolyanyaSearch search, Vector3 from, Vector3 to,
+    private static WalkRoute FindWalkThrough(NavWorld world, PointLocator locator, PolyanyaSearch search, Vector3 from, Vector3 to,
         IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, CancellationToken cancel, RouteRoom.Ends keep = default)
     {
         var route = FindRoute(world, locator, search, from, to, blocked, false, null, null, null, null, cancel, keep: keep);
         return new(route.Found, route.Reason, route.Points, route.Length, route.Stats, route.Transfers) { Narrow = route.Narrow };
     }
 
-    public static WalkRoute FindWalkNear(NavWorld world, PointLocator locator, PolyanyaSearch search, Vector3 from, Vector3 to,
+    private static WalkRoute FindWalkNearThrough(NavWorld world, PointLocator locator, PolyanyaSearch search, Vector3 from, Vector3 to,
         float range, IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, CancellationToken cancel)
     {
         if (!LocateStart(locator, ref from, out var start))
@@ -92,29 +96,29 @@ public static partial class GroundRoutes
         var candidates = new WalkingGoals(PieceReach.Get(world), start, goals, cancel);
         locator.VisitWithin(to, range, range, ref candidates);
         if (goals.Count == 0)
-            return FindWalk(world, locator, search, from, to, blocked, cancel);
+            return FindWalkThrough(world, locator, search, from, to, blocked, cancel);
         var path = search.FindAny(world, from, start, goals, to, range, LinksOnly(world), cancel);
         if (!path.Found)
             return new(false, path.Stats.NodeLimitHit ? "node limit" : "no path", [], 0, path.Stats, []);
         var (points, length, crosses, narrow) = Finish(ref path, locator, path.Points[^1], to, blocked);
-        return new(!crosses, crosses ? "crosses collider change" : $"found within {range:F1} m", points, length, path.Stats,
+        return new(!crosses, crosses ? CrossesChanges : $"found within {range:F1} m", points, length, path.Stats,
             path.Transfers ?? []) { Narrow = narrow };
     }
 
-    public static WalkRoute FindWalkToInteraction(NavWorld world, PointLocator locator, PolyanyaSearch search, Vector3 from,
-        Vector3 center, IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, CancellationToken cancel, float halfHeight = 4f)
+    private static WalkRoute FindWalkToInteractionThrough(NavWorld world, PointLocator locator, PolyanyaSearch search, Vector3 from,
+        Vector3 center, IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, CancellationToken cancel, float halfHeight)
     {
         if (!LocateStart(locator, ref from, out var start))
             return new(false, "start off mesh", [], 0, default, []);
         return InteractionPoint(world, locator, start, center, out var point, halfHeight)
-            ? FindWalk(world, locator, search, from, point, blocked, cancel)
+            ? FindWalkThrough(world, locator, search, from, point, blocked, cancel)
             : new(false, "no reachable mesh within 5 m", [], 0, default, []);
     }
 
-    public static WalkRoute FindWalkAvoiding(NavWorld world, PointLocator locator, PolyanyaSearch search, Vector3 from, Vector3 to,
+    private static WalkRoute FindWalkAvoidingThrough(NavWorld world, PointLocator locator, PolyanyaSearch search, Vector3 from, Vector3 to,
         Vector3 center, float radius, IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, CancellationToken cancel)
     {
-        var plain = FindWalk(world, locator, search, from, to, blocked, cancel);
+        var plain = FindWalkThrough(world, locator, search, from, to, blocked, cancel);
         if (!plain.Found)
             return plain;
         var c = new Vector2(center.X, center.Z);
@@ -147,18 +151,18 @@ public static partial class GroundRoutes
         var (points, length, crosses, narrow) = Finish(ref path, cut.Locator, end, to, blocked);
         var clearance = Clearance(points, c);
         if (crosses || clearance < cutRadius - 0.05f)
-            return new(false, crosses ? "crosses collider change" : $"route passes {clearance:F2} m from the avoided centre", [], 0,
+            return new(false, crosses ? CrossesChanges : $"route passes {clearance:F2} m from the avoided centre", [], 0,
                 path.Stats, []);
         return new(true, string.Create(CultureInfo.InvariantCulture,
             $"found round the avoided circle ({cutRadius:F1} m, {cut.CutCount} polygons cut in {cutMs:F1} ms)"), points, length,
             path.Stats, path.Transfers ?? []) { Narrow = narrow };
     }
 
-    public static WalkRoute FindWalkOutside(NavWorld world, PointLocator locator, PolyanyaSearch search, Vector3 from, Vector3 to,
+    private static WalkRoute FindWalkOutsideThrough(NavWorld world, PointLocator locator, PolyanyaSearch search, Vector3 from, Vector3 to,
         Func<WalkRoute, (Vector2[] Ring, float MinY, float MaxY, string Name)?> crossed, IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked,
         CancellationToken cancel)
     {
-        var route = FindWalk(world, locator, search, from, to, blocked, cancel);
+        var route = FindWalkThrough(world, locator, search, from, to, blocked, cancel);
         var cuts = new List<AvoidCut>();
         while (route.Found && crossed(route) is { } area)
         {
@@ -184,7 +188,7 @@ public static partial class GroundRoutes
             if (!path.Found)
                 return new(false, $"{(path.Stats.NodeLimitHit ? "node limit" : "no path")} round {area.Name}", [], 0, path.Stats, []);
             var (points, length, crosses, narrow) = Finish(ref path, locator, end, to, blocked);
-            route = new(!crosses, crosses ? "crosses collider change" : $"found round {area.Name}", points, length, path.Stats,
+            route = new(!crosses, crosses ? CrossesChanges : $"found round {area.Name}", points, length, path.Stats,
                 path.Transfers ?? []) { Narrow = narrow };
         }
         return route;
@@ -533,18 +537,18 @@ public static partial class GroundRoutes
             path = validated.Path;
         }
         var (points, length, crosses, narrow) = Finish(ref path, locator, end, to, blocked, validated?.Plans, collision, body, keep);
-        return new(!crosses, crosses ? "crosses collider change" :
+        return new(!crosses, crosses ? CrossesChanges :
             nodeLimitHit ? "found (walking: jump search over node limit)" : "found", points, length, path.Stats,
             path.Transfers ?? [], validated?.Plans ?? [], validated?.Rounds ?? 0)
             { NodeLimitHit = nodeLimitHit, RejectedTransfers = validated?.RejectedTransfers ?? [],
                 UnvalidatedTransfers = validated?.UnvalidatedTransfers ?? [], Narrow = narrow };
     }
 
-    internal static RouteResult FindDestination(NavWorld world, PointLocator locator, Vector3 from, Vector3 to,
+    private static RouteResult FindDestinationThrough(NavWorld world, PointLocator locator, Vector3 from, Vector3 to,
         IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, bool jumps, Func<Aabb, BodyQueries?> collision,
         BodyParams body, JumpPhysics physics, float[] rates,
         IReadOnlySet<(int, int)>? excluded, float maxDrop, IReadOnlySet<(int, int)>? fromRest, bool sprintReady, CancellationToken cancel,
-        Func<object?>? collisionVersion = null, PolyanyaSearch? search = null, AvoidedJumps? avoided = null)
+        Func<object?>? collisionVersion, PolyanyaSearch? search, AvoidedJumps? avoided)
     {
         search ??= NewSearch();
         var route = FindRoute(world, locator, search, from, to, blocked, jumps, collision, body, physics,

@@ -74,7 +74,7 @@ public static partial class GroundRoutes
             if (drops == 0) return None("no useful drop");
             var ride = new GroundPath(true, 0, [.. points], path.Stats, [.. transfers]);
             var (route, length, crosses, _) = Finish(ref ride, locator, end, to, blocked, [.. plans], collision, body);
-            if (crosses) return None("crosses collider change");
+            if (crosses) return None(CrossesChanges);
             var walk = FindRoute(world, locator, search, from, to, blocked, false, null, null, null, null, cancel);
             return walk.Found && walk.Length <= length ? None("riding around is shorter")
                 : new(true, "found", route, length, path.Stats, ride.Transfers ?? [], [.. plans], round);
