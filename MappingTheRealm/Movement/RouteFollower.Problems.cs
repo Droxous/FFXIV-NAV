@@ -25,10 +25,26 @@ public sealed partial class RouteFollower
         Log(() => problems.Trouble(DescribeSituation(), what, DateTime.UtcNow, target is { } aim ? () => WhatIsInTheWay(position, aim) : null));
     }
 
+    /// <summary>Ends a route that cannot go on before its goal.</summary>
+    /// <param name="reason">What is wrong, for the last failure and the record of problems.</param>
+    private void StopFailed(string reason, Vector3? target = null)
+    {
+        LogTrouble($"{reason}, stops", target);
+        GiveUp(reason);
+    }
+
+    /// <summary>The same when what went wrong is already recorded.</summary>
+    internal void GiveUp(string reason)
+    {
+        LogGivingUp();
+        Stop();
+        OnGaveUp?.Invoke(FormattableString.Invariant($"{char.ToUpperInvariant(reason[0])}{reason[1..]}, at {seen:F1}"));
+    }
+
     internal void LogStep(string what) => Log(() => problems.Note(circlesFor.Territory, seen, what, DateTime.UtcNow));
 
     /// <summary>Nothing tries to get on from here any more.</summary>
-    internal void LogGivingUp()
+    private void LogGivingUp()
     {
         LogStep("gives up");
         Log(() => problems.GaveUp(DateTime.UtcNow));

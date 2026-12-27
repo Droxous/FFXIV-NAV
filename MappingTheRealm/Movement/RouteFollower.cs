@@ -83,7 +83,7 @@ public sealed partial class RouteFollower : IDisposable
     {
         if (waypoints.Count>0 && Svc.Objects.LocalPlayer is { } origin && territory.Blocked(origin.Position,waypoints,!ignoreDeltaY))
         {
-            Stop();
+            StopFailed("an avoidance area is in the way");
             Svc.Chat.Print("[MTR] Path blocked by an avoidance area.");
             return;
         }
@@ -249,7 +249,7 @@ public sealed partial class RouteFollower : IDisposable
             {
                 Svc.Log.Information("Drop landed at {Position}, offset from {Landing}; replanning from touchdown",
                     frame.Position, finishedDrop!.Landing);
-                RetireRoute();
+                RetireRoute("the drop ended beside the route");
                 return;
             }
             Advance(passedLanding);
@@ -265,7 +265,7 @@ public sealed partial class RouteFollower : IDisposable
         if (landing && !Svc.Condition[ConditionFlag.InFlight])
         {
             Svc.Log.Information("Landed at {Position}, replanning the ground route", frame.Position);
-            RetireRoute();
+            RetireRoute("landed off the route");
             return;
         }
         var mounted = Svc.Condition[ConditionFlag.Mounted];
@@ -278,7 +278,7 @@ public sealed partial class RouteFollower : IDisposable
         if (route.RidesDrops && !frame.Jumping && (!mounted || TravelPlayer.CanFly))
         {
             Svc.Log.Information("Replanning a mounted drop route, mounted {Mounted}", mounted);
-            RetireRoute();
+            RetireRoute(mounted ? "the mount can fly now" : "no longer mounted");
             return;
         }
         if (route.Planar && !controller.Active && !frame.Jumping &&
@@ -287,8 +287,7 @@ public sealed partial class RouteFollower : IDisposable
             checkedFurniture = furniture.Version;
             if (furniture.FirstHit(frame.Position, route, checkTransfers: true) >= 0)
             {
-                if (route.CanRetry) Interrupt(stalled: false);
-                else Stop();
+                RetireRoute("furniture is in the way");
                 return;
             }
         }
@@ -296,15 +295,13 @@ public sealed partial class RouteFollower : IDisposable
             route.ExceedsDropLimit(frame.Position, GroundMovement.Live.DropLimit) && !frame.Jumping)
         {
             Svc.Log.Information("Stopping before a drop exceeding the current {Limit:F1} m limit", GroundMovement.Live.DropLimit);
-            LogTrouble("the drop ahead is too high, stops");
-            Stop();
+            StopFailed("the drop ahead is too high");
             return;
         }
         if (!mounted && route.NeedsJogRemoval && !controller.HeavyDropInFlight && !frame.Jumping && !frame.ClearJog())
         {
             Svc.Log.Warning("Stopping ground route because Jog could not be removed before takeoff");
-            LogTrouble("could not turn Jog off before a jump, stops");
-            Stop();
+            StopFailed("could not turn Jog off before a jump");
             return;
         }
         if (WaitsForMount(frame)) return;
@@ -317,8 +314,8 @@ public sealed partial class RouteFollower : IDisposable
             return;
         }
         var sprint = mounted ? SprintState.Ready : transfers.PrepareSprint(route, frame);
-        if (sprint == SprintState.Failed) { LogTrouble("could not sprint before a jump, stops"); Stop(); return; }
-        if (sprint == SprintState.OnCooldown) { RetireRoute(); return; }
+        if (sprint == SprintState.Failed) { StopFailed("could not sprint before a jump"); return; }
+        if (sprint == SprintState.OnCooldown) { RetireRoute("Sprint is not ready for a jump"); return; }
         if (sprint == SprintState.Waiting)
         {
             aim = frame.Position;
@@ -328,7 +325,7 @@ public sealed partial class RouteFollower : IDisposable
         var ready = !mounted && sprint == SprintState.Ready && !controller.HeavyDropInFlight && (near || controller.Active);
         if (!transfers.TryStep(route, frame, aim, ready, out var step))
         {
-            RetireRoute();
+            RetireRoute("a jump no longer fits");
             return;
         }
         switch (step.Outcome)
@@ -381,8 +378,7 @@ public sealed partial class RouteFollower : IDisposable
         else if (landingStall.Observe(frame.Position, previous, frame.Delta, 0.05f, 3000))
         {
             Svc.Log.Warning("Could not land for the ground route at {Position}", frame.Position);
-            LogTrouble("could not land, stops");
-            Stop();
+            StopFailed("could not land");
             return;
         }
         descent.TryStart(out _);
@@ -403,7 +399,7 @@ public sealed partial class RouteFollower : IDisposable
         if (MountAccess.RidingBorrowedMount())
         {
             Svc.Log.Information("Keeping the borrowed mount instead of dismounting for jumps or drops");
-            RetireRoute();
+            RetireRoute("the borrowed mount cannot make a jump or drop");
             return;
         }
 
@@ -416,8 +412,7 @@ public sealed partial class RouteFollower : IDisposable
         if (now - dismountStarted >= TimeSpan.FromSeconds(4))
         {
             Svc.Log.Warning("Could not dismount for the ground transfer");
-            LogTrouble("could not dismount for a jump or drop, stops");
-            Stop();
+            StopFailed("could not dismount for a jump or drop");
         }
         else if (now >= nextDismountAttempt && !Svc.Condition[ConditionFlag.MountOrOrnamentTransition])
         {
@@ -430,14 +425,12 @@ public sealed partial class RouteFollower : IDisposable
     {
         var p = frame.Position;
         var start = route[0].Position;
-        if ((NavigationPreferences.Current.Movement.CancelOnInput && driver.UserInput) ||
-            Svc.Condition[ConditionFlag.InCombat] || Svc.Condition[ConditionFlag.Mounted] ||
-            (!frame.Jumping && transfer.Plan.WalkOffDrop > GroundMovement.Live.DropLimit && p.Y > transfer.Landing.Y + 0.6f) ||
-            route.Count < 2)
-        {
-            Stop();
-            return;
-        }
+        if (NavigationPreferences.Current.Movement.CancelOnInput && driver.UserInput) { Stop(); return; }
+        var cancelled = Svc.Condition[ConditionFlag.InCombat] ? "combat started before a drop" :
+            Svc.Condition[ConditionFlag.Mounted] ? "mounted before a drop" :
+            !frame.Jumping && transfer.Plan.WalkOffDrop > GroundMovement.Live.DropLimit && p.Y > transfer.Landing.Y + 0.6f ? "the drop ahead is too high" :
+            route.Count < 2 ? "the route ends at a drop" : null;
+        if (cancelled != null) { StopFailed(cancelled); return; }
 
         if (frame.Jumping || frame.Sprinting)
         {
@@ -462,14 +455,14 @@ public sealed partial class RouteFollower : IDisposable
             driver.Idle(p);
             return;
         }
-        if (p.Y < transfer.Landing.Y - 0.6f) { RememberFailedJump(transfer, "landed too low"); Stop(); return; }
+        if (p.Y < transfer.Landing.Y - 0.6f) { StopFailed(transfer, "landed too low"); return; }
         var slide = transfer.Plan.Slide;
         if (slide && p.Y < (route.Previous?.Y ?? start.Y) - 0.6f &&
             p.Y > transfer.Landing.Y + GroundTiles.Body.StepHeight && Horizontal(p, transfer.Landing) <= 1.5f)
         {
             driver.Idle(p);
             walkOffSeconds += frame.Seconds;
-            if (walkOffSeconds > 4) { RememberFailedJump(transfer, "did not finish"); Stop(); return; }
+            if (walkOffSeconds > 4) { StopFailed(transfer, "did not finish"); return; }
             settledSeconds = lastPosition is { } prev && Vector3.DistanceSquared(prev, p) < 0.001f * 0.001f
                 ? settledSeconds + frame.Seconds : 0;
             lastPosition = p;
@@ -498,10 +491,10 @@ public sealed partial class RouteFollower : IDisposable
         if (!ReferenceEquals(activeWalkOff, transfer))
         {
             var aligning = Horizontal(p, start) > 0.055f;
-            if (!route.OnWalkOffApproach(p, aligning || slide)) { LogTrouble("got off the way to a drop, stops"); Stop(); return; }
+            if (!route.OnWalkOffApproach(p, aligning || slide)) { StopFailed("got off the way to a drop"); return; }
             if (progress.Stalled(frame, lastPosition, route[0].Type, Riding))
             {
-                if (!BeginStepBack(frame, start)) StopStuck(start);
+                if (!BeginStepBack(frame, start)) StopFailed("stuck", start);
                 return;
             }
             var lastStep = p - (lastPosition ?? p);
@@ -546,8 +539,7 @@ public sealed partial class RouteFollower : IDisposable
         }
         if (walkOffSeconds > 4 || p.Y < start.Y - 1 || Horizontal(p, transfer.Landing) > Horizontal(start, transfer.Landing) + 0.5f)
         {
-            RememberFailedJump(transfer, "missed the landing");
-            Stop();
+            StopFailed(transfer, "missed the landing");
             return;
         }
         if (transfer.Plan.LedgeJump && !ledgeJumpPressed && walkOffSeconds > frame.Seconds && MovementAllowed)
@@ -592,7 +584,7 @@ public sealed partial class RouteFollower : IDisposable
             ReleaseControls();
             return;
         }
-        RetireRoute();
+        RetireRoute("the scene changed");
 
         void Land(in MotionFrame current, Vector3 target, WalkToggle walk)
         {
@@ -615,10 +607,11 @@ public sealed partial class RouteFollower : IDisposable
             allowCameraAlignment: false);
     }
 
-    private void RetireRoute()
+    /// <param name="reason">Why the route cannot be followed any further, for when no other one is planned.</param>
+    private void RetireRoute(string reason)
     {
         if (route.CanRetry) Interrupt(stalled: false);
-        else Stop();
+        else StopFailed(reason);
     }
 
     private unsafe void Release(Vector3 position, nint player = 0, float? yaw = null)
@@ -763,7 +756,7 @@ public sealed partial class RouteFollower : IDisposable
         if (diving)
         {
             progress.ResetStall();
-            if (!driver.TryDive(frame.Position)) { Stop(); return; }
+            if (!driver.TryDive(frame.Position)) { StopFailed("could not dive"); return; }
         }
         var wedged = checkStall && MovementAllowed && progress.Wedged(route, frame, lastPosition, Riding);
         var noProgress = MadeNoProgress(frame, step, checkStall) || FlewWithoutProgress(frame);
@@ -775,7 +768,7 @@ public sealed partial class RouteFollower : IDisposable
             else if (BeginStepBack(frame, route.GroundLeg ? aim : next.Position) || BeginFlyBack(frame, next.Position)) { }
             else if (offLevel) Fail(TransferOutcome.OffLevel, why: "on the wrong level");
             else if (route.AllowStallRetry) Interrupt(stalled: true);
-            else StopStuck(next.Position);
+            else StopFailed("stuck", next.Position);
             return;
         }
         if (NavigationPreferences.Current.Movement.CancelOnInput && driver.UserInput) { Stop(); return; }
@@ -846,13 +839,13 @@ public sealed partial class RouteFollower : IDisposable
     {
         if (!RememberFailedJump(failed, why, blame) && why != null) LogTrouble(why);
         if (recovery.Retry(route, outcome, failed, route.CanRetry)) Interrupt(stalled: false);
-        else Stop();
+        else GiveUp(why ?? "a jump failed");
     }
 
-    private void StopStuck(Vector3 target)
+    private void StopFailed(GroundTransfer jump, string why)
     {
-        LogTrouble("stuck, stops", target);
-        Stop();
+        if (RememberFailedJump(jump, why)) GiveUp(why);
+        else StopFailed(why);
     }
 
     private void Interrupt(bool stalled)

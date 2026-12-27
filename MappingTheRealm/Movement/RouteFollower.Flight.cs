@@ -16,8 +16,6 @@ public sealed partial class RouteFollower
     private FlyBack? flyBack;
     private float withoutMount;
 
-    internal event Action<string>? OnCannotFly;
-
     /// <summary>The area that a new flight of this move should stay out of.</summary>
     internal StuckCircle? FlightArea(Vector3 goal) => flightTrouble.Area(goal, moveId);
     internal int FlightJoin(Vector3[] path) => flightTrouble.JoinAfter(path, moveId);
@@ -60,9 +58,7 @@ public sealed partial class RouteFollower
         {
             Svc.Log.Warning("Stuck at {Position} in the air or water on the way to {Goal}: giving up", position, route.ReplanGoal);
             LogTrouble("stuck again in the air or water", target);
-            LogGivingUp();
-            Stop();
-            OnGaveUp?.Invoke(position);
+            GiveUp("stuck in the air or water");
             return true;
         }
 
@@ -139,11 +135,8 @@ public sealed partial class RouteFollower
             return true;
         }
         withoutMount = 0;
-        const string reason = "Flying needs a mount";
         Svc.Log.Warning("Stopping a flight to {Goal}: the character is not mounted", route.ReplanGoal);
-        LogTrouble("not mounted for a flight, stops");
-        Stop();
-        OnCannotFly?.Invoke(reason);
+        StopFailed("flying needs a mount");
         return true;
     }
 

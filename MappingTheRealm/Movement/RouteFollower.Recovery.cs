@@ -33,7 +33,8 @@ public sealed partial class RouteFollower
 
     /// <summary>The character walked back from where the given route got stuck and needs a new one.</summary>
     internal event Action<RouteCursor>? OnSteppedBack;
-    internal event Action<Vector3>? OnGaveUp;
+    /// <summary>A route ended before its goal and nothing tries to go on. Gets the reason.</summary>
+    internal event Action<string>? OnGaveUp;
     internal StuckCircle[] LatestStuckPlace => spots.Latest;
 
     private static bool Any(params ReadOnlySpan<ConditionFlag> flags)
@@ -212,9 +213,7 @@ public sealed partial class RouteFollower
         {
             Svc.Log.Warning("Stuck at {Position} on the way to {Goal}: giving up", position, route.ReplanGoal);
             LogTrouble("stuck again", target);
-            LogGivingUp();
-            Stop();
-            OnGaveUp?.Invoke(position);
+            GiveUp("stuck");
             return true;
         }
 

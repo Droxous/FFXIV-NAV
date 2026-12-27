@@ -28,7 +28,6 @@ public sealed class MovementQueue : IDisposable, IReceiver
         follower.OnRepath += OnRepath;
         follower.OnSteppedBack += OnSteppedBack;
         follower.OnGaveUp += OnGaveUp;
-        follower.OnCannotFly += OnCannotFly;
         territory.OnTilesRebuilt += OnTilesRebuilt;
     }
 
@@ -38,7 +37,6 @@ public sealed class MovementQueue : IDisposable, IReceiver
         follower.OnRepath -= OnRepath;
         follower.OnSteppedBack -= OnSteppedBack;
         follower.OnGaveUp -= OnGaveUp;
-        follower.OnCannotFly -= OnCannotFly;
         territory.OnTilesRebuilt -= OnTilesRebuilt;
         delivery.Close();
     }
@@ -82,11 +80,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
         if (NavigationPreferences.Current.Movement.RetryOnStall && Svc.Objects.LocalPlayer is { } player &&
             stallRetries.TryAgain(player.Position))
             MoveTo(dest, fly, range, true);
-        else
-        {
-            follower.LogGivingUp();
-            if (Svc.Objects.LocalPlayer is { } stuck) OnGaveUp(stuck.Position);
-        }
+        else follower.GiveUp("stuck");
     }
 
     // A route that got stuck, until the one replacing it is ready.
@@ -115,8 +109,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
         if (!delivery.Defer(request) && !Start(request, true)) interrupted = null;
     }
 
-    private void OnGaveUp(Vector3 position) => LastFailure = $"Stuck at {position}";
-    private void OnCannotFly(string reason) => LastFailure = reason;
+    private void OnGaveUp(string reason) => LastFailure = reason;
 
     private void OnRepath(Vector3 dest, bool fly, float range)
     {
