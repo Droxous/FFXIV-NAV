@@ -2,6 +2,20 @@
 
 The release takes its text from the section of its version.
 
+## 2.2.0.0
+
+Fixes found in a review of the whole plugin. They were tested in simulation, but not in the game yet, so stay nearby at first. The first visit to each zone takes longer once, because its map is built again.
+
+- Walking: No longer walks off an edge to a goal beside the walkable area, gets free when it is stuck right at the start, and goes around wide obstacles that the map does not know.
+- Walking: Drops of more than 20 yalms are only used when there is no other way, and it turns back when the game hung just before the goal.
+- Flying and diving: Goes back and takes another way when it is stuck, no longer circles around points at high speed, and takes off at once toward lower goals.
+- Trips: Mounts again after a fight, leaves out a teleport that failed, and goes on when a cutscene plays on arrival. Logging out ends the trip.
+- Maps: Loads or builds a map again when that failed or hangs. When a gate, bridge or lift moved, that part is built again, and routes go around it until then.
+- Maps: Rooms at the border of two map tiles are complete, and large pillars are round.
+- Every wait and every retry has a limit now, and a route that ends early says why.
+- A damaged settings file no longer causes trouble, and other plugins can still call this one after the original MappingTheRealm is turned off.
+- For other plugins: The new call `MappingTheRealm.GetRouteOwner` says whose route is running.
+
 ## 2.1.0.0
 
 First release of Tireless Navigation, a fork of MappingTheRealm made for the quest plugin Tireless. It has been tested in simulation, but not in the game yet, so watch it for a while before you leave it alone.
