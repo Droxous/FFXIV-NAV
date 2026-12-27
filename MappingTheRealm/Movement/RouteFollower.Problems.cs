@@ -17,6 +17,7 @@ public sealed partial class RouteFollower
         typeof(RouteFollower).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
     private readonly ProblemLog problems;
     private Vector3 seen;
+    private bool newMove;
 
     private void LogTrouble(string what, Vector3? target = null)
     {
@@ -33,8 +34,18 @@ public sealed partial class RouteFollower
         Log(() => problems.GaveUp(DateTime.UtcNow));
     }
 
-    private void LogRoute(List<Waypoint> route) =>
-        Log(() => problems.Planned(circlesFor.Territory, seen, () => Points(route, 0), DateTime.UtcNow));
+    private void LogRoute(List<Waypoint> route)
+    {
+        var asked = newMove;
+        newMove = false;
+        Log(() => problems.Planned(circlesFor.Territory, seen, () => Points(route, 0), DateTime.UtcNow, asked));
+    }
+
+    // At a duty gate it still goes on behind it.
+    private void LogArrival(RouteCursor finished)
+    {
+        if (finished.GateDestination == null) Log(() => problems.Arrived(DateTime.UtcNow));
+    }
 
     /// <summary>Whatever goes wrong while recording must not change how the character moves.</summary>
     private static void Log(System.Action record)
@@ -52,7 +63,7 @@ public sealed partial class RouteFollower
         var mode = Svc.Condition[ConditionFlag.InFlight] ? "Flying" : Svc.Condition[ConditionFlag.Diving] ? "Diving" :
             Svc.Condition[ConditionFlag.Swimming] ? "Swimming" : Svc.Condition[ConditionFlag.Mounted] ? "Mounted" : "On foot";
         return new(zone, EnglishData.Row<TerritoryType>(zone)?.PlaceName.ValueNullable?.Name.ExtractText() ?? "", seen,
-            route.Count > 0 ? route.ReplanGoal : null, Points(route.Source, Math.Max(0, route.Index - 1)), mode, GroundMovement.Live.RunSpeed, Version,
+            route.Count > 0 ? route.ReplanGoal : null, Points(route.Source, Math.Max(0, route.Index - 1)), mode, Version,
             $"style {style}, jumps {OnOff(settings.Ground.AllowJumps && UseJumps)}, stop when stuck {OnOff(movement.StopOnStall)}, " +
             $"reroute when stuck {OnOff(movement.RetryOnStall)}");
 

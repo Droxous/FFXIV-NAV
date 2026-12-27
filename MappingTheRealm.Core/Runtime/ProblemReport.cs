@@ -9,7 +9,8 @@ public static class ProblemReport
 {
     private const int InFull = 10;
     private const int MostPlaces = 20;
-    private const float SamePlace = 10;
+    private const float Coarsest = 0.75f;
+    private const float SamePlace = 5;
     private readonly record struct Limits(int Planned, int Walked, int Steps);
     private static readonly Limits Short = new(25, 40, 14);
     private static readonly Limits Long = new(60, 100, 40);
@@ -58,7 +59,7 @@ public static class ProblemReport
         var lasted = problem.EndedAt is { } end ? Invariant($" after {(end - problem.At).TotalSeconds:F0} s") : "";
         text.Append(Invariant($"{problem.At:yyyy-MM-dd HH:mm:ss} UTC, {Zone(context)}\n"));
         text.Append(Invariant($"Position {Point(context.Position)}, target {(context.Target is { } target ? Point(target) : "none")}\n"));
-        text.Append(Invariant($"{context.Mode}, {context.Speed:F1} yalms/s, {problem.FramesPerSecond:F0} fps\n"));
+        text.Append(Invariant($"{context.Mode}, up to {context.Speed:F1} yalms/s, {problem.FramesPerSecond:F0} fps\n"));
         text.Append($"Version {context.Version}, {context.Settings}\n");
         if (problem.Obstacle != null) text.Append($"In the way: {problem.Obstacle}\n");
         text.Append($"End: {problem.End ?? "still going on"}{lasted}\nTried:\n");
@@ -77,7 +78,8 @@ public static class ProblemReport
         Planned("Planned", context.Planned);
         if (problem.LastPlanned != null) Planned("Last planned", problem.LastPlanned);
         text.Append("Walked (seconds: position): ");
-        text.AppendJoin("  ", Simplify(problem.Walked, limits.Walked).Select(w => Invariant($"{w.Seconds:F1}: {Point(w.Position)}")));
+        text.AppendJoin("  ", Simplify(problem.Walked, limits.Walked).Select(w =>
+            (w.Skipped > 0 ? Invariant($"... {w.Skipped} more ...  ") : "") + Invariant($"{w.Seconds:F1}: {Point(w.Position)}")));
         text.Append('\n');
 
         void Planned(string name, PlannedPoint[] points)
@@ -89,15 +91,26 @@ public static class ProblemReport
         }
     }
 
-    /// <summary>Leaves out points that change little, more of them until few enough are left.</summary>
+    /// <summary>
+    /// Leaves out points that change little, more of them until few enough are left.
+    /// When that is not enough, for example after walking to and fro for minutes, it leaves out the middle.
+    /// </summary>
     internal static List<WalkedPoint> Simplify(WalkedPoint[] walked, int most)
     {
         for (var tolerance = 0.15f; ; tolerance *= 1.6f)
         {
             var kept = new List<WalkedPoint>();
             for (var i = 0; i < walked.Length; i++)
-                if (i == 0 || i == walked.Length - 1 || !Skips(kept[^1], i)) kept.Add(walked[i]);
+                if (i == 0 || i == walked.Length - 1 || walked[i].Skipped > 0 || !Skips(kept[^1], i)) kept.Add(walked[i]);
             if (kept.Count <= most) return kept;
+            if (tolerance > Coarsest)
+            {
+                var first = most / 2;
+                var next = kept.Count - (most - first);
+                kept[next] = kept[next] with { Skipped = next - first + kept.GetRange(first, next - first + 1).Sum(w => w.Skipped) };
+                kept.RemoveRange(first, next - first);
+                return kept;
+            }
 
             // Whether everything since the last kept point is close to the line to the next one, at about the same pace.
             bool Skips(WalkedPoint from, int index)

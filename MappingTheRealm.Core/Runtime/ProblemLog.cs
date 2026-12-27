@@ -7,14 +7,16 @@ namespace MappingTheRealm.Runtime;
 public sealed record PlannedPoint(Vector3 Position, string? Jump = null, int Skipped = 0);
 
 /// <param name="Seconds">Time since the start of the problem, negative before it.</param>
-public sealed record WalkedPoint(float Seconds, Vector3 Position);
+/// <param name="Skipped">How many points before this one were left out.</param>
+public sealed record WalkedPoint(float Seconds, Vector3 Position, int Skipped = 0);
 
 /// <summary>Something that happened or was tried, and how many times in a row.</summary>
 public sealed record ProblemStep(float Seconds, string What, int Times = 1);
 
 /// <summary>What the character was doing when something went wrong.</summary>
+/// <param name="Speed">The highest speed in the last minute, filled in by the log.</param>
 public sealed record ProblemContext(uint Zone, string ZoneName, Vector3 Position, Vector3? Target, PlannedPoint[] Planned,
-    string Mode, float Speed, string Version, string Settings);
+    string Mode, string Version, string Settings, float Speed = 0);
 
 /// <summary>A place where the character got stuck or a jump failed, with everything that was tried there.</summary>
 /// <param name="Obstacle">What the loaded collision shows there.</param>
@@ -36,7 +38,11 @@ public sealed class ProblemLog : IDisposable
     private const int MostPlanned = 60;
     private const float History = 60;
     private const float Interval = 0.25f;
-    private const float SamePlace = 10;
+    private const float SamePlace = 5;
+    // Farther apart than this, a step says where it was.
+    private const float SameSpot = 1.5f;
+    private const float OtherGoal = 10;
+    private const float SaveInterval = 10;
     private const float Closer = 8;
     private const float Away = 15;
     private const float Teleport = 10;
@@ -56,7 +62,11 @@ public sealed class ProblemLog : IDisposable
     private Vector3? last;
     private float sinceSample, idle, frameSeconds;
     private int frames;
-    private DateTime lastTrouble;
+    private DateTime lastTrouble, lastSave;
+    private bool unsaved;
+    // Where it went wrong the last time, and where it wanted to go then.
+    private Vector3 place;
+    private Vector3? target;
 
     public IReadOnlyList<Problem> Problems => problems;
     public bool Open => open;
@@ -91,6 +101,7 @@ public sealed class ProblemLog : IDisposable
         sinceSample = 0;
         var jumped = last is { } before && Vector3.Distance(before, position) > Teleport + 40 * seconds;
         last = position;
+        if (unsaved && Math.Abs((now - lastSave).TotalSeconds) >= SaveInterval) Write(now);
         if (jumped) history.Clear();
         history.Enqueue((now, position));
         while (history.Peek().At < now.AddSeconds(-History)) history.Dequeue();
@@ -101,26 +112,32 @@ public sealed class ProblemLog : IDisposable
         else if (idle >= Idle) Finish(Stopped, now);
         else
         {
-            if (walked.Count < MostWalked) walked.Add(new((float)(now - problem.At).TotalSeconds, position));
-            if (GotPast(problem, position, now)) Finish("got past", now);
+            if (walked.Count >= MostWalked)
+            {
+                // Less detail, but the whole way.
+                var shorter = ProblemReport.Simplify([.. walked], MostWalked / 2);
+                walked.Clear();
+                walked.AddRange(shorter);
+            }
+            walked.Add(new((float)(now - problem.At).TotalSeconds, position));
+            if (GotPast(position, now)) Finish("got past", now);
         }
     }
 
-    private bool GotPast(Problem problem, Vector3 position, DateTime now)
+    private bool GotPast(Vector3 position, DateTime now)
     {
-        var place = problem.Context.Position;
-        if (problem.Context.Target is { } target &&
-            WalkedTrail.Horizontal(position, target) <= WalkedTrail.Horizontal(place, target) - Closer) return true;
+        if (target is { } goal && WalkedTrail.Horizontal(position, goal) <= WalkedTrail.Horizontal(place, goal) - Closer) return true;
         return (now - lastTrouble).TotalSeconds > Quiet && WalkedTrail.Horizontal(position, place) > Away;
     }
 
     /// <summary>Records that something went wrong. At the same place it goes into the same record.</summary>
     /// <param name="what">What went wrong and what is done about it.</param>
-    /// <param name="obstacle">Looks at what is in the way. Only called for a new record.</param>
+    /// <param name="obstacle">Looks at what is in the way. Only called when the record does not have it yet.</param>
     public void Trouble(ProblemContext context, string what, DateTime now, Func<string?>? obstacle = null)
     {
-        lastTrouble = now;
-        idle = 0;
+        // A failed jump that ends in getting stuck is one problem.
+        var again = open && now == lastTrouble;
+        (lastTrouble, idle, place, target) = (now, 0, context.Position, context.Target);
         if (!Reopens(context, now))
         {
             if (open) Finish("got to another place", now);
@@ -128,19 +145,56 @@ public sealed class ProblemLog : IDisposable
             foreach (var (at, position) in history)
                 walked.Add(new((float)(at - now).TotalSeconds, position));
             walked.Add(new(0, context.Position));
-            problems.Add(new(now, context with { Planned = Trim(context.Planned, MostPlanned) }, frameSeconds > 0 ? frames / frameSeconds : 0, obstacle?.Invoke(), [.. walked], [], 0));
-            if (problems.Count > Most) problems.RemoveAt(0);
+            problems.Add(new(now, context with { Planned = Trim(context.Planned, MostPlanned), Speed = TopSpeed() },
+                frameSeconds > 0 ? frames / frameSeconds : 0, null, [.. walked], [], 0));
+            if (problems.Count > Most) problems.RemoveAt(LeastNeeded());
             open = true;
         }
-        Update(problems[^1] with { Troubles = problems[^1].Troubles + 1 }, what, now);
+        var problem = problems[^1];
+        if (Vector3.Distance(problem.Context.Position, place) > SameSpot)
+            what += FormattableString.Invariant($", at ({place.X:F1}, {place.Y:F1}, {place.Z:F1})");
+        Update(problem with { Troubles = problem.Troubles + (again ? 0 : 1), Obstacle = problem.Obstacle ?? obstacle?.Invoke() }, what, now);
+    }
+
+    private float TopSpeed()
+    {
+        var top = 0f;
+        (DateTime At, Vector3 Position)? before = null;
+        foreach (var sample in history)
+        {
+            if (before is { } from && (sample.At - from.At).TotalSeconds is >= Interval / 2 and var seconds)
+                top = MathF.Max(top, WalkedTrail.Horizontal(from.Position, sample.Position) / (float)seconds);
+            before = sample;
+        }
+        return top;
+    }
+
+    private static bool SameArea(Problem a, Problem b) => a.Context.Zone == b.Context.Zone &&
+        Vector3.Distance(a.Context.Position, b.Context.Position) <= SamePlace;
+
+    /// <summary>The oldest record of the place that has the most, so one bad place does not push out the others.</summary>
+    private int LeastNeeded()
+    {
+        var (least, most) = (0, 0);
+        for (var i = 0; i < problems.Count - 1; i++)
+        {
+            var count = problems.Count(p => SameArea(p, problems[i]));
+            if (count > most) (least, most) = (i, count);
+        }
+        return least;
     }
 
     private bool Reopens(ProblemContext context, DateTime now)
     {
-        if (problems.Count == 0 || problems[^1] is not { } problem || problem.Context.Zone != context.Zone ||
-            Vector3.Distance(problem.Context.Position, context.Position) > SamePlace) return false;
-        if (open) return true;
-        if (now - problem.EndedAt > SameProblem || problem.EndedAt == null) return false;
+        bool Here(Problem p) => p.Context.Zone == context.Zone && Vector3.Distance(p.Context.Position, context.Position) <= SamePlace;
+        if (open && Here(problems[^1])) return true;
+        var index = problems.FindLastIndex(p => p.EndedAt is { } end && now - end <= SameProblem && Here(p));
+        if (index < 0) return false;
+        if (open) Finish("got to another place", now);
+        // The one that goes on is always the last.
+        var problem = problems[index];
+        problems.RemoveAt(index);
+        problems.Add(problem);
         Reopen();
         return true;
     }
@@ -177,7 +231,8 @@ public sealed class ProblemLog : IDisposable
 
     /// <summary>Adds the route that was planned after a problem. Of several in a row only the last one is kept.</summary>
     /// <param name="points">Gets the route, empty when none was found. Only called when it is needed.</param>
-    public void Planned(uint territory, Vector3 position, Func<PlannedPoint[]> points, DateTime now)
+    /// <param name="newMove">Whether someone asked for it, rather than the recovery.</param>
+    public void Planned(uint territory, Vector3 position, Func<PlannedPoint[]> points, DateTime now, bool newMove = false)
     {
         if (!Continues(territory, position, now)) return;
         var planned = points();
@@ -186,8 +241,18 @@ public sealed class ProblemLog : IDisposable
             Note(territory, position, "no route found", now);
             return;
         }
+        if (newMove && Goal is { } goal && Vector3.Distance(goal, planned[^1].Position) > OtherGoal)
+        {
+            if (open) Finish("got another goal", now);
+            return;
+        }
         // It goes on after all.
-        if (!open) Reopen();
+        if (!open)
+        {
+            (place, target) = (problems[^1].Context.Position, Goal);
+            lastTrouble = now;
+            Reopen();
+        }
         var problem = problems[^1];
         var (length, closest, jumps, from) = (0f, float.PositiveInfinity, 0, position);
         foreach (var point in planned)
@@ -203,6 +268,8 @@ public sealed class ProblemLog : IDisposable
             problems[^1] = problem with { Steps = [.. before, last with { What = what }], LastPlanned = Trim(planned, MostPlanned) };
         else Note(territory, position, what, now, Trim(planned, MostPlanned));
     }
+
+    private Vector3? Goal => open ? target : problems[^1].Context.Target;
 
     private static float Distance(Vector3 point, Vector3 a, Vector3 b)
     {
@@ -221,8 +288,8 @@ public sealed class ProblemLog : IDisposable
             if (steps.Length >= MostSteps) steps = [.. steps[..(MostSteps / 2)], .. steps[(MostSteps / 2 + 1)..]];
             steps = [.. steps, new((float)(now - problem.At).TotalSeconds, what)];
         }
-        problems[^1] = problem with { Steps = steps, Walked = [.. walked] };
-        Save();
+        problems[^1] = problem with { Steps = steps, Walked = open ? [.. walked] : problem.Walked };
+        Save(now);
     }
 
     /// <summary>The character got where it was going.</summary>
@@ -241,21 +308,33 @@ public sealed class ProblemLog : IDisposable
     {
         open = false;
         problems[^1] = problems[^1] with { Walked = [.. ProblemReport.Simplify([.. walked], KeptWalked)], End = end, EndedAt = now };
-        Save();
+        Save(now);
     }
 
     public void Clear()
     {
         problems.Clear();
         open = false;
-        Save();
+        Write(DateTime.UtcNow);
     }
 
-    private void Save() => file.Save(new(1, [.. problems]));
+    /// <summary>Writes the file now, or in a few seconds if it was just written.</summary>
+    private void Save(DateTime now)
+    {
+        if (Math.Abs((now - lastSave).TotalSeconds) >= SaveInterval) Write(now);
+        else unsaved = true;
+    }
+
+    private void Write(DateTime now)
+    {
+        (lastSave, unsaved) = (now, false);
+        file.Save(new(1, [.. problems]));
+    }
 
     public void Dispose()
     {
         if (open) Finish("the plugin was unloaded", DateTime.UtcNow);
+        if (unsaved) Write(DateTime.UtcNow);
         file.Dispose();
     }
 

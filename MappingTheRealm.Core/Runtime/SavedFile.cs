@@ -7,7 +7,12 @@ namespace MappingTheRealm.Runtime;
 /// <param name="report">Called for a file that cannot be read or written, possibly on another thread.</param>
 internal sealed class SavedFile<T>(string? path, Action<Exception>? report) : IDisposable where T : class
 {
-    private static readonly JsonSerializerOptions Json = new() { IncludeFields = true };
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        IncludeFields = true,
+        // One odd number must not keep everything else from being saved.
+        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals
+    };
     private Task writing = Task.CompletedTask;
     private T? next;
 
@@ -48,5 +53,5 @@ internal sealed class SavedFile<T>(string? path, Action<Exception>? report) : ID
         }
     }
 
-    public void Dispose() => writing.Wait(TimeSpan.FromSeconds(2));
+    public void Dispose() => writing.Wait(TimeSpan.FromSeconds(5));
 }

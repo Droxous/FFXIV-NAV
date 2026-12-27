@@ -72,6 +72,7 @@ public sealed partial class RouteFollower : IDisposable
     internal void BeginNewMove()
     {
         moveId++;
+        newMove = true;
         recovery.Begin();
     }
     internal void PreserveTransferAttempts() => recovery.Preserve();
@@ -244,6 +245,7 @@ public sealed partial class RouteFollower : IDisposable
                 return;
             }
             Advance(passedLanding);
+            if (route.Count == 0) LogArrival(route);
             guidance.Reset();
         }
         if (route.Count == 0)
@@ -286,12 +288,14 @@ public sealed partial class RouteFollower : IDisposable
             route.ExceedsDropLimit(frame.Position, GroundMovement.Live.DropLimit) && !frame.Jumping)
         {
             Svc.Log.Information("Stopping before a drop exceeding the current {Limit:F1} m limit", GroundMovement.Live.DropLimit);
+            LogTrouble("the drop ahead is too high, stops");
             Stop();
             return;
         }
         if (!mounted && route.NeedsJogRemoval && !controller.HeavyDropInFlight && !frame.Jumping && !frame.ClearJog())
         {
             Svc.Log.Warning("Stopping ground route because Jog could not be removed before takeoff");
+            LogTrouble("could not turn Jog off before a jump, stops");
             Stop();
             return;
         }
@@ -304,7 +308,7 @@ public sealed partial class RouteFollower : IDisposable
             return;
         }
         var sprint = mounted ? SprintState.Ready : transfers.PrepareSprint(route, frame);
-        if (sprint == SprintState.Failed) { Stop(); return; }
+        if (sprint == SprintState.Failed) { LogTrouble("could not sprint before a jump, stops"); Stop(); return; }
         if (sprint == SprintState.OnCooldown) { RetireRoute(); return; }
         if (sprint == SprintState.Waiting)
         {
@@ -343,7 +347,7 @@ public sealed partial class RouteFollower : IDisposable
         if (free && !route.PrecisionExit && (arrivalYaw == null || !frame.Jumping)) PassTargets(frame, near);
         if (route.Count == 0)
         {
-            Log(() => problems.Arrived(DateTime.UtcNow));
+            LogArrival(route);
             if (arrivalYaw.HasValue) FinishedFacingRoute = (GroundRoute)route.Source;
             Release(frame.Position, frame.Address, arrivalYaw);
             return;
@@ -485,7 +489,7 @@ public sealed partial class RouteFollower : IDisposable
         if (!ReferenceEquals(activeWalkOff, transfer))
         {
             var aligning = Horizontal(p, start) > 0.055f;
-            if (!route.OnWalkOffApproach(p, aligning || slide)) { Stop(); return; }
+            if (!route.OnWalkOffApproach(p, aligning || slide)) { LogTrouble("got off the way to a drop, stops"); Stop(); return; }
             if (progress.Stalled(frame, lastPosition, route[0].Type, Riding))
             {
                 if (!BeginStepBack(frame, start)) StopStuck(start);

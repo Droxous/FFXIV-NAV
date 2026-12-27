@@ -20,7 +20,7 @@ public sealed class ProblemTests : IDisposable
     private static Vector3 At(float x, float z, float y = 0) => new(x, y, z);
 
     private ProblemContext Context(Vector3? target, params PlannedPoint[] planned) =>
-        new(Zone, "Eastern Thanalan", position, target, planned, "On foot", 6, "2.0.0.0", "style Balanced, jumps on");
+        new(Zone, "Eastern Thanalan", position, target, planned, "On foot", "2.0.0.0", "style Balanced, jumps on");
 
     private void Walk(ProblemLog log, Vector3 to, float speed = 6, uint zone = Zone)
     {
@@ -68,7 +68,7 @@ public sealed class ProblemTests : IDisposable
         Assert.Contains(problem.Walked, w => w.Seconds > 0 && Vector3.Distance(w.Position, At(-3, 22)) < 1);
 
         var text = ProblemReport.One(problem);
-        foreach (var part in (string[])["Eastern Thanalan (145)", "Position (5.0, 0.0, 20.0), target (0.0, 0.0, 60.0)", "On foot, 6.0 yalms/s, 30 fps",
+        foreach (var part in (string[])["Eastern Thanalan (145)", "Position (5.0, 0.0, 20.0), target (0.0, 0.0, 60.0)", "On foot, up to 6.0 yalms/s, 30 fps",
             "2.0.0.0", "style Balanced", "In the way: something low", "End: got past after", "walks back up to 3.0", "walked back, now 3.0",
             "new route of", "3.0 yalms from the place", "walks back up to 5.0", "Planned: (5.0, 0.0, 20.0)  (0.0, 0.0, 60.0)", "Last planned: (2.0, 0.0, 25.0)", "Walked"])
             Assert.Contains(part, text);
@@ -136,6 +136,142 @@ public sealed class ProblemTests : IDisposable
         now = now.AddHours(1);
         log.Trouble(Context(At(0, 100)), "stuck", now);
         Assert.Equal(2, log.Problems.Count);
+    }
+
+    [Fact]
+    public void Another_obstacle_nearby_gets_its_own_record_and_a_close_one_its_own_position()
+    {
+        using var log = New();
+        Wait(log, 1, true);
+        log.Trouble(Context(At(0, 100)), "stuck", now);
+        Walk(log, At(3, 0));
+        log.Trouble(Context(At(100, 0)), "stuck", now);
+        Walk(log, At(9, 0));
+        log.Trouble(Context(At(100, 0)), "stuck", now);
+        Assert.Equal(2, log.Problems.Count);
+        Assert.Equal(["stuck", "stuck, at (3.0, 0.0, 0.0)"], log.Problems[0].Steps.Select(s => s.What));
+        Assert.Equal(At(9, 0), log.Problems[1].Context.Position);
+    }
+
+    [Fact]
+    public void A_failed_jump_that_ends_in_getting_stuck_says_what_is_in_the_way()
+    {
+        using var log = New();
+        log.Trouble(Context(null), "Jump failed", now);
+        log.Trouble(Context(null), "stuck", now, () => "a rope");
+        Assert.Equal(("a rope", 1, 2), (log.Problems[0].Obstacle, log.Problems[0].Troubles, log.Problems[0].Steps.Length));
+    }
+
+    [Fact]
+    public void Stuck_on_the_way_back_is_not_past_it()
+    {
+        using var log = New();
+        Wait(log, 1, true);
+        log.Trouble(Context(At(0, 100)), "stuck", now);
+        Walk(log, At(0, 20));
+        Assert.Equal("got past", log.Problems[0].End);
+        Walk(log, At(0, 1));
+        log.Trouble(Context(At(0, -100)), "stuck", now);
+        // Walks back, toward the first goal.
+        Walk(log, At(0, 11));
+        Assert.True(log.Open);
+        log.Note(Zone, position, "walked back", now);
+        Assert.Equal("walked back", Assert.Single(log.Problems).Steps[^1].What);
+    }
+
+    [Fact]
+    public void The_walked_path_goes_on_to_the_end_of_a_long_problem()
+    {
+        using var log = New();
+        for (var i = 0; i < 40; i++)
+        {
+            Walk(log, At(i % 2 * 5, i % 3 * 5));
+            log.Trouble(Context(At(0, 500)), "stuck", now);
+        }
+        for (var i = 0; i < 100; i++) Walk(log, At(i % 2 * 10, 0), 4);
+        log.GaveUp(now);
+        var problem = log.Problems[^1];
+        Assert.InRange(problem.Walked[^1].Seconds, (float)(now - problem.At).TotalSeconds - 1, (float)(now - problem.At).TotalSeconds);
+        Assert.InRange(problem.Walked.Length, 50, 100);
+        Assert.Contains(problem.Walked, w => w.Skipped > 0);
+        Assert.Matches(@"\.\.\. \d+ more \.\.\.  \d", ProblemReport.One(problem));
+    }
+
+    [Fact]
+    public void Two_bad_places_do_not_push_out_the_others()
+    {
+        using var log = New();
+        position = At(500, 500);
+        log.Trouble(Context(null), "stuck", now);
+        for (var i = 0; i < 200; i++)
+        {
+            position = At(i % 2 * 12, 0);
+            now = now.AddMinutes(i % 10 == 0 ? 6 : 0.1);
+            log.Trouble(Context(null), "stuck", now);
+        }
+        Assert.Equal(At(500, 500), log.Problems[0].Context.Position);
+        Assert.InRange(log.Problems.Count, 2, ProblemLog.Most);
+        Assert.Equal(200, log.Problems.Skip(1).Sum(p => p.Troubles));
+
+        for (var i = 0; i < 100; i++)
+        {
+            now = now.AddMinutes(6);
+            log.Trouble(Context(null), "stuck", now);
+            log.GaveUp(now);
+        }
+        Assert.Equal(At(500, 500), log.Problems[0].Context.Position);
+        Assert.Equal(ProblemLog.Most, log.Problems.Count);
+    }
+
+    [Fact]
+    public void Another_goal_ends_it_but_a_partial_route_does_not()
+    {
+        using var log = New();
+        Wait(log, 1, true);
+        log.Trouble(Context(At(0, 100)), "stuck", now);
+        log.Planned(Zone, position, () => [new(At(0, 60))], now);
+        log.Planned(Zone, position, () => [new(At(0, 100))], now, newMove: true);
+        Assert.True(log.Open);
+        log.Planned(Zone, position, () => [new(At(80, 0))], now, newMove: true);
+        Assert.Equal("got another goal", log.Problems[0].End);
+    }
+
+    [Fact]
+    public void A_note_after_the_end_keeps_the_walked_path()
+    {
+        var log = New();
+        Walk(log, At(0, 20));
+        Walk(log, At(10, 20));
+        log.Trouble(Context(At(0, 100)), "stuck", now);
+        log.GaveUp(now);
+        var walked = log.Problems[0].Walked;
+        log.Note(Zone, position, "no route found", now);
+        Assert.Equal(walked, log.Problems[0].Walked);
+        log.Dispose();
+        using var again = New();
+        again.Note(Zone, position, "no route found", now);
+        Assert.Equal(walked, again.Problems[0].Walked);
+        Assert.Equal(2, again.Problems[0].Steps[^1].Times);
+    }
+
+    [Fact]
+    public void It_writes_seldom_but_loses_nothing_and_an_odd_number_does_not_matter()
+    {
+        var log = New();
+        log.Observe(Zone, position, true, Frame, now);
+        log.Trouble(Context(At(float.NaN, float.PositiveInfinity)), "stuck", now);
+        SpinWait.SpinUntil(() => File.Exists(FilePath), 5000);
+        var first = File.ReadAllText(FilePath);
+        for (var i = 0; i < 20; i++) log.Note(Zone, position, $"try {i}", now);
+        Thread.Sleep(50);
+        Assert.Equal(first, File.ReadAllText(FilePath));
+        Wait(log, 11, true);
+        SpinWait.SpinUntil(() => File.ReadAllText(FilePath) != first, 5000);
+        Assert.Contains("try 19", File.ReadAllText(FilePath));
+        log.Note(Zone, position, "last", now);
+        log.Dispose();
+        using var again = New();
+        Assert.Equal("last", again.Problems[0].Steps[^1].What);
     }
 
     [Fact]
