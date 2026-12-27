@@ -5,7 +5,7 @@
   "Description": "A fork of MappingTheRealm by Knightmore (Puni.sh), which began as a fork of vnavmesh by Andrew Gilewsky (awgil). It answers the same MappingTheRealm IPC calls, so do not run it together with the original.",
   "Changelog": "First version of the fork.",
   "RepoUrl": "https://github.com/Droxous/FFXIV-NAV",
-  "IconUrl": "https://raw.githubusercontent.com/Droxous/FFXIV-NAV/main/icon_dalamud.png",
+  "IconUrl": "https://github.com/Droxous/FFXIV-NAV/releases/latest/download/icon.png",
   "InternalName": "TirelessNavigation",
   "ApplicableVersion": "any"
 }

@@ -21,7 +21,12 @@ Everything else works as in MappingTheRealm: local navigation on foot, mounted a
 
 ## Installation
 
-There is no release yet. Build it from source (see below) and load it as a development plugin.
+1. Type `/xlsettings` in the game and open the **Experimental** tab.
+2. Under **Custom Plugin Repositories**, add this address, click **+**, then save:
+   `https://github.com/Droxous/FFXIV-NAV/releases/latest/download/repo.json`
+3. Type `/xlplugins`, disable **MappingTheRealm** if you have it, then search for **Tireless Navigation** and install it.
+
+If you loaded it as a development plugin before, remove that one first.
 
 Do not run it together with MappingTheRealm: both answer the same calls from other plugins. If you did, disable MappingTheRealm, then turn Tireless Navigation off and on again. Consider disabling vnavmesh too.
 
