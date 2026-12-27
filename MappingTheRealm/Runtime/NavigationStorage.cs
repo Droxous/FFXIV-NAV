@@ -14,6 +14,7 @@ internal sealed class NavigationStorage : IDisposable
     internal DirectoryInfo MeshCache { get; }
     internal string TroubleFile { get; }
     internal string ProblemFile { get; }
+    internal string TimesFile { get; }
     private readonly string defaultMeshCache;
     internal bool MeshFolderIsActive => string.Equals(Path.TrimEndingDirectorySeparator(MeshCache.FullName),
         Path.TrimEndingDirectorySeparator(string.IsNullOrWhiteSpace(Shared.MeshFolder) ? defaultMeshCache : Shared.MeshFolder),
@@ -25,6 +26,7 @@ internal sealed class NavigationStorage : IDisposable
         defaultMeshCache = Path.Combine(directory.FullName, "meshcache");
         TroubleFile = Path.Combine(directory.FullName, "trouble-spots.json");
         ProblemFile = Path.Combine(directory.FullName, "problems.json");
+        TimesFile = Path.Combine(directory.FullName, "travel-times.json");
         settings = new FileInfo(Path.Combine(directory.FullName, "config.json"));
         file = new(settings.FullName);
         try

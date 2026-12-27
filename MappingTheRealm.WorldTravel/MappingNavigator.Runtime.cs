@@ -346,7 +346,8 @@ internal partial class MappingNavigator
         public static readonly float MountGroundSpeed1 = 12.0f;
         public static readonly float MountGroundSpeed2 = 15.0f;
         public static readonly float FlySpeed = 20.0f;
-        public static readonly float MountTransitionCost = 2.0f;
+        public static float MountTransitionCost => Learned.Mount;
+        /// <summary>The usual time. <see cref="Learned"/> has the one measured on this computer.</summary>
         public static readonly float TeleportFixedCost = 11.0f;
         public static readonly float AethernetFixedCost = 3.0f;
         public static readonly float WarpNpcFixedCost = 6.0f;
@@ -354,13 +355,22 @@ internal partial class MappingNavigator
         public static readonly float ZoneTransitionFixedCost = 6.0f;
         public static readonly float SameTerritoryDetourPenalty = 180.0f;
 
+        /// <summary>Seconds for each way of travelling, loading screens included.</summary>
+        internal sealed record LearnedTimes(float Teleport, float Aethernet, float ZoneExit, float Warp, float LocalWarp, float Mount)
+        {
+            internal static readonly LearnedTimes Usual = new(TeleportFixedCost, AethernetFixedCost, ZoneTransitionFixedCost,
+                WarpNpcFixedCost, LocalWarpFixedCost, 2);
+        }
+
+        internal static volatile LearnedTimes Learned = LearnedTimes.Usual;
+
         public static float FlightTravelCost(float distance, bool isInitialEdge) =>
             (isInitialEdge && GlobalState.Current?.IsFlying == true ? 0f : MountTransitionCost) + distance / FlySpeed;
 
         public static float WalkCost(float distance) => distance / WalkSpeed;
 
         internal static bool WalkingBeatsTeleport(float distance)
-            => distance >= 0f && WalkCost(distance) < TeleportFixedCost;
+            => distance >= 0f && WalkCost(distance) < Learned.Teleport;
 
         internal const float SprintCooldown = 60;
         internal const float SprintDuration = 20;
@@ -459,7 +469,7 @@ internal partial class MappingNavigator
                 return Vector3.Distance(a.Position, b.Position) / FlySpeed;
 
             var hops = hopsToGoal[a.TerritoryId];
-            return hops * TeleportFixedCost;
+            return hops * MathF.Min(TeleportFixedCost, Learned.Teleport);
         }
     }
 }

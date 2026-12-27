@@ -134,7 +134,7 @@ internal partial class PathfindGraph
                     Position = aetheryte.Location.Position3D,
                 }))) continue;
 
-            yield return new GraphEdge(popNodeId, MappingNavigator.TravelCostModel.TeleportFixedCost,
+            yield return new GraphEdge(popNodeId, MappingNavigator.TravelCostModel.Learned.Teleport,
                 TravelMode.Teleport, NodeType.PopRange, crystalId, aetheryte.AvailabilityCheck,
                 gilCost: gilCost);
         }

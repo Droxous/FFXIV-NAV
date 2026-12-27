@@ -26,7 +26,7 @@ internal sealed partial class MappingTheRealmCore
             Mode = TravelMode.Teleport,
             MetadataId = aetheryte.ToString(System.Globalization.CultureInfo.InvariantCulture),
             TeleportSubIndex = subIndex,
-            Cost = MappingNavigator.TravelCostModel.TeleportFixedCost,
+            Cost = MappingNavigator.TravelCostModel.Learned.Teleport,
             GilCost = fare
         }]);
 

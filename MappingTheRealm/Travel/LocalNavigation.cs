@@ -16,6 +16,8 @@ namespace MappingTheRealm;
 internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower follower, MovementQueue movement)
 {
     internal Navigation.Terrain.GroundMeshManager? Ground => manager.Ground;
+    /// <summary>Gets how long a step of a trip took, on the game's thread.</summary>
+    internal Action<TravelLeg, float>? TravelTime { get; init; }
     internal object AvoidanceAreas => manager.Restrictions;
     internal bool IsCurrent(MeasuredPath path) => ReferenceEquals(path.Scene, manager.CurrentMap);
     internal bool IsDivePosition(Vector3 position) => manager.Dive?.Divable(position) == true;

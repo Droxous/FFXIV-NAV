@@ -38,6 +38,20 @@ internal partial class PathfindGraph
             new(ToNodeId, cost, Mode, DestType, MetadataId, IsAvailable, Distance, movement, GilCost,
                 LegacyWalkDistance, AllowRemoteWalk);
 
+        /// <summary>The graph is built once, so the measured times come in when an edge is used.</summary>
+        internal GraphEdge Measured()
+        {
+            var learned = MappingNavigator.TravelCostModel.Learned;
+            var cost = Mode switch
+            {
+                TravelMode.Aethernet => learned.Aethernet,
+                TravelMode.ExitRange => learned.ZoneExit,
+                TravelMode.Warp => Cost == MappingNavigator.TravelCostModel.LocalWarpFixedCost ? learned.LocalWarp : learned.Warp,
+                _ => Cost
+            };
+            return cost == Cost ? this : WithGroundTravel(cost, GroundMovement);
+        }
+
         public bool IsLegacyWalkExcluded => Mode == TravelMode.Walk &&
             (LegacyWalkDistance ?? Distance) > MappingConfig.MaxWalkDistance;
     }
@@ -333,7 +347,7 @@ internal partial class PathfindGraph
                 edge.IsAvailable?.Invoke() == false || !inRange(alternate)) continue;
             step.MetadataId = edge.MetadataId;
             step.IsAvailable = edge.IsAvailable;
-            step.Cost = edge.Cost;
+            step.Cost = edge.Measured().Cost;
             return true;
         }
         return false;

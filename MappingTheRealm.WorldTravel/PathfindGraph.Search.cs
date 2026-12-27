@@ -232,8 +232,9 @@ internal partial class PathfindGraph
                 }
             }
 
-            foreach (var edge in allEdges)
+            foreach (var listed in allEdges)
             {
+                var edge = listed.Measured();
                 if (edge.Mode == TravelMode.Warp && !MappingConfig.UseWarps) continue;
                 if (edge.Mode == TravelMode.Aethernet && !MappingConfig.UseAethernet) continue;
                 if (edge.Mode == TravelMode.Teleport && !MappingConfig.UseAetherytes) continue;
@@ -324,7 +325,7 @@ internal partial class PathfindGraph
             foreach (var edge in GetEdges(id))
             {
                 if (edge.Mode == TravelMode.Walk || edge.GroundMovement != GroundMovementMode.Foot) return cost;
-                bound = MathF.Min(bound, cost + edge.Cost);
+                bound = MathF.Min(bound, cost + edge.Measured().Cost);
             }
         }
         return bound;
@@ -451,8 +452,9 @@ internal partial class PathfindGraph
 
             var expandingNode = GetNode(currentId);
 
-            foreach (var edge in allEdges)
+            foreach (var listed in allEdges)
             {
+                var edge = listed.Measured();
                 if (edge.Mode == TravelMode.Warp && !MappingConfig.UseWarps) continue;
                 if (edge.Mode == TravelMode.Aethernet && !MappingConfig.UseAethernet) continue;
                 if (edge.Mode == TravelMode.Teleport && !MappingConfig.UseAetherytes) continue;

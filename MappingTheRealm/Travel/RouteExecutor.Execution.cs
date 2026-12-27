@@ -153,6 +153,7 @@ internal sealed partial class RouteExecutor : IDisposable
             return;
 
         var navigationReady = localNavigation.IsReady;
+        TimeLeg(navigationReady);
         if (!navigationReady && activeCommand?.Type != MappingCommandType.Teleport && interactionLandingStarted == default &&
             !TeleportsAwayFromFailedMap())
         {
@@ -213,6 +214,7 @@ internal sealed partial class RouteExecutor : IDisposable
             activeCommand = next;
             commandIssued = false;
             commandStarted = DateTime.UtcNow;
+            StartLeg(next);
             commandLastAttempt = default;
             teleportBlockedSince = default;
             teleportRetryIdleSince = default;
@@ -442,6 +444,7 @@ internal sealed partial class RouteExecutor : IDisposable
                 report.Record($"Leg {CurrentRouteStepIndex + 1} complete",
                     $"{command.ActionLabel}. Arrived in {TerritoryLabels.ForLog(Svc.ClientState.TerritoryType)} at {Svc.Objects.LocalPlayer?.Position}");
         }
+        if (outcome.Complete) FinishLeg(command);
         CompleteCommand(outcome.Complete);
         if (outcome.Complete) CurrentRouteStepIndex++;
         activeCommand = null;

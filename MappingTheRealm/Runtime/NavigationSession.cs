@@ -62,11 +62,13 @@ internal sealed partial class NavigationSession : IDisposable
                 static e => Svc.Log.Warning(e, "Could not read or save the remembered trouble spots")));
             Problems = shutdown.Own(new ProblemLog(storage.ProblemFile, DateTime.UtcNow,
                 static e => Svc.Log.Warning(e, "Could not read or save the recorded problems")));
+            Times = shutdown.Own(new TravelTimes(storage.TimesFile, static e => Svc.Log.Warning(e, "Could not read or save the travel times")));
+            UseTravelTimes();
             Follower = shutdown.Own(new RouteFollower(System.IO.Path.Combine(plugin.GetPluginConfigDirectory(), "jumptraces"), Territory, Trouble, Problems));
             Movement = shutdown.Own(new MovementQueue(Territory, Follower));
             shutdown.Prepend(Movement.Stop);
             shutdown.Prepend(Recording.Dispose);
-            Travel = shutdown.Own(new TravelHost(plugin, new LocalNavigation(Territory, Follower, Movement), storage.Shared));
+            Travel = shutdown.Own(new TravelHost(plugin, new LocalNavigation(Territory, Follower, Movement) { TravelTime = NoteTravelTime }, storage.Shared));
             Guide = shutdown.Own(new GuidedTravel(this));
             BindMeshEndpoints(plugin);
             BindFishingEndpoints(plugin);
