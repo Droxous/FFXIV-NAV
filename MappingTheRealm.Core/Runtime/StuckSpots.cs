@@ -16,7 +16,12 @@ public sealed record StuckPlace(uint Zone, Vector3[] Centers, int Level, int Tim
 /// </summary>
 public sealed class StuckSpots
 {
-    private static readonly (float Back, float Radius)[] Levels = [(4.5f, 1.5f), (7f, 2.5f), (10f, 4f)];
+    private static readonly (float Back, float Radius)[] Levels = [(4.5f, 1.5f), (7f, 2.5f), (10f, 4f), (10f, 6f), (10f, 9f)];
+    // From here on it only goes on while it finds other parts of the obstacle.
+    private const int EnoughInOnePlace = 3;
+    private const int MostInMove = 5;
+    private const int MostCenters = 8;
+    private const float KnownPart = 1f;
     private const float ObstacleAhead = 0.5f;
     private const float SamePlace = 3f;
     private const float SameFloor = 3f;
@@ -45,6 +50,7 @@ public sealed class StuckSpots
         internal int Count;
         internal int Times;
         internal long Move = -1;
+        internal int InMove;
         internal DateTime LastHit;
         internal (float Back, float Radius) Level => Levels[Math.Min(Count, Levels.Length) - 1];
     }
@@ -85,8 +91,12 @@ public sealed class StuckSpots
         }
         else if (now - spot.LastHit > Recent) spot.Count = 1;
 
-        var giveUp = ++triesThisMove > MaxPerMove || spot.Count >= Levels.Length && spot.Move == move;
-        spot.Count++;
+        if (spot.Move != move) spot.InMove = 0;
+        var known = spot.Centers.Exists(c => WalkedTrail.Horizontal(c.Position, center) < KnownPart);
+        var giveUp = ++triesThisMove > MaxPerMove || spot.InMove >= MostInMove ||
+            spot.Count >= EnoughInOnePlace && spot.InMove > 0 && known;
+        spot.InMove++;
+        if (spot.Count < EnoughInOnePlace || !known) spot.Count++;
         spot.Times++;
         spot.Move = move;
         spot.LastHit = now;
@@ -94,7 +104,7 @@ public sealed class StuckSpots
         if (!spot.Centers.Exists(c => WalkedTrail.Horizontal(c.Position, center) < 0.5f))
         {
             spot.Centers.Add(new(center));
-            if (spot.Centers.Count > Levels.Length) spot.Centers.RemoveAt(0);
+            if (spot.Centers.Count > MostCenters) spot.Centers.RemoveAt(0);
         }
         foreach (var c in spot.Centers) c.Stuck = true;
         return giveUp ? null : spot.Level.Back;
@@ -163,7 +173,7 @@ public sealed class StuckSpots
                 Times = Math.Max(1, place.Times),
                 LastHit = TroubleMemory.NotLater(place.Last, now)
             };
-            spot.Centers.AddRange(place.Centers.Take(Levels.Length).Select(c => new Center(c)));
+            spot.Centers.AddRange(place.Centers.Take(MostCenters).Select(c => new Center(c)));
             spots.Add(spot);
         }
         Expire(now);

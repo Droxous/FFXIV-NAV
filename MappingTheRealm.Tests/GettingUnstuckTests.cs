@@ -284,6 +284,44 @@ public sealed class GettingUnstuckTests(ITestOutputHelper output)
         Assert.Equal(4.5f, Hit(3, 31 * 24 * 60));
     }
 
+    [Theory]
+    [InlineData(20, 5)]
+    [InlineData(30, 6)]
+    public void Finds_the_end_of_something_wide(float width, int most)
+    {
+        var scene = new TestScene([], new Block(32 - width / 2, 32 + width / 2, 30, 31));
+        var result = Walker.Walk(scene, At(32, 10), At(32, 50), new());
+        output.WriteLine(result.ToString());
+        Assert.True(result.Arrived);
+        Assert.InRange(result.TimesStuck, 1, most);
+    }
+
+    [Fact]
+    public void Goes_on_only_while_it_finds_other_parts_of_the_obstacle()
+    {
+        var spots = new StuckSpots();
+        float? Hit(float x, long move = 1) => spots.Hit(1, At(x, 10), new(0, 1), move, Now);
+        Assert.Equal([4.5f, 7, 10, 10, 10, null], (float?[])[Hit(10), Hit(12), Hit(15), Hit(19), Hit(6), Hit(26)]);
+        Assert.Equal([10, null], (float?[])[Hit(12, 2), Hit(12, 2)]);
+    }
+
+    [Fact]
+    public void A_wide_area_does_not_block_the_way_around_something_small()
+    {
+        // The other door is inside the area, but not right at the place.
+        var scene = new TestScene([new(2, 28, 30, 30.5f), new(29.6f, 33, 30, 30.5f), new(34.6f, 62, 30, 30.5f)]);
+        var (from, to) = (At(28.8f, 20), At(28.8f, 40));
+        Assert.Contains(scene.Route(from, to, new StuckCircle(At(28.8f, 30), 9))!, p => p.X > 32.5f);
+    }
+
+    [Fact]
+    public void Plans_around_a_wide_wall_that_only_the_collision_shows()
+    {
+        var scene = new TestScene([], new Block(27, 37, 30, 31));
+        var result = Walker.Walk(scene, At(32, 10), At(32, 50), new(), check: true);
+        Assert.True(result is { Arrived: true, TimesStuck: 0 }, result.ToString());
+    }
+
     [Fact]
     public void One_move_cannot_bounce_between_places_forever()
     {

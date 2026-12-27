@@ -13,7 +13,8 @@ public static class StuckDetour
     private const float Smallest = 0.6f;
     private const float Floor = 3f;
     private const float LongestDetour = 150f;
-    private static readonly float[] Scales = [1f, 0.5f];
+    // A large area can also block the way around something small.
+    private static readonly (float Scale, float Largest)[] Sizes = [(1f, float.PositiveInfinity), (0.5f, float.PositiveInfinity), (1f, 1.5f)];
 
     /// <param name="plan">Plans a route on the given mesh, or returns null.</param>
     /// <param name="measure">The points of a route, without the start, and whether it needs a jump.</param>
@@ -24,7 +25,7 @@ public static class StuckDetour
         var normal = plan(world, locator);
         if (normal == null || circles.Length == 0) return normal;
         var (points, jumps) = measure(normal);
-        if (!Crosses(Fit(circles, from, to, 1), from, points)) return normal;
+        if (!Crosses(Fit(circles, from, to, 1, float.PositiveInfinity), from, points)) return normal;
 
         T? withJump = null;
         var longest = Length(from, points) + LongestDetour;
@@ -32,9 +33,10 @@ public static class StuckDetour
         var (start, end) = (from, points[^1]);
         circles = Array.FindAll(circles, c =>
             WalkedTrail.Horizontal(start, c.Center) + WalkedTrail.Horizontal(c.Center, end) - 2 * c.Radius <= longest);
-        foreach (var scale in Scales)
+        foreach (var (scale, largest) in Sizes)
         {
-            if (Cut(world, locator, Fit(circles, from, to, scale), seamHeightTolerance) is not { } cut) continue;
+            if (largest < float.PositiveInfinity && !circles.Any(c => c.Radius * 0.5f > largest)) continue;
+            if (Cut(world, locator, Fit(circles, from, to, scale, largest), seamHeightTolerance) is not { } cut) continue;
             if (plan(cut.World, cut.Locator) is not { } detour) continue;
             var measured = measure(detour);
             if (Length(from, measured.Points) > longest) continue;
@@ -54,12 +56,12 @@ public static class StuckDetour
     }
 
     // The start and the goal must stay on the mesh, so a circle never reaches them.
-    private static List<StuckCircle> Fit(StuckCircle[] circles, Vector3 from, Vector3 to, float scale)
+    private static List<StuckCircle> Fit(StuckCircle[] circles, Vector3 from, Vector3 to, float scale, float largest)
     {
         var fitted = new List<StuckCircle>(circles.Length);
         foreach (var (center, radius) in circles)
         {
-            var size = radius * scale;
+            var size = MathF.Min(radius * scale, largest);
             foreach (var point in (ReadOnlySpan<Vector3>)[from, to])
                 if (MathF.Abs(point.Y - center.Y) <= Floor)
                     size = MathF.Min(size, WalkedTrail.Horizontal(point, center) - Smallest);

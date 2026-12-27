@@ -15,6 +15,7 @@ public static class RouteCheck
     // The character already stands at the start, and a goal is often right next to something.
     private const float Ends = 1f;
     private const float Around = 1.2f;
+    private const float NextTo = 2f;
     private const int MostDetours = 3;
 
     /// <summary>Where the body hits something on the way, and the horizontal direction it was going.</summary>
@@ -110,6 +111,8 @@ public static class RouteCheck
         var route = plan(circles);
         var (best, closest) = (route, float.PositiveInfinity);
         Hit? before = null;
+        // Where the areas around the obstacle it hit last begin.
+        var first = circles.Length;
         for (var tries = 0; route != null; tries++)
         {
             if (check(route) is not { } hit) return route;
@@ -117,7 +120,11 @@ public static class RouteCheck
             if (tries == MostDetours || before is { } same && Vector3.Distance(same.Position, hit.Position) < 0.5f) break;
             before = hit;
             var ahead = new Vector3(hit.Heading.X, 0, hit.Heading.Y) * 0.5f;
-            circles = [.. circles, new(hit.Position + ahead, Around)];
+            // Still the same wide obstacle, so the area around it has to grow faster than one step at a time.
+            var beside = first < circles.Length && Array.Exists(circles[first..], c => Horizontal(c.Center, hit.Position) <= c.Radius + NextTo);
+            var radius = beside ? 2 * circles[^1].Radius : Around;
+            if (!beside) first = circles.Length;
+            circles = [.. circles[..first], .. circles[first..].Select(c => c with { Radius = radius }), new(hit.Position + ahead, radius)];
             route = plan(circles);
         }
         return best;
