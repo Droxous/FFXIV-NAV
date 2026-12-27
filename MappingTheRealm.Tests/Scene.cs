@@ -19,27 +19,63 @@ public sealed class TestScene
     public NavWorld World { get; }
     public PointLocator Locator { get; }
     private readonly Block[] solid;
+    private readonly Block[] floors;
+    /// <summary>Off for the routes as the original plans them.</summary>
+    public bool MakeRoom { get; init; } = true;
 
     public TestScene(Block[] walls, params Block[] unseen) : this([new(2, 62, 2, 62)], walls, unseen, false) { }
+
+    /// <summary>Several floors next to each other, with drops at their outer edges.</summary>
+    public static TestScene WithFloors(bool makeRoom, params Block[] floors) => new(floors, [], [], false) { MakeRoom = makeRoom };
+
+    /// <summary>A floor of 60 by 124 that the navmesh stores in two tiles.</summary>
+    public static TestScene AcrossTiles(params Block[] walls) => new([new(2, 126, 2, 62)], walls, [], false, 2);
 
     /// <summary>Two floors with a gap that can only be crossed by jumping.</summary>
     public static TestScene WithGap(float z0, float z1) => new([new(2, 62, 2, z0), new(2, 62, z1, 62)], [], [], true);
 
-    private TestScene(Block[] floors, Block[] walls, Block[] unseen, bool jumps)
+    private TestScene(Block[] floors, Block[] walls, Block[] unseen, bool jumps, int tiles = 1)
     {
         solid = [.. walls, .. unseen];
-        var soup = new CollisionSoup.Builder();
-        foreach (var floor in floors) Add(soup, floor, -1, 0);
-        foreach (var wall in walls) Add(soup, wall, 0, 4);
-        var built = soup.Build(Body);
-        var queries = new BodyQueries(built, new CollisionBvh(built), Body);
+        this.floors = floors;
+        var queries = Queries(floors, walls);
         var tile = new TileBuilder(queries, Body, Settings).Build(0, 0, -2, 6).Tile!;
         if (jumps)
             tile = tile.WithTransfers(new TransferGenerator(queries, Body, new JumpPhysics())
                 .GenerateNormal(tile, [], Settings.SeamHeightTolerance, default).Normal);
         var world = new WorldBuilder(Settings.SeamHeightTolerance);
-        world.Add([((0, 0), tile)]);
+        world.Add([.. Enumerable.Range(0, tiles).Select(x =>
+            ((x, 0), x == 0 ? tile : new TileBuilder(queries, Body, Settings).Build(x, 0, -2, 6).Tile!))]);
         (World, Locator) = (world.World!, world.Locator!);
+    }
+
+    /// <summary>All of the scene, also what the navmesh does not know.</summary>
+    public BodyQueries Collision => field ??= Queries(floors, solid);
+
+    /// <summary>Distance between the body and the nearest wall.</summary>
+    public float SpaceAt(Vector3 p) => solid.Min(b => Vector2.Distance(new(p.X, p.Z),
+        new(Math.Clamp(p.X, b.X0, b.X1), Math.Clamp(p.Z, b.Z0, b.Z1)))) - Body.Radius;
+
+    /// <summary>Distance to the nearest drop, up to 2 yalms.</summary>
+    public float LedgeAt(Vector3 p)
+    {
+        for (var r = 0.02f; r < 2; r += 0.02f)
+            for (var i = 0; i < 32; i++)
+            {
+                var (sin, cos) = MathF.SinCos(MathF.Tau * i / 32);
+                var (x, z) = (p.X + r * cos, p.Z + r * sin);
+                if (!floors.Any(b => x >= b.X0 && x <= b.X1 && z >= b.Z0 && z <= b.Z1)) return r;
+            }
+        return 2;
+    }
+
+    private static BodyQueries Queries(Block[] floors, Block[] walls)
+    {
+        var soup = new CollisionSoup.Builder();
+        foreach (var floor in floors) Add(soup, floor, -1, 0);
+        foreach (var wall in walls) Add(soup, wall, 0, 4);
+        var built = soup.Build(Body);
+        return new(built, new CollisionBvh(built), Body);
     }
 
     private static void Add(CollisionSoup.Builder soup, Block b, float y0, float y1)
@@ -58,7 +94,11 @@ public sealed class TestScene
         var (start, goal) = (locator.Locate(from), locator.Locate(to));
         if (start == PolyRef.None || goal == PolyRef.None) return null;
         var path = Find(world, locator, from, to);
-        return path.Found ? RouteClearance.Apply(path.Points, path.Transfers, locator, 0.2f) : null;
+        if (!path.Found) return null;
+        var points = RouteClearance.Apply(path.Points, path.Transfers, locator, 0.2f);
+        var transfers = path.Transfers;
+        if (MakeRoom) RouteRoom.Widen(ref points, ref transfers, locator);
+        return points;
     }
 
     public Vector3[]? Route(Vector3 from, Vector3 to, params StuckCircle[] circles) =>
@@ -90,7 +130,7 @@ public sealed record WalkResult(bool Arrived, float Seconds, int TimesStuck, flo
 public static class Walker
 {
     public static WalkResult Walk(TestScene scene, Vector3 from, Vector3 to, StuckSpots spots, long move = 1, float speed = 6,
-        float limit = 120, bool recover = true)
+        float limit = 120, bool recover = true, bool check = false)
     {
         const float dt = 1 / 60f;
         var now = new DateTime(2026, 1, 1);
@@ -138,7 +178,10 @@ public static class Walker
 
         Steering NewRoute()
         {
-            var route = scene.Route(position, to, spots.Active(1, now)) ?? throw new InvalidOperationException("No route");
+            var route = (check
+                ? RouteCheck.Plan(spots.Active(1, now), circles => scene.Route(position, to, circles), r => RouteCheck.FirstHit(position, r,
+                    _ => true, scene.Locator, _ => scene.Collision, TimeSpan.MaxValue))
+                : scene.Route(position, to, spots.Active(1, now))) ?? throw new InvalidOperationException("No route");
             // The follower restarts a leg instead of using this class's own stuck state.
             var next = new Steering(new SteeringSettings(StuckSeconds: float.MaxValue));
             next.SetRoute(route, 0.25f, position, 0);

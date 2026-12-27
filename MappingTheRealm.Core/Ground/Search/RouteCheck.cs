@@ -1,0 +1,110 @@
+using System.Diagnostics;
+using System.Numerics;
+using MappingTheRealm.Geometry;
+using MappingTheRealm.Runtime;
+
+namespace MappingTheRealm.Ground.Search;
+
+/// <summary>Checks planned routes against the scene's collision, because the mesh can miss something thin or new.</summary>
+public static class RouteCheck
+{
+    private const float Step = 0.25f;
+    private const float Stretch = 12f;
+    // The mesh ends exactly one body radius before a wall, so touching it is normal.
+    private const float Touching = -0.05f;
+    // The character already stands at the start, and a goal is often right next to something.
+    private const float Ends = 1f;
+    private const float Around = 1f;
+    private const int MostDetours = 3;
+
+    /// <summary>Where the body hits something on the way, with the horizontal direction it was going.</summary>
+    public readonly record struct Hit(Vector3 Position, Vector2 Heading);
+
+    /// <param name="walks">Whether the way to a point, by its index, is walked. Jumps have their own checks.</param>
+    /// <param name="budget">Time after which the rest of the route is taken as it is.</param>
+    public static Hit? FirstHit(Vector3 from, IReadOnlyList<Vector3> points, Func<int, bool> walks, PointLocator locator,
+        Func<Aabb, BodyQueries?> collision, TimeSpan budget, CancellationToken cancel = default)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+        ArgumentNullException.ThrowIfNull(walks);
+        ArgumentNullException.ThrowIfNull(locator);
+        ArgumentNullException.ThrowIfNull(collision);
+        if (points.Count == 0) return null;
+        var started = Stopwatch.GetTimestamp();
+        var goal = points[^1];
+        var feet = new List<Vector3>();
+        var last = from;
+        for (var i = 0; i < points.Count; i++)
+        {
+            var next = points[i];
+            if (walks(i))
+            {
+                if (feet.Count == 0) feet.Add(last);
+                var parts = Math.Max(1, (int)MathF.Ceiling(Horizontal(last, next) / Step));
+                for (var k = 1; k <= parts; k++)
+                {
+                    var p = Vector3.Lerp(last, next, (float)k / parts);
+                    // The floor between two points of a route can rise and fall.
+                    var poly = locator.Locate(p with { Y = feet[^1].Y }, 0.6f);
+                    if (poly == PolyRef.None) poly = locator.Locate(p);
+                    if (poly != PolyRef.None) p.Y = locator.HeightAt(poly, p.X, p.Z);
+                    feet.Add(p);
+                    if (feet.Count * Step < Stretch) continue;
+                    if (Check() is { } hit) return hit;
+                    if (Stopwatch.GetElapsedTime(started) > budget) return null;
+                }
+            }
+            else
+            {
+                if (Check() is { } hit) return hit;
+                feet.Clear();
+            }
+            last = next;
+        }
+        return Check();
+
+        Hit? Check()
+        {
+            if (feet.Count < 2) return null;
+            cancel.ThrowIfCancellationRequested();
+            var area = new Aabb(feet[0], feet[0]);
+            foreach (var p in feet) area = area.Encapsulate(p);
+            if (collision(area.Expand(2)) is { } body)
+                for (var i = 1; i < feet.Count; i++)
+                {
+                    var (a, b) = (feet[i - 1], feet[i]);
+                    if (Horizontal(a, from) < Ends || Horizontal(b, goal) < Ends || body.SweepClear(a, b, Touching)) continue;
+                    var heading = new Vector2(b.X - a.X, b.Z - a.Z);
+                    return new(a, heading.LengthSquared() > 1e-8f ? Vector2.Normalize(heading) : default);
+                }
+            feet.RemoveRange(0, feet.Count - 1);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Plans a route, and again around everything it would run into. When there is no way around, the first route is
+    /// kept: something may still open, and the character notices when it really gets stuck.
+    /// </summary>
+    public static T? Plan<T>(StuckCircle[] circles, Func<StuckCircle[], T?> plan, Func<T, Hit?> check) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(circles);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(check);
+        var first = plan(circles);
+        var route = first;
+        Hit? before = null;
+        for (var tries = 0; route != null; tries++)
+        {
+            if (check(route) is not { } hit) return route;
+            if (tries == MostDetours || before is { } same && Vector3.Distance(same.Position, hit.Position) < 0.5f) break;
+            before = hit;
+            var ahead = new Vector3(hit.Heading.X, 0, hit.Heading.Y) * 0.5f;
+            circles = [.. circles, new(hit.Position + ahead, Around)];
+            route = plan(circles);
+        }
+        return first;
+    }
+
+    private static float Horizontal(Vector3 a, Vector3 b) => Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
+}

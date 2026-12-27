@@ -249,6 +249,11 @@ public sealed partial class GroundMeshManager : IDisposable
         return new BodyQueries(body, new CollisionBvh(body), GroundTiles.Body);
     }
 
+    private CollisionCache? routeCollision;
+    /// <summary>The same as <see cref="Collision"/>, but it keeps recent areas for checking routes.</summary>
+    internal BodyQueries? RouteCollision(Aabb region) =>
+        LazyInitializer.EnsureInitialized(ref routeCollision, () => new(Collision, () => (session?.CollisionId, Furniture))).Get(region);
+
     public MeshSnapshot? Current => current;
 
     private sealed record ArrivalSeedSet(uint Territory, Vector3[] Seeds);

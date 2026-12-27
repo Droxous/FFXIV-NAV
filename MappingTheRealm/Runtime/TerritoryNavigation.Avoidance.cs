@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using System.Threading;
 using MappingTheRealm.Ground;
+using MappingTheRealm.Ground.Search;
 using MappingTheRealm.Navigation.Movement;
 using MappingTheRealm.Navigation.Terrain;
 using MappingTheRealm.Runtime;
@@ -38,18 +39,36 @@ public sealed partial class TerritoryNavigation
     private List<Waypoint> PlanAroundStuckSpots(Vector3 from, Vector3 to, MeshSnapshot snapshot, CancellationToken token,
         Func<MeshSnapshot, List<Waypoint>> plan)
     {
-        var circles = StuckCircles;
-        if (circles.Length == 0 || Dive?.Divable(from) == true || Dive?.Divable(to) == true) return plan(snapshot);
-        return StuckDetour.Plan(snapshot.World, snapshot.Locator, circles, from, to, GroundTiles.Settings.SeamHeightTolerance,
-            (world, locator) =>
+        if (Dive?.Divable(from) == true || Dive?.Divable(to) == true) return plan(snapshot);
+        // Every try starts with the same normal route.
+        List<Waypoint>? normal = null;
+        return RouteCheck.Plan(StuckCircles, Detour, route => FirstHit(from, route, snapshot, token)) ?? [];
+
+        List<Waypoint>? Detour(StuckCircle[] circles) => StuckDetour.Plan(snapshot.World, snapshot.Locator, circles, from, to,
+            GroundTiles.Settings.SeamHeightTolerance, (world, locator) =>
             {
                 token.ThrowIfCancellationRequested();
-                var view = ReferenceEquals(world, snapshot.World) ? snapshot
-                    : snapshot with { World = world, Locator = locator, LinkAreas = WithCopies(snapshot, world) };
-                return plan(view) is { Count: > 0 } route ? route : null;
+                var route = ReferenceEquals(world, snapshot.World) ? normal ??= plan(snapshot)
+                    : plan(snapshot with { World = world, Locator = locator, LinkAreas = WithCopies(snapshot, world) });
+                return route.Count > 0 ? route : null;
             },
-            static route => (route.ConvertAll(w => w.Position), route.Exists(w => w.Transfer != null))) ?? [];
+            static route => (route.ConvertAll(w => w.Position), route.Exists(w => w.Transfer != null)));
     }
+
+    private RouteCheck.Hit? FirstHit(Vector3 from, List<Waypoint> route, MeshSnapshot snapshot, CancellationToken token)
+    {
+        if (Ground is not { } ground) return null;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var hit = RouteCheck.FirstHit(from, route.ConvertAll(static w => w.Position),
+            i => route[i].Type is WaypointKind.Default or WaypointKind.None && (i == 0 || route[i - 1] is
+                { Transfer: null, Type: WaypointKind.Default or WaypointKind.None }),
+            snapshot.Locator, ground.RouteCollision, CheckBudget, token);
+        Log($"Checked {route.Count} points in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms");
+        if (hit is { } at) LogInfo($"Ground route to {route[^1].Position} runs into something at {at.Position}");
+        return hit;
+    }
+
+    private static readonly TimeSpan CheckBudget = TimeSpan.FromMilliseconds(60);
 
     private static IReadOnlyDictionary<(int, int), int>? WithCopies(MeshSnapshot snapshot, NavWorld cut)
     {
