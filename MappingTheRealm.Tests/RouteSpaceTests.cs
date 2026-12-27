@@ -132,6 +132,26 @@ public sealed class RouteSpaceTests(ITestOutputHelper output)
         Assert.True(Check(scene, from, scene.Route(from, At(ends[2], ends[3]))!) == null, $"{name} {wanted}");
     }
 
+    [Theory]
+    [InlineData(12, 12)]
+    [InlineData(5, 20)]
+    [InlineData(42, 42)]
+    [InlineData(36, 50)]
+    public void Goes_up_and_down_stairs_and_ramps_without_a_false_alarm(float bottom, float top)
+    {
+        var scene = TestScene.WithStairs();
+        var (low, high) = (At(bottom, 22), At(top, 45, 3));
+        foreach (var (from, to) in ((Vector3, Vector3)[])[(low, high), (high, low)])
+        {
+            var route = scene.Route(from, to)!;
+            output.WriteLine($"line {string.Join(" ", route.Select(p => $"({p.X:F1},{p.Y:F1},{p.Z:F1})"))} old {string.Join(" ", TestScene.WithStairs(false).Route(from, to)!.Select(p => $"({p.X:F1},{p.Y:F1},{p.Z:F1})"))}");
+            Assert.Equal(to, route[^1]);
+            Assert.True(Check(scene, from, route) is not { } hit, $"{Check(scene, from, route)}");
+            // Every point stands on the floor.
+            Assert.All(route, p => Assert.True(scene.Locator.Locate(p, 0.3f) != PolyRef.None, $"{p}"));
+        }
+    }
+
     [Fact]
     public void Loads_the_same_area_only_once_until_the_scene_changes()
     {

@@ -25,6 +25,30 @@ public sealed class TestScene
 
     public TestScene(Block[] walls, params Block[] unseen) : this([new(2, 62, 2, 62)], walls, unseen, false) { }
 
+    /// <summary>
+    /// A lower and an upper floor, joined by stairs with steps of 0.3 and by a ramp next to them. A wall keeps them apart elsewhere.
+    /// </summary>
+    public static TestScene WithStairs(bool makeRoom = true)
+    {
+        var soup = new CollisionSoup.Builder();
+        Add(soup, new(2, 62, 2, 30), -1, 0);
+        Add(soup, new(2, 62, 35, 62), -1, 3);
+        for (var i = 0; i < 10; i++) Add(soup, new(10, 14, 30 + i * 0.5f, 35), -1, 0.3f * (i + 1));
+        var (length, angle) = (MathF.Sqrt(5 * 5 + 3 * 3), MathF.Atan2(3, 5));
+        Add(soup, Matrix4x4.CreateScale(2, 0.5f, length / 2) * Matrix4x4.CreateTranslation(0, -0.5f, 0) *
+            Matrix4x4.CreateRotationX(-angle) * Matrix4x4.CreateTranslation(42, 1.5f, 32.5f));
+        var built = soup.Build(Body);
+        return new(new BodyQueries(built, new CollisionBvh(built), Body)) { MakeRoom = makeRoom };
+    }
+
+    private TestScene(BodyQueries queries)
+    {
+        (solid, floors, Collision) = ([], [], queries);
+        var world = new WorldBuilder(Settings.SeamHeightTolerance);
+        world.Add([((0, 0), new TileBuilder(queries, Body, Settings).Build(0, 0, -2, 8).Tile!)]);
+        (World, Locator) = (world.World!, world.Locator!);
+    }
+
     /// <summary>Several floors next to each other, with drops at their outer edges.</summary>
     public static TestScene WithFloors(bool makeRoom, params Block[] floors) => new(floors, [], [], false) { MakeRoom = makeRoom };
 
@@ -50,7 +74,7 @@ public sealed class TestScene
     }
 
     /// <summary>All of the scene, also what the navmesh does not know.</summary>
-    public BodyQueries Collision => field ??= Queries(floors, solid);
+    public BodyQueries Collision { get => field ??= Queries(floors, solid); private init; }
 
     /// <summary>Distance between the body and the nearest wall.</summary>
     public float SpaceAt(Vector3 p) => solid.Min(b => Vector2.Distance(new(p.X, p.Z),
@@ -78,10 +102,13 @@ public sealed class TestScene
         return new(built, new CollisionBvh(built), Body);
     }
 
-    private static void Add(CollisionSoup.Builder soup, Block b, float y0, float y1)
-    {
-        var mesh = AnalyticMeshes.Create(InstanceKind.Box, Matrix4x4.CreateScale((b.X1 - b.X0) / 2, (y1 - y0) / 2, (b.Z1 - b.Z0) / 2) *
+    private static void Add(CollisionSoup.Builder soup, Block b, float y0, float y1) =>
+        Add(soup, Matrix4x4.CreateScale((b.X1 - b.X0) / 2, (y1 - y0) / 2, (b.Z1 - b.Z0) / 2) *
             Matrix4x4.CreateTranslation((b.X0 + b.X1) / 2, (y0 + y1) / 2, (b.Z0 + b.Z1) / 2));
+
+    private static void Add(CollisionSoup.Builder soup, Matrix4x4 box)
+    {
+        var mesh = AnalyticMeshes.Create(InstanceKind.Box, box);
         foreach (var t in mesh.Triangles)
             soup.Add(mesh.Vertices[t.A], mesh.Vertices[t.B], mesh.Vertices[t.C], 0x2000, 0, TriangleFlags.OneSided | TriangleFlags.Analytic);
     }
