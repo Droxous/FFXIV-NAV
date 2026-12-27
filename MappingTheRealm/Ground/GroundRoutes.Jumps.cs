@@ -168,7 +168,7 @@ public static partial class GroundRoutes
                 if (automatic && found.Takeoff.Y - target.Y > maxDrop)
                     continue;
                 var route = FindRoute(world, locator, search, from, found.Takeoff, blocked, true, collision,
-                    body, physics, rates, cancel, excluded, maxDrop, fromRest, sprintReady);
+                    body, physics, rates, cancel, excluded, maxDrop, fromRest, sprintReady, RouteRoom.Ends.Takeoff);
                 if (!route.Found || CrossesChange(route.Points[^1], target, blocked) ||
                     deep && !SupportedApproach(queries!, region, locator, route, found.Takeoff, target))
                 {
@@ -348,7 +348,7 @@ public static partial class GroundRoutes
             if (!leg.Found) continue;
             var path = item.Prefix is { } prefix ? Join(prefix, leg) : leg;
             var tail = FindRoute(world, locator, search, item.Point, to, blocked, true, collision, body,
-                physics, rates, cancel, excluded, maxDrop, fromRest, sprintReady);
+                physics, rates, cancel, excluded, maxDrop, fromRest, sprintReady, RouteRoom.Ends.Landing);
             if (tail.Found) return Join(path, tail);
             if (++expansions > 8) break;
             visited[item.Piece] = true;
@@ -528,10 +528,11 @@ public static partial class GroundRoutes
             int next = reach.PieceOf(poly);
             if (next != destination && (remaining == 1 || visited.Contains(next) || end.Y - goal.Y > maxDrop + 1)) return null;
             if (CrossesChange(p, end, blocked) || !Stable(p, dir, end, next, speed, out var depth)) return null;
-            var walk = FindRoute(world, locator, NewSearch(), origin, p, blocked, false, null, null, null, null, cancel);
+            var walk = FindRoute(world, locator, NewSearch(), origin, p, blocked, false, null, null, null, null, cancel,
+                keep: RouteRoom.Ends.Both);
             if (!walk.Found || walk.Transfers.Length > 0 || Vector3.DistanceSquared(walk.Points[^1], p) > 0.01f) return null;
             var tail = next == destination
-                ? FindRoute(world, locator, NewSearch(), end, goal, blocked, false, null, null, null, null, cancel)
+                ? FindRoute(world, locator, NewSearch(), end, goal, blocked, false, null, null, null, null, cancel, keep: RouteRoom.Ends.Landing)
                 : Search(end, next, remaining - 1);
             if (tail is not { Found: true } rest || rest.Transfers.Length != rest.Plans.Length) return null;
             var drop = new RouteResult(true, "walk-off", [p, end], Vector3.Distance(p, end), default,
@@ -594,7 +595,7 @@ public static partial class GroundRoutes
                 break;
             checks++;
             var route = FindRoute(world, locator, search, option.Landing, to, blocked, true, collision,
-                body, physics, rates, cancel, excluded, maxDrop, fromRest, sprintReady);
+                body, physics, rates, cancel, excluded, maxDrop, fromRest, sprintReady, RouteRoom.Ends.Landing);
             if (!route.Found || CrossesChange(option.Takeoff, route.Points[0], blocked))
             {
                 nodeLimitHit |= route.NodeLimitHit;

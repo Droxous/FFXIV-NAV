@@ -20,10 +20,16 @@ public sealed record ValidatedRoute(GroundPath Path, JumpPlan[] Plans, int Round
     public RejectedTransfer[] UnvalidatedTransfers { get; init; } = [];
 }
 public readonly record struct WalkRoute(bool Found, string Reason, Vector3[] Points, float Length, SearchStats Stats,
-    PathTransfer[] Transfers);
+    PathTransfer[] Transfers)
+{
+    internal NarrowRoute? Narrow { get; init; }
+}
+/// <summary>A route as it was before it got more room around corners, in case that leads through something it must not enter.</summary>
+internal sealed record NarrowRoute(Vector3[] Points, PathTransfer[] Transfers);
 public readonly record struct RouteResult(bool Found, string Reason, Vector3[] Points, float Length, SearchStats Stats,
     PathTransfer[] Transfers, JumpPlan[] Plans, int Rounds)
 {
+    internal NarrowRoute? Narrow { get; init; }
     public bool NodeLimitHit { get; init; }
     public RejectedTransfer[] RejectedTransfers { get; init; } = [];
     public RejectedTransfer[] UnvalidatedTransfers { get; init; } = [];
@@ -70,10 +76,10 @@ public static partial class GroundRoutes
     }
 
     public static WalkRoute FindWalk(NavWorld world, PointLocator locator, PolyanyaSearch search, Vector3 from, Vector3 to,
-        IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, CancellationToken cancel)
+        IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, CancellationToken cancel, RouteRoom.Ends keep = default)
     {
-        var route = FindRoute(world, locator, search, from, to, blocked, false, null, null, null, null, cancel);
-        return new(route.Found, route.Reason, route.Points, route.Length, route.Stats, route.Transfers);
+        var route = FindRoute(world, locator, search, from, to, blocked, false, null, null, null, null, cancel, keep: keep);
+        return new(route.Found, route.Reason, route.Points, route.Length, route.Stats, route.Transfers) { Narrow = route.Narrow };
     }
 
     public static WalkRoute FindWalkNear(NavWorld world, PointLocator locator, PolyanyaSearch search, Vector3 from, Vector3 to,
@@ -89,9 +95,9 @@ public static partial class GroundRoutes
         var path = search.FindAny(world, from, start, goals, to, range, LinksOnly(world), cancel);
         if (!path.Found)
             return new(false, path.Stats.NodeLimitHit ? "node limit" : "no path", [], 0, path.Stats, []);
-        var (points, length, crosses) = Finish(ref path, locator, path.Points[^1], to, blocked);
+        var (points, length, crosses, narrow) = Finish(ref path, locator, path.Points[^1], to, blocked);
         return new(!crosses, crosses ? "crosses collider change" : $"found within {range:F1} m", points, length, path.Stats,
-            path.Transfers ?? []);
+            path.Transfers ?? []) { Narrow = narrow };
     }
 
     public static WalkRoute FindWalkToInteraction(NavWorld world, PointLocator locator, PolyanyaSearch search, Vector3 from,
@@ -137,14 +143,14 @@ public static partial class GroundRoutes
         if (!path.Found)
             return new(false, path.Stats.NodeLimitHit ? "node limit round the avoided circle" : "no path round the avoided circle", [], 0,
                 path.Stats, []);
-        var (points, length, crosses) = Finish(ref path, cut.Locator, end, to, blocked);
+        var (points, length, crosses, narrow) = Finish(ref path, cut.Locator, end, to, blocked);
         var clearance = Clearance(points, c);
         if (crosses || clearance < cutRadius - 0.05f)
             return new(false, crosses ? "crosses collider change" : $"route passes {clearance:F2} m from the avoided centre", [], 0,
                 path.Stats, []);
         return new(true, string.Create(CultureInfo.InvariantCulture,
             $"found round the avoided circle ({cutRadius:F1} m, {cut.CutCount} polygons cut in {cutMs:F1} ms)"), points, length,
-            path.Stats, path.Transfers ?? []);
+            path.Stats, path.Transfers ?? []) { Narrow = narrow };
     }
 
     public static WalkRoute FindWalkOutside(NavWorld world, PointLocator locator, PolyanyaSearch search, Vector3 from, Vector3 to,
@@ -176,9 +182,9 @@ public static partial class GroundRoutes
             var path = search.Find(cutWorld, start, startPoly, end, goal, links, cancel: cancel);
             if (!path.Found)
                 return new(false, $"{(path.Stats.NodeLimitHit ? "node limit" : "no path")} round {area.Name}", [], 0, path.Stats, []);
-            var (points, length, crosses) = Finish(ref path, locator, end, to, blocked);
+            var (points, length, crosses, narrow) = Finish(ref path, locator, end, to, blocked);
             route = new(!crosses, crosses ? "crosses collider change" : $"found round {area.Name}", points, length, path.Stats,
-                path.Transfers ?? []);
+                path.Transfers ?? []) { Narrow = narrow };
         }
         return route;
     }
@@ -394,9 +400,9 @@ public static partial class GroundRoutes
         return true;
     }
 
-    private static (Vector3[] Points, float Length, bool Crosses) Finish(ref GroundPath path, PointLocator locator, Vector3 end,
+    private static (Vector3[] Points, float Length, bool Crosses, NarrowRoute? Narrow) Finish(ref GroundPath path, PointLocator locator, Vector3 end,
         Vector3 to, IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, JumpPlan[]? plans = null,
-        Func<Aabb, BodyQueries?>? collision = null, BodyParams? body = null)
+        Func<Aabb, BodyQueries?>? collision = null, BodyParams? body = null, RouteRoom.Ends keep = default)
     {
         var points = RouteClearance.Apply(path.Points, path.Transfers, locator, 0.2f);
         var transfers = path.Transfers;
@@ -407,10 +413,15 @@ public static partial class GroundRoutes
             points = RemoveBlockedApproachCorners(points, transfers!, collision, body);
         }
         var (wide, wideTransfers) = (points, transfers);
-        RouteRoom.Widen(ref wide, ref wideTransfers, locator);
-        if (!CrossesAny(wide, blocked) || CrossesAny(points, blocked)) (points, transfers) = (wide, wideTransfers);
+        NarrowRoute? narrow = null;
+        var beside = Vector3.DistanceSquared(end, to) > 0.01f * 0.01f;
+        if (RouteRoom.Widen(ref wide, ref wideTransfers, locator, keep) && (!CrossesAny(wide, blocked) || CrossesAny(points, blocked)))
+        {
+            narrow = new(beside ? [.. points, to] : points, transfers ?? []);
+            (points, transfers) = (wide, wideTransfers);
+        }
         path = path with { Transfers = transfers };
-        if (Vector3.DistanceSquared(end, to) > 0.01f * 0.01f)
+        if (beside)
         {
             Array.Resize(ref points, points.Length + 1);
             points[^1] = to;
@@ -426,7 +437,7 @@ public static partial class GroundRoutes
             if (tileCount != 0 && !crosses)
                 crosses = CrossesAny(a, b - a, blocked, tileCount);
         }
-        return (points, length, crosses);
+        return (points, length, crosses, narrow);
     }
 
     private static bool CrossesAny(Vector3[] points, IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked)
@@ -479,7 +490,7 @@ public static partial class GroundRoutes
         IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, bool transfers, Func<Aabb, BodyQueries?>? collision,
         BodyParams? body, JumpPhysics? physics, float[]? rates, CancellationToken cancel,
         IReadOnlySet<(int, int)>? excluded = null, float maxDrop = 9f,
-        IReadOnlySet<(int Tile, int Index)>? fromRest = null, bool sprintReady = false)
+        IReadOnlySet<(int Tile, int Index)>? fromRest = null, bool sprintReady = false, RouteRoom.Ends keep = default)
     {
         if (!LocateStart(locator, ref from, out var start))
             return new(false, "start off mesh", [], 0, default, [], [], 0);
@@ -503,7 +514,7 @@ public static partial class GroundRoutes
                 descent.Path.Transfers is { } steps && Array.Exists(steps, t => t.Kind == TransferKind.Drop))
             {
                 var dropPath = descent.Path;
-                var dropRoute = Finish(ref dropPath, locator, end, to, blocked, descent.Plans, collision, body);
+                var dropRoute = Finish(ref dropPath, locator, end, to, blocked, descent.Plans, collision, body, keep);
                 if (!dropRoute.Crosses)
                     return new(true, "found via validated drops", dropRoute.Points, dropRoute.Length,
                         dropPath.Stats, dropPath.Transfers ?? [], descent.Plans, descent.Rounds)
@@ -520,12 +531,12 @@ public static partial class GroundRoutes
             validated = RemoveJumpBacktracks(world, locator, search, validated, cancel);
             path = validated.Path;
         }
-        var (points, length, crosses) = Finish(ref path, locator, end, to, blocked, validated?.Plans, collision, body);
+        var (points, length, crosses, narrow) = Finish(ref path, locator, end, to, blocked, validated?.Plans, collision, body, keep);
         return new(!crosses, crosses ? "crosses collider change" :
             nodeLimitHit ? "found (walking: jump search over node limit)" : "found", points, length, path.Stats,
             path.Transfers ?? [], validated?.Plans ?? [], validated?.Rounds ?? 0)
             { NodeLimitHit = nodeLimitHit, RejectedTransfers = validated?.RejectedTransfers ?? [],
-                UnvalidatedTransfers = validated?.UnvalidatedTransfers ?? [] };
+                UnvalidatedTransfers = validated?.UnvalidatedTransfers ?? [], Narrow = narrow };
     }
 
     internal static RouteResult FindDestination(NavWorld world, PointLocator locator, Vector3 from, Vector3 to,

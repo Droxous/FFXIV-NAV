@@ -207,7 +207,7 @@ public sealed partial class TerritoryNavigation
             $"pushed {route.Stats.Pushed}{(route.Stats.NodeLimitHit ? ", node limit" : "")}");
         if (!route.Found) return [];
 
-        var waypoints = approvedWalk ?? GroundRoute.FromWalk(route, snapshot);
+        var waypoints = approvedWalk ?? AllowedWalk(route, snapshot, from, to);
         if (!query.PathCrossesExitRange(waypoints, to))
             return request.Precise || request.Goal == WalkGoal.AvoidCircle ? waypoints :
                 RoundWalk(waypoints, snapshot, from, to, blocked, cancel);
@@ -226,6 +226,17 @@ public sealed partial class TerritoryNavigation
         (Vector2[], float, float, string)? CrossedRange(WalkRoute candidate) => CrossedExitRange(candidate) ??
             (query.UnwantedRide(approvedWalk!, to) is { } box
                 ? (box.Footprint(0.75f), box.Bounds.Min.Y, box.Bounds.Max.Y, $"ride range {box.Id:X}") : null);
+    }
+
+    /// <summary>The route with room around corners, unless only the narrow one stays out of zone exits and forbidden areas.</summary>
+    private GroundRoute AllowedWalk(in WalkRoute route, MeshSnapshot snapshot, Vector3 from, Vector3 to, int extraCapacity = 0)
+    {
+        var wide = GroundRoute.FromWalk(route, snapshot, extraCapacity);
+        if (route.Narrow is not { } narrow || Allowed(wide)) return wide;
+        var other = GroundRoute.FromWalk(route with { Points = narrow.Points, Transfers = narrow.Transfers }, snapshot, extraCapacity);
+        return Allowed(other) ? other : wide;
+
+        bool Allowed(GroundRoute path) => Query?.PathCrossesExitRange(path, to) != true && !Blocked(from, path, false);
     }
 
     private GroundRoute RoundWalk(GroundRoute path, MeshSnapshot snapshot, Vector3 from, Vector3 to,
@@ -287,7 +298,7 @@ public sealed partial class TerritoryNavigation
                 ? GroundRoutes.FindWalk(snapshot.World, snapshot.Locator, search, from, roof, ChangedColliderAreas(), cancel)
                 : GroundRoutes.FindWalk(snapshot.World, snapshot.Locator, search, roof, to, ChangedColliderAreas(), cancel);
             ReturnSearch(search);
-            var route = GroundRoute.FromWalk(walk, snapshot, volume.Count + 1);
+            var route = AllowedWalk(walk, snapshot, down ? from : roof, down ? roof : to, volume.Count + 1);
             route.Snapshot = snapshot;
             var crosses = walk.Found && query.PathCrossesExitRange(route, down ? roof : to);
             (land, landInfo) = (walk.Found && !crosses ? route : [],

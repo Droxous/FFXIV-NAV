@@ -114,6 +114,50 @@ public sealed class RouteSpaceTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Still_goes_around_something_when_the_goal_is_inside_a_wall()
+    {
+        // The last steps to such a goal are off the mesh, which is no reason to give up the detour.
+        var post = new Block(29.9f, 30.1f, 17.9f, 18.1f);
+        var scene = new TestScene([new(28.5f, 31.5f, 28.5f, 31.5f)], post);
+        var (from, beside, goal) = (At(30, 10), At(30, 27.9f), At(30, 30));
+        var plans = 0;
+        var route = RouteCheck.Plan([], circles => { plans++; return (Vector3[])[.. scene.Route(from, beside, circles)!, goal]; },
+            r => Check(scene, from, r))!;
+        Assert.Null(Check(scene, from, route));
+        Assert.Equal(2, plans);
+        Assert.True(Follow(scene, from, beside, route[..^1]).Space >= 0);
+    }
+
+    [Fact]
+    public void Keeps_the_best_detour_when_the_goal_cannot_be_reached_freely()
+    {
+        // A post on the way, and later a door that is really shut.
+        var scene = new TestScene(Door(1.6f), new Block(24.9f, 25.1f, 16.6f, 17.4f), new Block(30.4f, 31.2f, 20, 21));
+        var (from, to) = (At(20, 15), At(40, 26));
+        var first = Check(scene, from, scene.Route(from, to)!)!.Value;
+        var best = Check(scene, from, RouteCheck.Plan([], circles => scene.Route(from, to, circles), r => Check(scene, from, r))!)!.Value;
+        output.WriteLine($"first hit at {first.Position}, then at {best.Position}");
+        Assert.True(best.Left < first.Left - 3);
+    }
+
+    [Fact]
+    public void Leaves_the_end_alone_when_a_jump_follows()
+    {
+        var scene = new TestScene([new(31.2f, 40, 20, 40)]);
+        Vector3[] points = [At(20, 10), At(30.6f, 30)];
+        var (free, kept) = (points, points);
+        PathTransfer[]? none = null;
+        Assert.True(RouteRoom.Widen(ref free, ref none, scene.Locator));
+        RouteRoom.Widen(ref kept, ref none, scene.Locator, RouteRoom.Ends.Takeoff);
+        // The last 3 yalms still lead straight to the takeoff.
+        var (a, b) = (kept[^2], kept[^1]);
+        Assert.Equal(points[1], b);
+        Assert.True(Vector3.Distance(a, b) >= 2.9f);
+        var straight = Vector3.Normalize(points[1] - points[0]);
+        Assert.True(Vector3.Dot(Vector3.Normalize(b - a), straight) > 0.999f);
+    }
+
+    [Fact]
     public void Keeps_the_route_when_there_is_no_way_around()
     {
         var scene = new TestScene(Door(1.6f), new Block(30.4f, 31.2f, 20, 21));
@@ -188,6 +232,8 @@ public sealed class RouteSpaceTests(ITestOutputHelper output)
         var each = Stopwatch.GetElapsedTime(started).TotalMilliseconds / 20;
         output.WriteLine($"{each:F1} ms, space {before.Space:F2} -> {after.Space:F2}, length {before.Length:F1} -> {after.Length:F1}");
         Assert.True(after.Space >= before.Space);
+        var route = scene.Route(from, to)!;
+        Assert.DoesNotContain(route.Zip(route.Skip(1)), pair => pair.First == pair.Second);
         // Far above what it takes, so a busy computer does not fail the test.
         Assert.InRange(each, 0, 60);
     }

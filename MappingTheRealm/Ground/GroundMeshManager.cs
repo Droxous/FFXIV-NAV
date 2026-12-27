@@ -595,6 +595,7 @@ public sealed partial class GroundMeshManager : IDisposable
                 if (failed) failedKey = s.NavmeshKey;
                 session = null;
                 current = null;
+                routeCollision?.Clear();
             }
         }
         s.Signal.Set();
