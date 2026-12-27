@@ -1,4 +1,5 @@
 using MappingTheRealm.Ground;
+using MappingTheRealm.Runtime;
 using MappingTheRealm.Navigation.Movement;
 using MappingTheRealm.Navigation.Terrain;
 using MappingTheRealm.WorldTravel.GameInterop;
@@ -130,9 +131,10 @@ public sealed partial class TerritoryNavigation
             var sprintReady = GroundMovement.SprintReady();
             var canWait = !sprintReady && (GroundMovement.SprintCooldown() > 0 || GroundMovement.Live.RunSpeed >= 7.8f);
             rideAround |= TravelPlayer.Mounted;
+            var avoided = FailedJumps;
             if (ActiveVistaCrossing?.Goal != to && TravelPlayer.RideSpeed is { } mountSpeed)
             {
-                var ride = await RunExclusive(load, new GroundRouteQuery(this, from, to, false, null, excludedSnapshot, excluded, excluded, mountSpeed).Execute,
+                var ride = await RunExclusive(load, new GroundRouteQuery(this, from, to, false, null, excludedSnapshot, excluded, excluded, avoided.Wide, mountSpeed).Execute,
                     cancel).ConfigureAwait(false);
                 load!.Token.ThrowIfCancellationRequested();
                 if (ride.Count > 0) return ride;
@@ -144,7 +146,7 @@ public sealed partial class TerritoryNavigation
                 if (walk.Count > 0) return walk;
                 LogInfo("Mounted detour unavailable, checking ground transfers");
             }
-            var attempt = new GroundRouteQuery(this, from, to, sprintReady, null, excludedSnapshot, excluded, excluded);
+            var attempt = new GroundRouteQuery(this, from, to, sprintReady, null, excludedSnapshot, excluded, excluded, avoided.Wide);
             var route = await RunExclusive(load, attempt.Execute, cancel).ConfigureAwait(false);
             load!.Token.ThrowIfCancellationRequested();
             if (route.Count > 0)
@@ -154,7 +156,7 @@ public sealed partial class TerritoryNavigation
             }
             if (canWait)
             {
-                attempt = new GroundRouteQuery(this, from, to, true, null, excludedSnapshot, excluded, excluded);
+                attempt = new GroundRouteQuery(this, from, to, true, null, excludedSnapshot, excluded, excluded, avoided.Wide);
                 route = await RunExclusive(load, attempt.Execute, cancel).ConfigureAwait(false);
                 load.Token.ThrowIfCancellationRequested();
                 if (route.Count > 0)
@@ -164,15 +166,20 @@ public sealed partial class TerritoryNavigation
                     return route;
                 }
             }
-            if (retryFailedTransfer && excluded is { Length: > 0 })
+            // Without another way: first jumps next to those that failed, then even those.
+            var repeats = retryFailedTransfer && excluded is { Length: > 0 };
+            List<(FailedTransfer[]? Excluded, AvoidedJumps Avoided)> retries = [];
+            if (avoided.HasExact) retries.Add((excluded, avoided.Exact));
+            if (repeats || avoided.HasLastResort) retries.Add((repeats ? exhausted : excluded, avoided.Paused));
+            foreach (var retry in retries)
             {
-                attempt = new GroundRouteQuery(this, from, to, sprintReady || canWait, null, excludedSnapshot, exhausted, excluded);
+                attempt = new GroundRouteQuery(this, from, to, sprintReady || canWait, null, excludedSnapshot, retry.Excluded, excluded, retry.Avoided);
                 route = await RunExclusive(load, attempt.Execute, cancel).ConfigureAwait(false);
                 load.Token.ThrowIfCancellationRequested();
                 if (route.Count > 0)
                 {
                     if (canWait && route is GroundRoute last) last.SprintIsLastResort = true;
-                    LogInfo($"Own ground route found after retry with {exhausted?.Length ?? 0} exhausted transfers excluded");
+                    LogInfo($"Own ground route found after retry with {retry.Excluded?.Length ?? 0} failed transfers excluded");
                     return route;
                 }
             }
@@ -189,7 +196,7 @@ public sealed partial class TerritoryNavigation
     }
 
     private sealed class GroundRouteQuery(TerritoryNavigation manager, Vector3 from, Vector3 to, bool sprintReady, GroundPreviewReport? report,
-        MeshSnapshot? excludedSnapshot, FailedTransfer[]? excluded, FailedTransfer[]? failedForRest, float? rideSpeed = null)
+        MeshSnapshot? excludedSnapshot, FailedTransfer[]? excluded, FailedTransfer[]? failedForRest, AvoidedJumps? avoided = null, float? rideSpeed = null)
     {
         internal MeshSnapshot? MissingGoal { get; private set; }
 
@@ -288,6 +295,7 @@ public sealed partial class TerritoryNavigation
 
             RouteResult Find(MappingTheRealm.Ground.NavWorld world, MappingTheRealm.Ground.PointLocator locator)
             {
+                avoided?.AddIds(rejected ??= [], world);
                 if (rideSpeed.HasValue)
                     return GroundRoutes.FindRide(world, locator, GroundRoutes.NewSearch(), from, to, blocked,
                         scene.Ground!.Collision, GroundTiles.Body, physics, rates!, rejected, maxDrop, cancel);
@@ -300,7 +308,7 @@ public sealed partial class TerritoryNavigation
                 var search = manager.TakeSearch();
                 var found = GroundRoutes.FindDestination(world, locator, from, to, blocked, jumps,
                     scene.Ground!.Collision, GroundTiles.Body, physics, rates!, rejected, maxDrop,
-                    fromRest, sprintReady, cancel, scene.Ground.CollisionVersion, search);
+                    fromRest, sprintReady, cancel, scene.Ground.CollisionVersion, search, avoided);
                 if (ReferenceEquals(world, snapshot.World)) manager.ReturnSearch(search);
                 if (found.Found) return found;
                 if (vistaWalk && crossing != null && ReferenceEquals(crossing.Source, world) &&
@@ -313,14 +321,14 @@ public sealed partial class TerritoryNavigation
                     return found;
                 }
                 var rescue = GroundRoutes.FindRescue(world, locator, GroundRoutes.NewSearch(), from, to,
-                    blocked, scene.Ground!.Collision, GroundTiles.Body, physics, rates!, cancel, maxDrop, fromRest, sprintReady, rejected);
+                    blocked, scene.Ground!.Collision, GroundTiles.Body, physics, rates!, cancel, maxDrop, fromRest, sprintReady, rejected, avoided);
                 LogInfo($"Ground rescue: {rescue.Reason}, {rescue.Points.Length} points, {rescue.Length:F2} m, " +
                     $"{rescue.Transfers.Length} transfers");
                 if (!rescue.Found && found.Reason == "no path")
                 {
                     RouteResult? Chain(bool climb) => GroundRoutes.FindJumpChain(world, locator, GroundRoutes.NewSearch(), from, to, blocked,
                         scene.Ground!.Collision, GroundTiles.Body, physics, rates!, rejected, maxDrop, fromRest,
-                        sprintReady, cancel, scene.Ground.CollisionVersion, climb);
+                        sprintReady, cancel, scene.Ground.CollisionVersion, climb, avoided);
                     var result = Chain(false);
                     if (result == null && manager.VistaTargets is { Length: > 0 } targets && to == targets[0])
                         result = Chain(true);

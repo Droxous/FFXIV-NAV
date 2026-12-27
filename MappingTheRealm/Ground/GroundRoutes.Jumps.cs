@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using MappingTheRealm.Geometry;
 using MappingTheRealm.Ground;
+using MappingTheRealm.Runtime;
 using MappingTheRealm.Ground.Search;
 using MappingTheRealm.Transfers;
 
@@ -33,9 +34,11 @@ public static partial class GroundRoutes
         IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, Func<Aabb, BodyQueries?> collision, BodyParams body,
         JumpPhysics physics, float[] rates, bool sprintReady, float maxDrop, Func<object?>? collisionVersion,
         bool[]? allowedSources, IReadOnlySet<(int, int)>? excluded, IReadOnlySet<(int, int)>? fromRest, CancellationToken cancel,
-        bool automatic = true)
+        bool automatic = true, AvoidedJumps? avoided = null)
     {
         var watch = Stopwatch.StartNew();
+        // Only then the result differs from the one that is kept for all queries.
+        if (avoided?.LandsAt(target) != true) avoided = null;
         var start = locator.Locate(from, 2f);
         if (start == PolyRef.None && !locator.Nearest(from, new(2, 2), 3, out start, out from))
             return new(false, "start off mesh", [], 0, default, [], [], 0);
@@ -113,7 +116,7 @@ public static partial class GroundRoutes
             }
         var count = Math.Min(16, pieces.Count);
         var cached = new (object? Version, BodyQueries? Queries)[count];
-        var jumps = collisionVersion == null ? null : PointJumps.GetOrCreateValue(world);
+        var jumps = collisionVersion == null || avoided != null ? null : PointJumps.GetOrCreateValue(world);
         var noRoute = false;
         var nodeLimitHit = false;
         for (var pass = 0; pass < (sprint ? 4 : 2); pass++)
@@ -150,7 +153,7 @@ public static partial class GroundRoutes
                 }
                 if (!reuse)
                 {
-                    var generator = new TransferGenerator(queries!, body, jumpPhysics);
+                    var generator = new TransferGenerator(queries!, body, jumpPhysics) { Avoided = avoided ?? AvoidedJumps.None };
                     (Vector3 Takeoff, long Poly, JumpPlan Plan)? Try(List<long> polygons) =>
                         generator.JumpTo(world, locator, polygons, target, deep ? 0.2f : 0.5f, rates,
                             key.Chain ? 48 : 3000, key.RunningOnly, cancel, deep);
@@ -257,7 +260,7 @@ public static partial class GroundRoutes
         IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, Func<Aabb, BodyQueries?> collision, BodyParams body,
         JumpPhysics physics, float[] rates, IReadOnlySet<(int, int)>? excluded,
         float maxDrop, IReadOnlySet<(int, int)>? fromRest, bool sprintReady, CancellationToken cancel, Func<object?>? collisionVersion = null,
-        bool climb = false)
+        bool climb = false, AvoidedJumps? avoided = null)
     {
         if (!LocateStart(locator, ref from, out var start))
             return null;
@@ -344,7 +347,7 @@ public static partial class GroundRoutes
                 continue;
             if (++attempts > 24) break;
             var leg = FindPointJump(world, locator, search, item.Prefix?.Points[^1] ?? from, item.Point, blocked,
-                collision, body, physics, rates, sprintReady, maxDrop, collisionVersion, item.Sources, excluded, fromRest, cancel);
+                collision, body, physics, rates, sprintReady, maxDrop, collisionVersion, item.Sources, excluded, fromRest, cancel, avoided: avoided);
             if (!leg.Found) continue;
             var path = item.Prefix is { } prefix ? Join(prefix, leg) : leg;
             var tail = FindRoute(world, locator, search, item.Point, to, blocked, true, collision, body,
@@ -375,7 +378,8 @@ public static partial class GroundRoutes
     }
 
     internal static RouteResult? FindWalkOffs(NavWorld world, PointLocator locator, Func<Aabb, BodyQueries?> collision,
-        Vector3 from, Vector3 goal, IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, float maxDrop, CancellationToken cancel)
+        Vector3 from, Vector3 goal, IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, float maxDrop, CancellationToken cancel,
+        AvoidedJumps? avoided = null)
     {
         var physics = new JumpPhysics();
         var delta = from - goal;
@@ -527,7 +531,7 @@ public static partial class GroundRoutes
                 Vector3.DistanceSquared(fall.Landing, end) > 0.15f * 0.15f) return null;
             int next = reach.PieceOf(poly);
             if (next != destination && (remaining == 1 || visited.Contains(next) || end.Y - goal.Y > maxDrop + 1)) return null;
-            if (CrossesChange(p, end, blocked) || !Stable(p, dir, end, next, speed, out var depth)) return null;
+            if (CrossesChange(p, end, blocked) || avoided?.Contains(p, end) == true || !Stable(p, dir, end, next, speed, out var depth)) return null;
             var walk = FindRoute(world, locator, NewSearch(), origin, p, blocked, false, null, null, null, null, cancel,
                 keep: RouteRoom.Ends.Both);
             if (!walk.Found || walk.Transfers.Length > 0 || Vector3.DistanceSquared(walk.Points[^1], p) > 0.01f) return null;
@@ -574,7 +578,7 @@ public static partial class GroundRoutes
         IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, Func<Aabb, BodyQueries?> collision,
         BodyParams body, JumpPhysics physics, float[] rates, CancellationToken cancel, float maxDrop = 9f,
         IReadOnlySet<(int Tile, int Index)>? fromRest = null, bool sprintReady = false,
-        IReadOnlySet<(int Tile, int Index)>? excluded = null)
+        IReadOnlySet<(int Tile, int Index)>? excluded = null, AvoidedJumps? avoided = null)
     {
         var depth = Math.Min(maxDrop, Math.Max(30, from.Y - to.Y + 4));
         var reach = Math.Max(14, physics.RunSpeed * physics.FallTime(physics.JumpSpeed, -depth) + 2);
@@ -589,7 +593,7 @@ public static partial class GroundRoutes
         foreach (var option in options)
         {
             cancel.ThrowIfCancellationRequested();
-            if (locator.Locate(option.Landing, 0.5f) == PolyRef.None)
+            if (locator.Locate(option.Landing, 0.5f) == PolyRef.None || avoided?.Contains(option.Takeoff, option.Landing) == true)
                 continue;
             if (checks == 8)
                 break;

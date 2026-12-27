@@ -5,6 +5,11 @@ namespace MappingTheRealm.Runtime;
 /// <summary>An area around a place where the character got stuck.</summary>
 public readonly record struct StuckCircle(Vector3 Center, float Radius);
 
+/// <summary>A place where the character got stuck, as it is saved.</summary>
+/// <param name="Level">How far back it went the last time, from 1.</param>
+/// <param name="Times">How often it got stuck there.</param>
+public sealed record StuckPlace(uint Zone, Vector3[] Centers, int Level, int Times, DateTime Last);
+
 /// <summary>
 /// Counts how often the character got stuck in each place, across moves. Every time at the same place it should
 /// go back farther and pass with more room.
@@ -16,14 +21,30 @@ public sealed class StuckSpots
     private const float SamePlace = 3f;
     private const float SameFloor = 3f;
     private const int MaxPerMove = 12;
-    public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
+    private const int MostPerZone = 40;
+    /// <summary>After this long, getting stuck in the same place counts as a new problem there.</summary>
+    public static readonly TimeSpan Recent = TimeSpan.FromMinutes(10);
+
+    // Getting through a place: from one side to the other, over the point where it did not go on.
+    private const float Edge = 1.5f;
+    private const float Middle = 0.5f;
+    private const float Across = 2f;
+
+    private sealed class Center(Vector3 position)
+    {
+        internal readonly Vector3 Position = position;
+        internal Vector3? Entered;
+        internal bool Touched, Stuck;
+        internal void Leave() => (Entered, Touched, Stuck) = (null, false, false);
+    }
 
     private sealed class Spot(uint zone)
     {
         internal readonly uint Zone = zone;
-        internal readonly List<Vector3> Centers = [];
+        internal readonly List<Center> Centers = [];
         internal int Count;
-        internal long Move;
+        internal int Times;
+        internal long Move = -1;
         internal DateTime LastHit;
         internal (float Back, float Radius) Level => Levels[Math.Min(Count, Levels.Length) - 1];
     }
@@ -32,6 +53,10 @@ public sealed class StuckSpots
     private long currentMove;
     private int triesThisMove;
     private Spot? latest;
+    private uint walkedZone;
+
+    public int Count => spots.Count;
+    public int CountIn(uint zone) => spots.Count(s => s.Zone == zone);
 
     /// <summary>The place where the character got stuck last.</summary>
     public StuckCircle[] Latest => latest == null ? [] : Circles(latest);
@@ -51,20 +76,27 @@ public sealed class StuckSpots
             heading = Vector2.Normalize(heading) * ObstacleAhead;
             center += new Vector3(heading.X, 0, heading.Y);
         }
-        var spot = spots.Find(s => s.Zone == zone && s.Centers.Exists(c => MathF.Abs(c.Y - center.Y) <= SameFloor &&
-            WalkedTrail.Horizontal(c, center) <= MathF.Max(SamePlace, s.Level.Radius + 1.5f)));
-        if (spot == null) spots.Add(spot = new(zone));
+        var spot = spots.Find(s => s.Zone == zone && s.Centers.Exists(c => MathF.Abs(c.Position.Y - center.Y) <= SameFloor &&
+            WalkedTrail.Horizontal(c.Position, center) <= MathF.Max(SamePlace, s.Level.Radius + 1.5f)));
+        if (spot == null)
+        {
+            if (CountIn(zone) >= MostPerZone) spots.Remove(spots.Where(s => s.Zone == zone).MinBy(s => s.LastHit)!);
+            spots.Add(spot = new(zone));
+        }
+        else if (now - spot.LastHit > Recent) spot.Count = 1;
 
         var giveUp = ++triesThisMove > MaxPerMove || spot.Count >= Levels.Length && spot.Move == move;
         spot.Count++;
+        spot.Times++;
         spot.Move = move;
         spot.LastHit = now;
         latest = spot;
-        if (!spot.Centers.Exists(c => WalkedTrail.Horizontal(c, center) < 0.5f))
+        if (!spot.Centers.Exists(c => WalkedTrail.Horizontal(c.Position, center) < 0.5f))
         {
-            spot.Centers.Add(center);
+            spot.Centers.Add(new(center));
             if (spot.Centers.Count > Levels.Length) spot.Centers.RemoveAt(0);
         }
+        foreach (var c in spot.Centers) c.Stuck = true;
         return giveUp ? null : spot.Level.Back;
     }
 
@@ -75,7 +107,69 @@ public sealed class StuckSpots
         return [.. spots.Where(s => s.Zone == zone).SelectMany(Circles)];
     }
 
-    private static StuckCircle[] Circles(Spot spot) => [.. spot.Centers.Select(c => new StuckCircle(c, spot.Level.Radius))];
+    /// <summary>Follows the character on foot, and forgets a place it gets straight through.</summary>
+    /// <returns>Whether it forgot one.</returns>
+    public bool Walked(uint zone, Vector3 position)
+    {
+        if (zone != walkedZone)
+        {
+            walkedZone = zone;
+            foreach (var spot in spots)
+                foreach (var center in spot.Centers) center.Leave();
+        }
+        var forgot = false;
+        foreach (var spot in spots)
+            if (spot.Zone == zone) forgot |= spot.Centers.RemoveAll(c => Through(c, position)) > 0;
+        if (forgot) spots.RemoveAll(s => s.Centers.Count == 0);
+        return forgot;
+    }
 
-    private void Expire(DateTime now) => spots.RemoveAll(s => now - s.LastHit > Lifetime);
+    private static bool Through(Center center, Vector3 position)
+    {
+        var distance = WalkedTrail.Horizontal(center.Position, position);
+        var sameFloor = MathF.Abs(center.Position.Y - position.Y) <= SameFloor;
+        if (sameFloor && distance <= Edge)
+        {
+            center.Entered ??= position;
+            center.Touched |= distance < Middle;
+            return false;
+        }
+        var through = sameFloor && center is { Touched: true, Stuck: false, Entered: { } entered } &&
+            WalkedTrail.Horizontal(entered, position) >= Across;
+        center.Leave();
+        return through;
+    }
+
+    public void Clear(uint? zone = null)
+    {
+        spots.RemoveAll(s => zone == null || s.Zone == zone);
+        if (latest != null && !spots.Contains(latest)) latest = null;
+    }
+
+    internal StuckPlace[] Save(DateTime now)
+    {
+        Expire(now);
+        return [.. spots.Select(s => new StuckPlace(s.Zone, [.. s.Centers.Select(c => c.Position)], Math.Min(s.Count, Levels.Length), s.Times, s.LastHit))];
+    }
+
+    internal void Load(IEnumerable<StuckPlace> places, DateTime now)
+    {
+        Clear();
+        foreach (var place in places)
+        {
+            var spot = new Spot(place.Zone)
+            {
+                Count = Math.Clamp(place.Level, 1, Levels.Length),
+                Times = Math.Max(1, place.Times),
+                LastHit = TroubleMemory.NotLater(place.Last, now)
+            };
+            spot.Centers.AddRange(place.Centers.Take(Levels.Length).Select(c => new Center(c)));
+            spots.Add(spot);
+        }
+        Expire(now);
+    }
+
+    private static StuckCircle[] Circles(Spot spot) => [.. spot.Centers.Select(c => new StuckCircle(c.Position, spot.Level.Radius))];
+
+    private void Expire(DateTime now) => spots.RemoveAll(s => now - s.LastHit > TroubleMemory.Lifetime(s.Times));
 }

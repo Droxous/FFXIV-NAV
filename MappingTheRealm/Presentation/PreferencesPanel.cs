@@ -66,6 +66,19 @@ internal sealed class PreferencesPanel(NavigationSession session, DestinationSea
         if (Config.MeshFolder.Length > 0) ImGui.TextWrapped(Config.MeshFolder);
     }
 
+    /// <summary>The places and jumps that routes avoid because something went wrong there.</summary>
+    internal void DrawTrouble(uint territory)
+    {
+        var (here, all) = (session.Trouble.CountIn(territory), session.Trouble.Count);
+        TravelUI.UiWidgets.ValueRow(T("Remembered trouble spots"), $"{here} {T("in this zone")}, {all} {T("in total")}",
+            "Places where the character got stuck and jumps that failed. Routes avoid them while there is another way. They expire after 1 to 30 days.");
+        using (ImRaii.Disabled(here == 0))
+            if (ImGui.Button(T("Clear this zone"))) session.Follower.ForgetTrouble(territory);
+        ImGui.SameLine();
+        using (ImRaii.Disabled(all == 0))
+            if (ImGui.Button(T("Clear all"))) session.Follower.ForgetTrouble(null);
+    }
+
     internal void DrawShortcuts()
     {
         ImGui.TextWrapped(T("Select an action, then press Ctrl, Shift or Alt with a letter or digit. Escape cancels."));

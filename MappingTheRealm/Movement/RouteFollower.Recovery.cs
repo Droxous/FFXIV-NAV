@@ -16,10 +16,14 @@ public sealed partial class RouteFollower
 
     private readonly StuckDetector stuck = new();
     private readonly WalkedTrail trail = new();
-    private readonly StuckSpots spots = new();
+    private readonly TroubleMemory memory;
+    private StuckSpots spots => memory.Places;
     private BackWalk? back;
     private long moveId;
     private long triedAt;
+    // Index of the last takeoff in the route that it left without reaching the landing yet.
+    private int leftAt = -1;
+    private Vector3 position;
     private (uint Territory, long At) circlesFor;
 
     /// <summary>The character walked back from where the given route got stuck and needs a new one.</summary>
@@ -45,16 +49,68 @@ public sealed partial class RouteFollower
 
     private void RecordTrail(in MotionFrame frame)
     {
-        var territory = Svc.ClientState.TerritoryType;
-        if (territory != circlesFor.Territory) trail.Clear();
-        if (territory != circlesFor.Territory || frame.Timestamp - circlesFor.At > CircleRefreshMs) RefreshStuckCircles(frame.Timestamp);
-        trail.Observe(frame.Position, frame.Seconds, OnGround && !frame.Jumping);
+        var zone = Svc.ClientState.TerritoryType;
+        if (zone != circlesFor.Territory) trail.Clear();
+        if (zone != circlesFor.Territory || frame.Timestamp - circlesFor.At > CircleRefreshMs) RefreshStuckCircles(frame.Timestamp);
+        position = frame.Position;
+        var walking = OnGround && !frame.Jumping;
+        trail.Observe(frame.Position, frame.Seconds, walking);
+        if (!walking || !spots.Walked(zone, frame.Position)) return;
+        Svc.Log.Information("Got through a place at {Position} where it was stuck before, forgetting it", frame.Position);
+        SaveMemory();
+    }
+
+    private void SaveMemory()
+    {
+        memory.Save(DateTime.UtcNow);
+        RefreshStuckCircles(circlesFor.At);
+    }
+
+    internal void ForgetTrouble(uint? zone)
+    {
+        memory.Clear(zone);
+        SaveMemory();
+    }
+
+    /// <summary>Follows which jumps of the route worked, before it goes on by some points.</summary>
+    private void NoteJumps(int count)
+    {
+        for (var i = route.Index; i < route.Index + count; i++)
+        {
+            if (i > leftAt + 2) leftAt = -1;
+            if (leftAt >= 0 && leftAt == i - 1)
+            {
+                var (takeoff, landing) = (route.Source[i - 1].Position, route.Source[i].Position);
+                if (MathF.Abs(position.Y - landing.Y) <= 1.5f && FailedJumps.Reached(takeoff, landing, position))
+                {
+                    leftAt = -1;
+                    if (memory.Jumps.Worked(circlesFor.Territory, takeoff, landing)) SaveMemory();
+                }
+            }
+            if (i + 1 < route.Source.Count && route.Source[i].Transfer is { Kind: not Ground.TransferKind.Link }) leftAt = i;
+        }
+    }
+
+    /// <summary>Remembers a jump that failed, by default the one that the character just made.</summary>
+    private void RememberFailedJump(GroundTransfer? failed)
+    {
+        // Someone or something else decided where it went.
+        if (!MovementAllowed || driver.UserInput || Held || Svc.Condition[ConditionFlag.InCombat]) return;
+        var index = failed != null ? route.Source.FindIndex(w => ReferenceEquals(w.Transfer, failed))
+            : activeWalkOff != null ? route.Index : leftAt;
+        if (index < 0 || index + 1 >= route.Source.Count || route.Source[index].Transfer is not { Kind: not Ground.TransferKind.Link }) return;
+        var (takeoff, landing) = (route.Source[index].Position, route.Source[index + 1].Position);
+        leftAt = -1;
+        Svc.Log.Information("Remembering the failed jump from {Takeoff} to {Landing}", takeoff, landing);
+        memory.Jumps.Failed(circlesFor.Territory, takeoff, landing, DateTime.UtcNow);
+        SaveMemory();
     }
 
     private void RefreshStuckCircles(long timestamp)
     {
         circlesFor = (Svc.ClientState.TerritoryType, timestamp);
         territory.StuckCircles = spots.Active(circlesFor.Territory, DateTime.UtcNow);
+        territory.FailedJumps = memory.Jumps.Avoided(circlesFor.Territory, DateTime.UtcNow);
     }
 
     private bool CanStepBack(in MotionFrame frame) =>
@@ -98,8 +154,11 @@ public sealed partial class RouteFollower
         if (!CanStepBack(frame)) return false;
         var position = frame.Position;
         var heading = new Vector2(target.X - position.X, target.Z - position.Z);
+        // Something at the edge kept it from dropping down.
+        if (leftAt >= 0 && leftAt == route.Index - 1 && !FailedJumps.Reached(route.Source[leftAt].Position, route[0].Position, position))
+            RememberFailedJump(null);
         var distance = spots.Hit(Svc.ClientState.TerritoryType, position, heading, moveId, DateTime.UtcNow);
-        RefreshStuckCircles(frame.Timestamp);
+        SaveMemory();
         stuck.Reset();
         progress.ResetStall();
         if (distance is not { } far)
