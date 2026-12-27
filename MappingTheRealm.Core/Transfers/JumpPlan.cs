@@ -10,4 +10,8 @@ public readonly record struct JumpPlan(TransferKind Kind, float Rest, float Land
     public bool RunOff { get; init; }
     public bool LedgeJump { get; init; }
     public bool Slide { get; init; }
+    /// <summary>The part of slightly inaccurate tries that miss the landing, from 0 to 1.</summary>
+    public float Risk { get; init; }
+    /// <summary>The running speed that it was planned for, 0 when it does not matter.</summary>
+    public float Speed { get; init; }
 }

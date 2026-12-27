@@ -12,6 +12,9 @@ namespace MappingTheRealm.Navigation.Terrain;
 public static partial class GroundRoutes
 {
     public const int MaxValidations = 16;
+    private const int MaxRiskRounds = 6;
+    // What a jump that always fails would cost, in yalms.
+    private const float RiskCost = 24;
     private static readonly Vector3 ReplayMargin = new(3, 4, 3);
 
     public static ValidatedRoute FindValidated(NavWorld world, Func<Aabb, BodyQueries?> collision, BodyParams body,
@@ -107,6 +110,7 @@ public static partial class GroundRoutes
             if (path.Transfers is not { } used)
                 break;
             var before = filter.Failed.Count;
+            var risks = search.Risky?.Count ?? 0;
             foreach (var t in used)
                 if (t.Kind != TransferKind.Link && (!passed.TryGetValue((t.Tile, t.Index), out var prior) || prior.Takeoff != null) &&
                     (noFit is null || !noFit.Contains((t.Tile, t.Index))) &&
@@ -150,7 +154,10 @@ public static partial class GroundRoutes
                         }
                     }
                     else if (plan is { } fitted)
+                    {
                         passed[(t.Tile, t.Index)] = (fitted, null, landing);
+                        if (fitted.Risk > 0 && round < MaxRiskRounds) (search.Risky ??= []).TryAdd((t.Tile, t.Index), RiskCost * fitted.Risk);
+                    }
                     else
                     {
                         if (queries is null || !permissive)
@@ -167,7 +174,7 @@ public static partial class GroundRoutes
                     path = GroundPath.NotFound(path.Stats);
                 break;
             }
-            if (filter.Failed.Count == before)
+            if (filter.Failed.Count == before && (search.Risky?.Count ?? 0) == risks)
                 break;
             walking = round + 1 >= MaxValidations;
             path = !walking
@@ -205,6 +212,8 @@ public static partial class GroundRoutes
             }
             if (physics.RunSpeed >= JumpPhysics.SprintSpeed && plans[i].Kind == TransferKind.Jump)
                 plans[i] = plans[i] with { Sprint = true };
+            if (plans[i].Kind is TransferKind.Jump or TransferKind.Drop)
+                plans[i] = plans[i] with { Speed = plans[i].Sprint ? JumpPhysics.SprintSpeed : physics.RunSpeed };
         }
         if (ordinary?.Path.Found == true && (!path.Found || ordinary.UnvalidatedTransfers.Length <= (unvalidated?.Count ?? 0)))
             return ordinary;

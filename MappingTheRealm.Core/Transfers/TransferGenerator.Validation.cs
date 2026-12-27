@@ -160,7 +160,7 @@ public sealed partial class TransferGenerator
             return new(kind, 0, dropError, direction);
         }
         _ = rates[0];
-        (JumpPlan Plan, bool Bumped)? best = null;
+        List<(JumpPlan Plan, bool Bumped)> fits = [];
         foreach (var turn in FitTurns)
         {
             var turned = Rotate(direction, turn);
@@ -171,15 +171,15 @@ public sealed partial class TransferGenerator
                     continue;
                 if (variant >= 0 && k == kind && BitConverter.SingleToInt32Bits(r) == BitConverter.SingleToInt32Bits(rest))
                     continue;
-                if (Replays(k, r, takeoff, landing, turned, rates, uneven: true) is ({ } error, var bumped)
-                    && (best is not { } b || (b.Bumped && !bumped) || (b.Bumped == bumped && error < b.Plan.LandingError - 0.01f)))
-                    best = (new(k == TransferKind.SprintJump ? TransferKind.Jump : k, r, error, turned,
-                        Sprint: k == TransferKind.SprintJump), bumped);
+                if (Replays(k, r, takeoff, landing, turned, rates, uneven: true) is ({ } error, var bumped))
+                    fits.Add((new(k == TransferKind.SprintJump ? TransferKind.Jump : k, r, error, turned,
+                        Sprint: k == TransferKind.SprintJump), bumped));
             }
         }
-        if (best?.Plan is not { Kind: TransferKind.StandingJump } jump ||
+        var best = Safest(fits, takeoff, landing, rates[0]);
+        if (best is not { Kind: TransferKind.StandingJump } jump ||
             landing.Y - takeoff.Y < physics.Apex - Replay.NearMiss || body.NearestSupport(landing, Replay.NearMiss, out _))
-            return best?.Plan;
+            return best;
 
         var gap = Vector2.Distance(new(takeoff.X, takeoff.Z), new(landing.X, landing.Z));
         var launch = MathF.Min(physics.RunSpeed, gap * physics.Gravity / physics.JumpSpeed);
@@ -194,6 +194,49 @@ public sealed partial class TransferGenerator
         back += launch * MathF.Max(0, Dt - 1 / rates[0]) * 0.5f;
         return Ground(takeoff, jump.Direction, -back) is { } stop && body.Clear(stop) && body.SweepClear(stop, takeoff)
             ? jump with { StandingDistance = back } : jump;
+    }
+
+    /// <summary>The most accurate way that still works when the character is a little off, or the one that fails the least.</summary>
+    private JumpPlan? Safest(List<(JumpPlan Plan, bool Bumped)> fits, Vector3 takeoff, Vector3 landing, float rate)
+    {
+        JumpPlan? best = null;
+        var tried = 0;
+        // Keeps the order for ways that are equally accurate.
+        foreach (var (plan, _) in fits.OrderBy(f => f.Bumped).ThenBy(f => MathF.Round(f.Plan.LandingError / 0.02f)))
+        {
+            var risk = Risk(plan, takeoff, landing, rate);
+            if (best is not { } b || risk < b.Risk - 0.01f) best = plan with { Risk = risk };
+            if (risk == 0 || ++tried == MostRisksTried) break;
+        }
+        return best;
+    }
+
+    private const int MostRisksTried = 6;
+    private const float SideError = 0.12f;
+    private const float StandingError = 0.08f;
+
+    /// <summary>
+    /// The part of slightly inaccurate tries that miss the landing. The press comes up to half a frame early or late,
+    /// and the character does not run exactly over the takeoff.
+    /// </summary>
+    public float Risk(JumpPlan plan, Vector3 takeoff, Vector3 landing, float rate)
+    {
+        var kind = plan is { Kind: TransferKind.Jump, Sprint: true } ? TransferKind.SprintJump : plan.Kind;
+        if (kind is TransferKind.Drop or TransferKind.Link) return 0;
+        var speed = kind switch { TransferKind.WalkJump => WalkSpeed, TransferKind.SprintJump => JumpPhysics.SprintSpeed, _ => physics.RunSpeed };
+        var (along, side) = kind == TransferKind.StandingJump ? (StandingError, StandingError) : (speed / rate / 2, SideError);
+        var ahead = new Vector3(plan.Direction.X, 0, plan.Direction.Y);
+        var across = new Vector3(-ahead.Z, 0, ahead.X);
+        var (tries, missed) = (0, 0);
+        foreach (var (a, s) in (ReadOnlySpan<(int, int)>)[(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1)])
+        {
+            if (Simulate(ActiveReplay, kind, takeoff + ahead * (a * along) + across * (s * side), plan.Direction, 1 / rate, DepthReserve,
+                    plan.Rest, goal: landing) is not { } result) continue;
+            tries++;
+            if (result.Outcome != ReplayOutcome.Landed || MathF.Abs(result.Landing.Y - landing.Y) > 0.5f ||
+                Vector3.Distance(result.Landing, landing) > LandingTolerance + 0.3f || trace.LeavesSolid(result.Landing)) missed++;
+        }
+        return tries == 0 ? 0 : (float)missed / tries;
     }
 
     private float? Error(TransferKind kind, float rest, Vector3 takeoff, Vector3 landing, Vector2 direction, float[] rates, bool uneven = false,

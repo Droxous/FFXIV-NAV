@@ -76,7 +76,9 @@ public sealed partial class PolyanyaSearch
         var cost = transfers.Cost[index];
         if (transfers.Kind[index] == TransferKind.Link) return cost;
         if (AvoidHeavyDrops) cost += HeavyDrop.Cost(transfers.Takeoff[index].Y - transfers.Landing[index].Y);
-        return Proven?.Contains((tile, index)) == false ? cost + Untried : cost;
+        if (Proven?.Contains((tile, index)) == true) return cost;
+        if (Risky?.TryGetValue((tile, index), out var risk) == true) cost += risk;
+        return Proven != null ? cost + Untried : cost;
     }
 
     private double ToGoal(double distance) => Math.Max(0, distance - goalRadius);

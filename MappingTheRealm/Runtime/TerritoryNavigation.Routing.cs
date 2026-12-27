@@ -30,6 +30,7 @@ public sealed partial class TerritoryNavigation
     {
         // Those belong to one mesh.
         search.Proven = null;
+        search.Risky = null;
         if (search.NodeCapacity <= 262_144)
             spareSearch = search;
     }

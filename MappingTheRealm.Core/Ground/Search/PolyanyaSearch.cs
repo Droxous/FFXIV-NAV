@@ -87,6 +87,9 @@ public sealed partial class PolyanyaSearch
     /// <summary>Jumps that worked before. The others cost a little more, since each one can fail. Without it all count the same.</summary>
     public IReadOnlySet<(int Tile, int Index)>? Proven { get; set; }
 
+    /// <summary>What jumps cost more, in yalms, because they only work when nothing is a little off.</summary>
+    public Dictionary<(int Tile, int Index), float>? Risky { get; set; }
+
     // In yalms. A failed jump takes about ten seconds, but only a few in a hundred fail.
     internal const float Untried = 2;
 
