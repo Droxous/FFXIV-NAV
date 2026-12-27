@@ -85,6 +85,8 @@ internal sealed partial class TravelHost : IDisposable
             shutdown.Prepend(() => Svc.Toasts.ErrorToast -= LogRouteErrorToast);
             Svc.Framework.Update += WatchCutscene;
             shutdown.Prepend(() => Svc.Framework.Update -= WatchCutscene);
+            Svc.ClientState.Logout += StopOnLogout;
+            shutdown.Prepend(() => Svc.ClientState.Logout -= StopOnLogout);
         }
         catch (Exception error)
         {
@@ -93,6 +95,14 @@ internal sealed partial class TravelHost : IDisposable
             _ = DisposeNavigatorAsync();
             throw;
         }
+    }
+
+    /// <summary>Otherwise the trip would go on with the next character. A visit to another world is not a logout.</summary>
+    private void StopOnLogout(int type, int code)
+    {
+        if (!IsPathing || WorldVisitStatus != null) return;
+        Svc.Log.Information("MappingTheRealm cancels the trip because the character logged out");
+        StopActiveRoute();
     }
 
     private void WatchCutscene(Dalamud.Plugin.Services.IFramework framework) =>
