@@ -196,6 +196,14 @@ public sealed partial class TerritoryNavigation
         public List<Waypoint> Execute(CancellationToken cancel)
         {
             var scene = new PlanningScene(manager, from, to, cancel);
+            return report is null && scene.Snapshot is { } mesh
+                ? manager.PlanAroundStuckSpots(from, to, mesh, cancel, view => Search(scene, view, cancel))
+                : Search(scene, scene.Snapshot, cancel);
+        }
+
+        /// <param name="view">The scene's mesh, possibly with some places cut out.</param>
+        private List<Waypoint> Search(PlanningScene scene, MeshSnapshot? view, CancellationToken cancel)
+        {
             var snapshot = scene.Snapshot;
             var (rejected, fromRest) = TransferRetry.ForSnapshot(snapshot, excludedSnapshot, excluded, failedForRest, LogInfo);
             LogInfo($"Excluded transfers for query: {rejected?.Count ?? 0}");
@@ -203,13 +211,13 @@ public sealed partial class TerritoryNavigation
             var blocked = manager.ChangedColliderAreas();
             var physics = new MappingTheRealm.Transfers.JumpPhysics { RunSpeed = rideSpeed ?? GroundMovement.Live.RunSpeed };
             var maxDrop = GroundMovement.Live.DropLimit;
-            if (snapshot is null)
+            if (snapshot is null || view is null)
             {
                 if (report is not null)
                     report.Route = new(false, "ground snapshot unavailable", [], 0, default, [], [], 0);
                 return [];
             }
-            var (world, locator) = (snapshot.World, snapshot.Locator);
+            var (world, locator) = (view.World, view.Locator);
             RouteResult route;
             GroundRoute? approved = null;
             (RouteResult Route, GroundRoute Path)? throughRide = null;
@@ -351,12 +359,12 @@ public sealed partial class TerritoryNavigation
                 if (area.Ground && Crosses(area,from,result))
                 {
                     if (rideSpeed.HasValue) return [];
-                    var walk = manager.PlanWithAreas(new(from,to,false,0,null,0,0,false),snapshot,cancel);
+                    var walk = manager.PlanWithAreas(new(from,to,false,0,null,0,0,false),view,cancel,avoidStuckSpots: false);
                     // Without a way on foot, an area that is only discouraged must not rule out the jumps.
                     if (walk.Count > 0 || manager.Blocked(from, result, false)) return walk;
                     break;
                 }
-            var rounded = manager.RoundWalk(result, snapshot, from, to, blocked, cancel);
+            var rounded = manager.RoundWalk(result, view, from, to, blocked, cancel);
             rounded.FurnitureVersion = scene.Ground?.Furniture?.Version;
             return rounded;
         }
