@@ -28,7 +28,7 @@ Everything else works as in MappingTheRealm: local navigation on foot, mounted a
 
 If you loaded it as a development plugin before, remove that one first.
 
-Do not run it together with MappingTheRealm: both answer the same calls from other plugins. If you did, disable MappingTheRealm, then turn Tireless Navigation off and on again. Consider disabling vnavmesh too.
+Do not run it together with MappingTheRealm: both answer the same calls from other plugins. If you did, disable MappingTheRealm. Consider disabling vnavmesh too.
 
 Zone data is built again on the first visit. To skip that, copy `pluginConfigs/MappingTheRealm/Navigation/meshcache` to `pluginConfigs/TirelessNavigation/Navigation/meshcache` while the game is closed.
 

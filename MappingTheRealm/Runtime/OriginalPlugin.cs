@@ -16,7 +16,13 @@ internal static class OriginalPlugin
     internal static bool IsLoaded(IDalamudPluginInterface dalamud) =>
         dalamud.InstalledPlugins.Any(p => p.IsLoaded && string.Equals(p.InternalName, InternalName, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Warns each time the original is found running: both answer the same IPC calls. Returns the cleanup.</summary>
+    /// <summary>The original does not run any more, and what it answered is free.</summary>
+    internal static event Action? Gone;
+
+    /// <summary>
+    /// Warns each time the original is found running: both answer the same IPC calls. Answers them again when it is gone.
+    /// Returns the cleanup.
+    /// </summary>
     internal static Action Watch(IDalamudPluginInterface dalamud)
     {
         var warned = false;
@@ -31,8 +37,22 @@ internal static class OriginalPlugin
 
         void OnPluginsChanged(IActivePluginsChangedEventArgs _) => Svc.Framework.RunOnFrameworkThread(Check);
 
+        void TakeOver()
+        {
+            if (IsLoaded(dalamud)) return;
+            IpcRegistration.Shared.Renew();
+            Gone?.Invoke();
+        }
+
         void Check()
         {
+            if (IpcRegistration.Shared.Observe(IsLoaded(dalamud)))
+            {
+                TakeOver();
+                // It may still be cleaning up.
+                Svc.Framework.RunOnTick(TakeOver, TimeSpan.FromSeconds(3));
+                if (warned) Svc.Chat.Print("Tireless Navigation: MappingTheRealm is off, other plugins are answered here again.");
+            }
             if (!IsLoaded(dalamud))
             {
                 warned = false;
@@ -40,9 +60,8 @@ internal static class OriginalPlugin
             }
             if (warned || !Svc.ClientState.IsLoggedIn) return;
             warned = true;
-            // Unloading the original also removes the shared IPC handlers, hence the restart.
             const string message = "Tireless Navigation: MappingTheRealm is running too. Both answer the same calls from other plugins, " +
-                "so movement will be unreliable. Disable MappingTheRealm, then turn Tireless Navigation off and on again.";
+                "so movement will be unreliable. Disable MappingTheRealm.";
             Svc.Log.Warning(message);
             Svc.Chat.Print(new XivChatEntry { Type = XivChatType.Urgent, Message = message });
         }

@@ -9,6 +9,9 @@ internal sealed class ShutdownPlan : IDisposable
 {
     private List<Action>? steps = [];
 
+    /// <summary>Its IPC calls have the names of the original plugin.</summary>
+    internal bool SharesEndpoints { get; init; } = true;
+
     internal void Append(Action release) => steps!.Add(release);
     internal void Prepend(Action release) => steps!.Insert(0, release);
 

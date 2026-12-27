@@ -31,7 +31,7 @@ internal static class LegacyBridge
         if (func == null || action == null)
             throw new InvalidOperationException("Cannot verify legacy IPC handlers.");
 
-        var lifetime = new ShutdownPlan();
+        var lifetime = new ShutdownPlan { SharesEndpoints = false };
         try
         {
             bind(lifetime, gate);

@@ -22,6 +22,7 @@ internal sealed class LegacyNavigationIpc(NavigationSession session) : IDisposab
         var ipc = Svc.PluginInterface;
         ipc.ActivePluginsChanged += PluginsChanged;
         Svc.ClientState.Login += Login;
+        OriginalPlugin.Gone += Login;
         Refresh();
     }
 
@@ -196,6 +197,7 @@ internal sealed class LegacyNavigationIpc(NavigationSession session) : IDisposab
     {
         Svc.PluginInterface.ActivePluginsChanged -= PluginsChanged;
         Svc.ClientState.Login -= Login;
+        OriginalPlugin.Gone -= Login;
         lock (sync)
         {
             disposed = true;
