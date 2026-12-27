@@ -9,6 +9,7 @@ namespace MappingTheRealm.Navigation;
 internal sealed class NavigationStorage : IDisposable
 {
     private readonly FileInfo settings;
+    private readonly MappingTheRealm.Runtime.SettingsFile file;
     internal MappingPluginConfiguration Shared { get; }
     internal DirectoryInfo MeshCache { get; }
     internal string TroubleFile { get; }
@@ -25,10 +26,11 @@ internal sealed class NavigationStorage : IDisposable
         TroubleFile = Path.Combine(directory.FullName, "trouble-spots.json");
         ProblemFile = Path.Combine(directory.FullName, "problems.json");
         settings = new FileInfo(Path.Combine(directory.FullName, "config.json"));
+        file = new(settings.FullName);
         try
         {
             Shared = MappingPluginConfiguration.Load(dalamud, directory);
-            if (File.Exists(settings.FullName)) NavigationSettingsFile.Load(settings, NavigationPreferences.Current);
+            if (File.Exists(settings.FullName)) NavigationSettingsFile.Load(file, settings, NavigationPreferences.Current);
             else NavigationPreferences.Current.Ground.BuildThreads = GroundPreferences.FirstInstallWorkerCount;
             if (!dalamud.IsDev) NavigationPreferences.Current.Ground.ReleaseMemoryAfterBuild = false;
             NavigationPreferences.Current.Modified += Save;
@@ -59,7 +61,7 @@ internal sealed class NavigationStorage : IDisposable
         }
     }
 
-    private void Save() => NavigationSettingsFile.Save(settings, NavigationPreferences.Current);
+    private void Save() => NavigationSettingsFile.Save(file, settings, NavigationPreferences.Current);
     public void Dispose() => NavigationPreferences.Current.Modified -= Save;
 
     internal static unsafe void UpdateCharacterSettings()
