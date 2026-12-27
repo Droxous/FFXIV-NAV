@@ -10,6 +10,9 @@ namespace MappingTheRealm.Navigation.Terrain;
 
 internal static class GroundVariants
 {
+    /// <summary>A part that never stands in the same place twice must not make the file grow without end.</summary>
+    private const int Longest = 8;
+
     internal static TileLayerReader? Open(string ground, ZoneFileHeader header)
     {
         var path = ground + "variants";
@@ -21,7 +24,7 @@ internal static class GroundVariants
     }
 
     private static bool Find(byte[] history, (int X, int Z) tile, TileFingerprint live,
-        out TileEntry entry, out ArraySegment<byte> polygons)
+        out TileEntry entry, out ArraySegment<byte> polygons, IReadOnlySet<ulong>? inMotion = null)
     {
         using var buffer = new MemoryStream(history, false);
         using var reader = new BinaryReader(buffer);
@@ -33,7 +36,7 @@ internal static class GroundVariants
             int length = reader.ReadInt32();
             if (length <= 0 || length > buffer.Length - buffer.Position)
                 throw new InvalidDataException("Invalid variant length");
-            if (TileReuse.Matches(entry.Fingerprint, live))
+            if (TileReuse.Matches(entry.Fingerprint, live, inMotion))
             {
                 polygons = new(history, (int)buffer.Position, length);
                 return true;
@@ -45,13 +48,29 @@ internal static class GroundVariants
         return false;
     }
 
+    private static ReadOnlySpan<byte> Newest(byte[] history, int count)
+    {
+        using var buffer = new MemoryStream(history, false);
+        using var reader = new BinaryReader(buffer);
+        for (; count > 0 && buffer.Position < buffer.Length; count--)
+        {
+            TileReuse.ReadEntries(buffer);
+            var length = reader.ReadInt32();
+            if (length <= 0 || length > buffer.Length - buffer.Position)
+                throw new InvalidDataException("Invalid variant length");
+            buffer.Position += length;
+        }
+        return history.AsSpan(0, (int)buffer.Position);
+    }
+
     internal static bool TryRestore(TileLayerReader layer, (int X, int Z) tile, TileFingerprint live,
-        out TileEntry entry, out NavTile? mesh, out TileReuse.WaveEntry? wave, ZoneFileHeader? waveHeader = null)
+        out TileEntry entry, out NavTile? mesh, out TileReuse.WaveEntry? wave, ZoneFileHeader? waveHeader = null,
+        IReadOnlySet<ulong>? inMotion = null)
     {
         wave = null;
         mesh = null;
         entry = default;
-        if (!layer.TryRead(tile.X, tile.Z, out _, out var raw) || !Find(raw, tile, live, out entry, out var payload))
+        if (!layer.TryRead(tile.X, tile.Z, out _, out var raw) || !Find(raw, tile, live, out entry, out var payload, inMotion))
             return false;
         using var record = new MemoryStream(raw, payload.Offset, payload.Count, false);
         using var reader = new BinaryReader(record);
@@ -141,7 +160,7 @@ internal static class GroundVariants
             record.Position = offset;
             writer.Write(checked((int)(record.Length - offset - sizeof(int))));
             record.Position = record.Length;
-            record.Write(history);
+            record.Write(Newest(history, Longest - 1));
             changed.Add(tile, record.ToArray());
         }
         if (changed.Count == 0) return;

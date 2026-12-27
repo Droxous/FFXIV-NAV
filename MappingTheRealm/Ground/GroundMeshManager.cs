@@ -20,6 +20,8 @@ public sealed record GroundScene(uint Territory, string CacheKey, ulong Hash, IR
     HashSet<ulong>? MovingGroups = null, IReadOnlyList<GroundLink>? Links = null, bool SupportsFlight = false)
 {
     internal IReadOnlyList<SoupInput> Gates { get; init; } = [];
+    /// <summary>Background parts that were moving when the scene was read.</summary>
+    internal HashSet<ulong> InMotion { get; init; } = [];
     internal bool IsDuty { get; init; }
     internal Vector3[] GateSides { get; init; } = [];
 }
@@ -155,8 +157,6 @@ public sealed partial class GroundMeshManager : IDisposable
         public bool IgnoreCache, CacheOnly;
         public volatile bool CacheMiss;
         public bool Prebuild;
-        public readonly List<(Vector2 Min, Vector2 Max)> ReuseGuards = [];
-        public readonly HashSet<ulong> GuardedKeys = [];
         public readonly (int Count, TimeSpan Pause) GcAtStart = Gc();
         public (int Count, TimeSpan Pause)? GcAtEnd;
 

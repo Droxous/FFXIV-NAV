@@ -139,8 +139,12 @@ public static class TileReuse
     }
 
     private const ulong ConditionalBit = 0x400;
+    private const float DisplacedPosition = 0.05f;
+    private const float DisplacedLinear = 0.005f;
 
-    public static bool Matches(TileFingerprint a, TileFingerprint b)
+    /// <summary>Whether a tile built with one fingerprint can be used for the other.</summary>
+    /// <param name="inMotion">Parts that move all the time. Their tiles would be out of date again right after a rebuild.</param>
+    public static bool Matches(TileFingerprint a, TileFingerprint b, IReadOnlySet<ulong>? inMotion = null)
     {
         if (a.Items is null || b.Items is null || a.Items.Length != b.Items.Length) return false;
         for (var i = 0; i < a.Items.Length; i++)
@@ -153,7 +157,11 @@ public static class TileReuse
                 x.MeshHash != y.MeshHash)
                 return false;
             if (x.Animated || y.Animated)
-                continue;
+            {
+                // A gate, bridge or lift that stands somewhere else needs a new mesh.
+                if (WithinPose(x.Transform, y.Transform, DisplacedPosition, DisplacedLinear) || inMotion?.Contains(x.Key) == true) continue;
+                return false;
+            }
             if (WithinPose(x.Transform, y.Transform, 1e-3f, 1e-4f)) continue;
             if (!WithinPose(x.Transform, y.Transform, 1e-3f, 5e-4f) ||
                 !(IsCosmicProgressGroup(x.Key) || HousingPart(x, a.Items)))
@@ -177,18 +185,6 @@ public static class TileReuse
             if (other.Key >> 32 == group && other.Source == InstanceSource.BgPart && Exterior(other.Path))
                 return true;
         return false;
-    }
-
-    public static void MovedAnimated(TileFingerprint cached, TileFingerprint live, List<(ulong Key, Matrix4x4 Cached)> moved)
-    {
-        if (cached.Items is null || live.Items is null || cached.Items.Length != live.Items.Length) return;
-        for (var i = 0; i < cached.Items.Length; i++)
-        {
-            var x = cached.Items[i];
-            var y = live.Items[i];
-            if ((x.Animated || y.Animated) && !WithinPose(y.Transform, x.Transform, 1e-3f, 1e-4f))
-                moved.Add((y.Key, x.Transform));
-        }
     }
 
     public static string Difference(FingerprintItem a, FingerprintItem b)

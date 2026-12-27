@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Runs without the game: only MappingTheRealm.Core is referenced. -->
+  <!-- Runs without the game: only MappingTheRealm.Core is referenced, and files of the plugin that don't touch the game. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>14.0</LangVersion>
@@ -15,5 +15,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MappingTheRealm.Core\MappingTheRealm.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\MappingTheRealm\Ground\GroundTiles.cs;..\MappingTheRealm\Ground\TileReuse.cs;..\MappingTheRealm\Ground\GroundVariants.cs;..\MappingTheRealm\Ground\GroundSoupAdapter.cs;..\MappingTheRealm\Ground\WalkingChange.cs;..\MappingTheRealm\Ground\PieceReach.cs;..\MappingTheRealm\Ground\GroundRoutes*.cs;..\MappingTheRealm\Movement\Waypoint.cs;..\MappingTheRealm\Movement\WaypointKind.cs" LinkBase="Plugin" />
   </ItemGroup>
 </Project>

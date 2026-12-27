@@ -24,7 +24,7 @@ public sealed partial class GroundMeshManager
         try
         {
             var previous = refresh?.LiveInputs ?? refresh?.State.Inputs;
-            var (state, colliderBaseline, settledFilePoses) = await Task.Run(() =>
+            var (state, colliderBaseline, settledFilePoses, displaced) = await Task.Run(() =>
             {
                 var readFile = SceneFiles.CacheLayoutReads(static path => Svc.Data.GetFile(path)?.Data);
                 IReadOnlyDictionary<ulong, FFXIVClientStructs.FFXIV.Client.LayoutEngine.Transform>? layoutPoses = null;
@@ -104,8 +104,10 @@ public sealed partial class GroundMeshManager
                     GateSides = definition.IsDuty ? definition.GateSides() : [],
                     Gates = gates.Colliders.Count == 0 ? [] : SceneSoup.From(new SceneExtractor(gates),
                         new Aabb(new Vector3(-1e9f), new Vector3(1e9f)), movingGroups, out _)
-                }, colliderBaseline, settledFilePoses);
+                }, colliderBaseline, settledFilePoses, displaced);
             }).ConfigureAwait(false);
+            if (displaced > 0)
+                state = state with { InMotion = await PartsInMotion(definition, navmesh) };
             var unchanged = refresh != null && previous != null && state.CacheKey == refresh.State.CacheKey &&
                 state.SupportsFlight == refresh.State.SupportsFlight && state.GateSides.SequenceEqual(refresh.State.GateSides) &&
                 (state.Links ?? []).SequenceEqual(refresh.State.Links ?? []) &&
@@ -153,28 +155,26 @@ public sealed partial class GroundMeshManager
         }
     }
 
-    private static void GuardMovedParts(Session s, TileFingerprint cached, TileFingerprint live, List<(ulong Key, Matrix4x4 Cached)> moved)
+    /// <summary>
+    /// The background parts that are somewhere else a moment later. A gate that happens to open now is among them too,
+    /// but then the check for changed colliders sees it move and updates its tiles.
+    /// </summary>
+    private static async Task<HashSet<ulong>> PartsInMotion(SceneDefinition before, TerritoryNavigation navmesh)
     {
-        moved.Clear();
-        TileReuse.MovedAnimated(cached, live, moved);
-        if (moved.Count == 0)
-            return;
-        var inputs = s.State.Inputs;
-        for (var m = 0; m < moved.Count; m++)
+        await Task.Delay(100).ConfigureAwait(false);
+        return await Svc.Framework.Run(() =>
         {
-            lock (s.Gate)
-                if (!s.GuardedKeys.Add(moved[m].Key))
-                    continue;
-            for (var i = 0; i < inputs.Count; i++)
-            {
-                var input = inputs[i];
-                if (input.Instance.Key != moved[m].Key)
-                    continue;
-                var box = input.Instance.Bounds.Union(GroundTiles.PosedBounds(input, moved[m].Cached)).Expand(1f);
-                lock (s.Gate)
-                    s.ReuseGuards.Add((new Vector2(box.Min.X, box.Min.Z), new Vector2(box.Max.X, box.Max.Z)));
-            }
-        }
+            var moving = new HashSet<ulong>();
+            if (Svc.ClientState.TerritoryType != before.TerritoryID) return moving;
+            var now = new SceneDefinition();
+            now.FillFromActiveLayout();
+            navmesh.StabilizeLayout(now);
+            var poses = ColliderSurvey.Capture(before);
+            foreach (var part in now.BgParts)
+                if (poses.TryGetValue(new(true, part.Key), out var old) && !ColliderState.SameStatic(old, ColliderSurvey.Background(now, part)))
+                    moving.Add(part.Key);
+            return moving;
+        }).ConfigureAwait(false);
     }
 
     internal void PrioritizeGate(ulong id)
@@ -403,14 +403,6 @@ public sealed partial class GroundMeshManager
             }
         }
         return true;
-    }
-
-    internal (Vector2 Min, Vector2 Max)[] ReuseGuards(string navmeshKey)
-    {
-        if (session is not { } s)
-            return [];
-        lock (s.Gate)
-            return ReferenceEquals(session, s) && s.NavmeshKey == navmeshKey && s.ReuseGuards.Count > 0 ? [.. s.ReuseGuards] : [];
     }
 
     private static (TileTransfers Normal, GapFillState State) GenerateTransfers(Session s, (int X, int Z) tile, NavTile mesh, List<NavTile> around, CancellationToken cancel)

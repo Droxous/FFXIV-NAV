@@ -34,18 +34,6 @@ public static class GroundTiles
         groups.Contains(key & 0xFFFFFFFFFFFF0000UL) ||
         groups.Contains(key & 0xFFFFFFFFFFFFFF00UL);
 
-    public static Aabb PosedBounds(SoupInput input, Matrix4x4 transform)
-    {
-        var analytic = input.Instance.Kind is not (InstanceKind.Terrain or InstanceKind.FileMesh);
-        var mesh = analytic ? AnalyticMeshes.Create(input.Instance.Kind, transform) : input.Mesh;
-        if (mesh is null || mesh.Vertices.Length == 0)
-            return input.Instance.Bounds;
-        var box = Aabb.Empty;
-        for (var i = 0; i < mesh.Vertices.Length; i++)
-            box = box.Encapsulate(analytic ? mesh.Vertices[i] : Vector3.Transform(mesh.Vertices[i], transform));
-        return box;
-    }
-
     public static (int X0, int Z0, int X1, int Z1) TileRange(IReadOnlyList<SoupInput> inputs)
     {
         var bounds = Aabb.Empty;
@@ -175,7 +163,8 @@ public static class GroundTiles
 
     internal static bool CanLoadWithoutBuilding(IReadOnlyList<SoupInput> inputs,
         IReadOnlyDictionary<(int X, int Z), TileEntry> entries, int x0, int z0, int x1, int z1,
-        bool withJumps, bool jumpsComplete, Dictionary<(int X, int Z), TileFingerprint> fingerprints, CancellationToken cancel)
+        bool withJumps, bool jumpsComplete, Dictionary<(int X, int Z), TileFingerprint> fingerprints, CancellationToken cancel,
+        IReadOnlySet<ulong>? inMotion = null)
     {
         if (withJumps && !jumpsComplete || entries.Count != (x1 - x0 + 1) * (z1 - z0 + 1)) return false;
         var buffer = new List<FingerprintItem>();
@@ -186,7 +175,7 @@ public static class GroundTiles
                 cancel.ThrowIfCancellationRequested();
                 if (!entries.TryGetValue((x, z), out var entry)) return false;
                 var fingerprint = Fingerprint(inputs, x, z, buffer);
-                if (!TileReuse.Matches(entry.Fingerprint, fingerprint)) return false;
+                if (!TileReuse.Matches(entry.Fingerprint, fingerprint, inMotion)) return false;
                 fingerprints[(x, z)] = fingerprint;
                 if (!withJumps || entry.Mesh == TileReuse.Absent) continue;
                 Neighbours(x, z, adjacent);

@@ -274,7 +274,6 @@ public sealed partial class GroundMeshManager
             }
             return variants;
         }
-        var moved = new List<(ulong Key, Matrix4x4 Cached)>();
         var neighbourHashes = new ulong[8];
         var neighbours = new (int X, int Z)[8];
         try
@@ -426,14 +425,14 @@ public sealed partial class GroundMeshManager
                             hasCandidate = s.CandidateEntries.TryGetValue(tile, out entry);
                             candidate = s.Candidates.GetValueOrDefault(tile);
                         }
-                        var matched = hasCandidate && TileReuse.Matches(entry.Fingerprint, fingerprint);
+                        var matched = hasCandidate && TileReuse.Matches(entry.Fingerprint, fingerprint, s.State.InMotion);
                         if (!matched)
                         {
                             try
                             {
                                 if (Variants() is { } archive && GroundVariants.TryRestore(archive, tile, fingerprint,
                                     out entry, out candidate, out var job, s.Reachable && !s.IgnoreTransfers
-                                        ? GroundTiles.TransferHeader(s.Territory, s.SceneHash) : null))
+                                        ? GroundTiles.TransferHeader(s.Territory, s.SceneHash) : null, s.State.InMotion))
                                 {
                                     lock (s.Gate)
                                     {
@@ -455,7 +454,8 @@ public sealed partial class GroundMeshManager
                         {
                             built = candidate?.WithTransfers(TileTransfers.Empty(candidate.PolyCount));
                             validatedMeshHash = entry.Mesh;
-                            GuardMovedParts(s, entry.Fingerprint, fingerprint, moved);
+                            // The poses that the mesh was built with, not the current ones.
+                            fingerprint = entry.Fingerprint;
                         }
                         else
                         {

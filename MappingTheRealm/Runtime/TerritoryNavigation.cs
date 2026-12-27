@@ -29,11 +29,8 @@ public sealed partial class TerritoryNavigation : IDisposable
 	internal (Vector2 Min, Vector2 Max)[] ChangedColliderAreas()
 	{
 		var baseline = Ground?.ColliderBaseline(CurrentKey);
-		var reused = Ground?.ReuseGuards(CurrentKey) ?? [];
-		(Vector2 Min, Vector2 Max)[] changed;
 		lock (_rebuiltTilesGate)
-			changed = baseline != null && ReferenceEquals(_guardColliderBaseline, baseline) ? _rebuiltTiles.ToArray() : [];
-		return reused.Length == 0 ? changed : changed.Length == 0 ? reused : [.. changed, .. reused];
+			return baseline != null && ReferenceEquals(_guardColliderBaseline, baseline) ? _rebuiltTiles.ToArray() : [];
 	}
 	private bool GroundMesh(bool allowUnreachable, out GroundMeshManager ground, out MeshSnapshot snapshot, out bool flyable,
 		out IReadOnlyList<Vector3>? reachableFrom)
