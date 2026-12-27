@@ -2,6 +2,15 @@
 
 The release takes its text from the section of its version.
 
+## 2.3.0.0
+
+These were tested in simulation, but not in the game yet, so stay nearby at first.
+
+- Test drive: Sends the character to random places in the zone on foot, with jumps, riding and flying, and writes a report about what went wrong, compared with the last one there. It never teleports, pays or leaves the zone, and ends when you move. Start it under Settings > Navigation > Movement or with `/mtr testdrive`.
+- Enemies: Learns which ones attack on their own and walks or rides around them while the detour is short. Turn it off with "Keep away from enemies".
+- Trips: Measures how long teleports, the aethernet, zone changes and mounting really take on your computer, and chooses the fastest way with that.
+- Jumps: Prefers jumps that worked before over ones that it has never tried.
+
 ## 2.2.1.0
 
 - For other plugins: The new call `MappingTheRealm.GetProblemReport` gives the report of the places where the character got stuck, so that Tireless can put it into its own report.
