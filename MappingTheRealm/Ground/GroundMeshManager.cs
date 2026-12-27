@@ -474,6 +474,8 @@ public sealed partial class GroundMeshManager : IDisposable
             pendingKey = null;
             pendingStartId++;
         }
+        if (navmesh.BuildStalled) EndStalled(key);
+        s = session;
         var captureWanted = wanted && !navmesh.SamplingLayout && (s == null || s.CheckRequested) && !preparingScene &&
             (failedKey != key || loadRetry.Ready(Environment.TickCount64));
         var housingPending = captureWanted && TerritoryNavigation.HousingWardPending(territory);
@@ -599,6 +601,19 @@ public sealed partial class GroundMeshManager : IDisposable
     {
         failedKey = key;
         Svc.Log.Warning("The ground mesh of {Key} could not be loaded; trying again in {Seconds} s", key, loadRetry.Failed(Environment.TickCount64));
+    }
+
+    /// <summary>Gives up on a build that gets nothing done any more, and starts it again after a while.</summary>
+    private void EndStalled(string key)
+    {
+        if (preparingScene)
+        {
+            preparingScene = false;
+            pendingKey = null;
+            pendingStartId++;
+            if (session == null) RetryLater(key);
+        }
+        if (session is { } stalled && GenerationState == BuildState.Busy) End(stalled, failed: true);
     }
 
     private void ClearFailure()
