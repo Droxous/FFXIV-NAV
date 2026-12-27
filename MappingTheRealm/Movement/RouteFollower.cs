@@ -672,6 +672,7 @@ public sealed partial class RouteFollower : IDisposable
 
     private void PassTargets(in MotionFrame frame, bool near)
     {
+        route.Overshoot.Frame(frame.Delta);
         var passage = WaypointPassage.Evaluate(route, frame.Position, lastPosition ?? frame.Position,
             frame.Delta, Tolerance, near, new WaypointConditions(transfers.Controller, territory));
         if (route.ArrivalYaw.HasValue && passage.Passed == route.Count && route.Count > 0)

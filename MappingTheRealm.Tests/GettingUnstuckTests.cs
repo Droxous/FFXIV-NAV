@@ -360,6 +360,21 @@ public sealed class GettingUnstuckTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Walks_back_once_when_a_long_frame_went_past_the_goal()
+    {
+        var (goal, frame) = (At(10, 10), TimeSpan.FromSeconds(1 / 60f));
+        var overshoot = new Overshoot();
+        overshoot.Frame(frame);
+        Assert.False(overshoot.WalkBack(At(10, 12), goal));
+        overshoot.Frame(frame * 21);
+        overshoot.Frame(frame);
+        Assert.False(overshoot.WalkBack(At(10, 10.4f), goal));
+        Assert.True(overshoot.WalkBack(At(10, 12), goal));
+        overshoot.Frame(frame * 21);
+        Assert.False(overshoot.WalkBack(At(10, 8), goal));
+    }
+
+    [Fact]
     public void One_move_cannot_bounce_between_places_forever()
     {
         var spots = new StuckSpots();

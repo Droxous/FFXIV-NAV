@@ -1,5 +1,6 @@
 using MappingTheRealm.Navigation.Terrain;
 using MappingTheRealm.Ground;
+using MappingTheRealm.Runtime;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -29,6 +30,7 @@ internal sealed class RouteCursor : IReadOnlyList<Waypoint>
     internal Vector3 ReplanGoal => GateDestination ?? Goal;
     /// <summary>It ended as close to the goal as it can get, but not close enough.</summary>
     internal bool FellShort { get; set; }
+    internal Overshoot Overshoot { get; } = new();
     internal float Range { get; init; }
     internal bool Flat => Planar && !InVolume;
     internal bool RebuildPending { get; private set; }

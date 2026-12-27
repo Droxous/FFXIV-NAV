@@ -79,7 +79,8 @@ internal readonly record struct WaypointPassage(int Passed, bool InRange = false
                 path[i + 1].Type is WaypointKind.None or WaypointKind.Default && conditions.ClearAhead(position, path[i + 1].Position))
                 continue;
             if (gap > radius ||
-                (route.MustLand && last && conditions.InFlight))
+                (route.MustLand && last && conditions.InFlight) ||
+                last && route.GroundLeg && route.Overshoot.WalkBack(position, point.Position))
                 return new(i);
         }
         return new(path.Length);
