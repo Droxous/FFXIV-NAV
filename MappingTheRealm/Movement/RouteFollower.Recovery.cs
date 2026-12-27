@@ -20,6 +20,7 @@ public sealed partial class RouteFollower
     private readonly TroubleMemory memory;
     private StuckSpots spots => memory.Places;
     private BackWalk? back;
+    private Vector3 stuckAt;
     private long moveId;
     private long triedAt;
     /// <param name="Takeoff">Position in the map, for a jump that comes from there.</param>
@@ -60,6 +61,9 @@ public sealed partial class RouteFollower
             left = null;
         }
         if (zone != circlesFor.Territory || frame.Timestamp - circlesFor.At > CircleRefreshMs) RefreshStuckCircles(frame.Timestamp);
+        seen = frame.Position;
+        var (at, seconds) = (frame.Position, frame.Seconds);
+        Log(() => problems.Observe(zone, at, route.Count > 0 || back != null, seconds, DateTime.UtcNow));
         JudgeJump(frame);
         var walking = OnGround && !frame.Jumping;
         trail.Observe(frame.Position, frame.Seconds, walking);
@@ -115,24 +119,33 @@ public sealed partial class RouteFollower
         if (result == JumpResult.Worked && memory.Jumps.Worked(circlesFor.Territory, jump.Takeoff, jump.Landing)) SaveMemory();
         if (result != JumpResult.TooLow) return;
         Svc.Log.Information("Came down at {Position}, below the landing at {Landing}", frame.Position, jump.Landing);
-        Remember(jump);
+        Remember(jump, "landed too low");
         if (route is { Count: > 0, CanRetry: true } && route.Source.Exists(w => ReferenceEquals(w.Transfer, jump.Transfer)))
-            Fail(TransferOutcome.OffLevel, jump.Transfer, blame: false);
+            Fail(TransferOutcome.OffLevel, jump.Transfer);
     }
 
     /// <summary>Remembers a jump that failed, by default the one that the character just made.</summary>
-    private void RememberFailedJump(GroundTransfer? failed)
+    /// <returns>Whether there was a jump.</returns>
+    private bool RememberFailedJump(GroundTransfer? failed, string? why, bool blame = true)
     {
         if ((failed != null ? JumpAt(route.Source.FindIndex(w => ReferenceEquals(w.Transfer, failed)))
-            : activeWalkOff != null ? JumpAt(route.Index) : left) is { } jump) Remember(jump);
+            : activeWalkOff != null ? JumpAt(route.Index) : left) is not { } jump) return false;
+        Remember(jump, why, blame);
+        return true;
     }
 
-    private void Remember(RouteJump jump)
+    /// <param name="blame">Whether to avoid the jump from now on, because it is the reason.</param>
+    private void Remember(RouteJump jump, string? why, bool blame = true)
     {
+        // Someone or something else decided where it went.
+        var excused = !MovementAllowed || driver.UserInput || Held || Svc.Condition[ConditionFlag.InCombat];
+        var known = ReferenceEquals(blamed, jump.Transfer);
+        if (!excused && !known)
+            LogTrouble(FormattableString.Invariant($"{jump.Transfer.Plan.Kind} from {jump.Takeoff:F1} to {jump.Landing:F1} failed: {why ?? "unknown"}"));
+        if (!blame) return;
         left = null;
         jumpWatch.End();
-        // Someone or something else decided where it went, or this is the same failure again.
-        if (!MovementAllowed || driver.UserInput || Held || Svc.Condition[ConditionFlag.InCombat] || ReferenceEquals(blamed, jump.Transfer)) return;
+        if (excused || known) return;
         blamed = jump.Transfer;
         Svc.Log.Information("Remembering the failed jump from {Takeoff} to {Landing}", jump.Takeoff, jump.Landing);
         memory.Jumps.Failed(circlesFor.Territory, jump.Takeoff, jump.Landing, DateTime.UtcNow);
@@ -188,7 +201,7 @@ public sealed partial class RouteFollower
         var position = frame.Position;
         var heading = new Vector2(target.X - position.X, target.Z - position.Z);
         // Something at the edge kept it from dropping down.
-        if (left is { } jump && !jumpWatch.Reached(position)) Remember(jump);
+        if (left is { } jump && !jumpWatch.Reached(position)) Remember(jump, "something held it at the edge");
         var distance = spots.Hit(Svc.ClientState.TerritoryType, position, heading, moveId, DateTime.UtcNow);
         SaveMemory();
         stuck.Reset();
@@ -196,6 +209,8 @@ public sealed partial class RouteFollower
         if (distance is not { } far)
         {
             Svc.Log.Warning("Stuck at {Position} on the way to {Goal}: giving up", position, route.ReplanGoal);
+            LogTrouble("stuck again", target);
+            LogGivingUp();
             Stop();
             OnGaveUp?.Invoke(position);
             return true;
@@ -206,6 +221,8 @@ public sealed partial class RouteFollower
         Svc.Log.Information("Stuck at {Position} on the way to {Goal}: walking back {Distance} yalms over {Count} points",
             position, route.ReplanGoal, far, way.Count);
         NavigationRecording.Active?.Record("Walking back", $"{far} yalms from {position}");
+        LogTrouble(FormattableString.Invariant($"stuck, walks back up to {far:F1} yalms"), target);
+        stuckAt = position;
         ResetDetour();
         back = new(way);
         return true;
@@ -230,6 +247,7 @@ public sealed partial class RouteFollower
             return;
         }
 
+        LogStep(FormattableString.Invariant($"walked back, now {Horizontal(frame.Position, stuckAt):F1} yalms away"));
         var interrupted = route;
         Stop();
         OnSteppedBack?.Invoke(interrupted);

@@ -1,0 +1,228 @@
+using System.Numerics;
+using MappingTheRealm.Runtime;
+using Xunit;
+
+namespace MappingTheRealm.Tests;
+
+public sealed class ProblemTests : IDisposable
+{
+    private const uint Zone = 145;
+    private const float Frame = 1 / 30f;
+    private readonly string folder = Directory.CreateTempSubdirectory("problems").FullName;
+    private DateTime now = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    private Vector3 position;
+
+    private string FilePath => Path.Combine(folder, "sub", "problems.json");
+    private ProblemLog New() => new(FilePath, now, e => throw e);
+
+    public void Dispose() => Directory.Delete(folder, true);
+
+    private static Vector3 At(float x, float z, float y = 0) => new(x, y, z);
+
+    private ProblemContext Context(Vector3? target, params PlannedPoint[] planned) =>
+        new(Zone, "Eastern Thanalan", position, target, planned, "On foot", 6, "2.0.0.0", "style Balanced, jumps on");
+
+    private void Walk(ProblemLog log, Vector3 to, float speed = 6, uint zone = Zone)
+    {
+        while (position != to)
+        {
+            var way = to - position;
+            position = way.Length() <= speed * Frame ? to : position + Vector3.Normalize(way) * speed * Frame;
+            now = now.AddSeconds(Frame);
+            log.Observe(zone, position, true, Frame, now);
+        }
+    }
+
+    private void Wait(ProblemLog log, float seconds, bool moving)
+    {
+        for (var t = 0f; t < seconds; t += Frame)
+        {
+            now = now.AddSeconds(Frame);
+            log.Observe(Zone, position, moving, Frame, now);
+        }
+    }
+
+    [Fact]
+    public void Getting_stuck_twice_gives_one_complete_record()
+    {
+        using var log = New();
+        var goal = At(0, 60);
+        Walk(log, At(0, 20));
+        Walk(log, At(5, 20));
+        Wait(log, 2, true);
+        log.Trouble(Context(goal, new(At(5, 20)), new(goal)), "stuck, walks back up to 3.0 yalms", now, () => "something low");
+        Walk(log, At(2, 20));
+        log.Note(Zone, position, "walked back, now 3.0 yalms away", now);
+        log.Planned(Zone, position, () => [new(At(2, 25)), new(goal)], now);
+        Walk(log, At(5, 22));
+        log.Trouble(Context(goal), "stuck, walks back up to 5.0 yalms", now, () => throw new InvalidOperationException());
+        Assert.True(log.Open);
+        Walk(log, At(-3, 22));
+        Walk(log, goal);
+
+        var problem = Assert.Single(log.Problems);
+        Assert.Equal(("got past", 2, "something low"), (problem.End, problem.Troubles, problem.Obstacle));
+        Assert.InRange(problem.FramesPerSecond, 29, 31);
+        // It came around the corner, and what it walked after that is there too.
+        Assert.Contains(problem.Walked, w => w.Seconds < 0 && Vector3.Distance(w.Position, At(0, 20)) < 1);
+        Assert.Contains(problem.Walked, w => w.Seconds > 0 && Vector3.Distance(w.Position, At(-3, 22)) < 1);
+
+        var text = ProblemReport.One(problem);
+        foreach (var part in (string[])["Eastern Thanalan (145)", "Position (5.0, 0.0, 20.0), target (0.0, 0.0, 60.0)", "On foot, 6.0 yalms/s, 30 fps",
+            "2.0.0.0", "style Balanced", "In the way: something low", "End: got past after", "walks back up to 3.0", "walked back, now 3.0",
+            "new route of", "3.0 yalms from the place", "walks back up to 5.0", "Planned: (5.0, 0.0, 20.0)  (0.0, 0.0, 60.0)", "Last planned: (2.0, 0.0, 25.0)", "Walked"])
+            Assert.Contains(part, text);
+    }
+
+    [Fact]
+    public void A_failed_jump_is_recorded_with_the_way_through_the_air()
+    {
+        using var log = New();
+        position = At(0, 0, 5);
+        Walk(log, At(0, 10, 5));
+        Walk(log, At(0, 12, 6));
+        Walk(log, At(0, 13));
+        log.Trouble(Context(At(0, 40, 5), new(At(0, 10, 5), "Jump"), new(At(0, 14, 5))), "Jump failed: landed too low", now);
+        var text = ProblemReport.One(log.Problems[0]);
+        Assert.Contains("(0.0, 5.0, 10.0) Jump to  (0.0, 5.0, 14.0)", text);
+        Assert.Contains(log.Problems[0].Walked, w => w.Position is { Y: > 5.3f, Z: > 10 and < 13 });
+        Assert.Contains("landed too low", text);
+        Assert.Contains("still going on", text);
+    }
+
+    [Theory]
+    [InlineData("reached the goal")]
+    [InlineData("gave up")]
+    [InlineData("stopped")]
+    [InlineData("was moved away")]
+    [InlineData("left the zone")]
+    [InlineData("got to another place")]
+    public void It_says_how_it_ended(string end)
+    {
+        using var log = New();
+        Wait(log, 1, true);
+        log.Trouble(Context(At(0, 100)), "stuck", now);
+        switch (end)
+        {
+            case "reached the goal": log.Arrived(now); break;
+            case "gave up": log.GaveUp(now); break;
+            case "stopped": Wait(log, 11, false); break;
+            case "was moved away": position = At(300, 300); Wait(log, 1, true); break;
+            case "left the zone": log.Observe(1, position, true, Frame, now); break;
+            default: position = At(0, -20); log.Trouble(Context(null), "stuck", now); break;
+        }
+        Assert.Equal(end, log.Problems[0].End);
+    }
+
+    [Fact]
+    public void A_later_try_continues_the_record_but_other_trips_do_not()
+    {
+        using var log = New();
+        Wait(log, 1, true);
+        log.Trouble(Context(At(0, 100)), "stuck", now);
+        log.GaveUp(now);
+        // The quest plugin asks again.
+        log.Planned(Zone, position, () => [new(At(0, 100))], now);
+        Assert.True(log.Open);
+        Walk(log, At(0, 20));
+        Assert.Equal("got past", log.Problems[0].End);
+
+        position = At(0, 1);
+        log.Planned(Zone, position, () => throw new InvalidOperationException(), now);
+        log.Note(Zone, position, "something else", now);
+        Assert.Equal(2, log.Problems[0].Steps.Length);
+
+        // Hours later at the same place it is a new one.
+        now = now.AddHours(1);
+        log.Trouble(Context(At(0, 100)), "stuck", now);
+        Assert.Equal(2, log.Problems.Count);
+    }
+
+    [Fact]
+    public void Only_the_last_fifty_stay_also_after_a_restart()
+    {
+        var log = New();
+        for (var i = 0; i < 60; i++)
+        {
+            position = At(100 * i, 0);
+            log.Trouble(Context(null), "stuck", now);
+        }
+        log.Dispose();
+        using var again = New();
+        Assert.Equal(ProblemLog.Most, again.Problems.Count);
+        Assert.Equal(At(1000, 0), again.Problems[0].Context.Position);
+        Assert.Equal(ProblemReport.One(log.Problems[^1]), ProblemReport.One(again.Problems[^1]));
+        again.Clear();
+        again.Dispose();
+        using var cleared = New();
+        Assert.Empty(cleared.Problems);
+    }
+
+    [Fact]
+    public void A_crash_keeps_what_was_recorded()
+    {
+        var log = New();
+        log.Trouble(Context(null), "stuck", now);
+        SpinWait.SpinUntil(() => File.Exists(FilePath), 5000);
+        // Never disposed.
+        using var again = New();
+        Assert.Equal("the game or plugin was closed", Assert.Single(again.Problems).End);
+        Assert.False(again.Open);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("")]
+    [InlineData("{\"Version\":1,\"Problems\":[null,{},{\"Context\":{}}]}")]
+    [InlineData("{\"Version\":1,\"Problems\":[{\"Context\":{\"ZoneName\":\"a\",\"Planned\":[null],\"Mode\":\"\",\"Version\":\"\",\"Settings\":\"\"},\"Walked\":[],\"Steps\":[]}]}")]
+    [InlineData("{\"Version\":9,\"Problems\":[]}")]
+    public void A_damaged_file_starts_an_empty_list(string content)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        File.WriteAllText(FilePath, content);
+        using var log = new ProblemLog(FilePath, now, _ => { });
+        Assert.Empty(log.Problems);
+        log.Trouble(Context(null), "stuck", now);
+        Assert.Contains("stuck", ProblemReport.All(log.Problems, now));
+    }
+
+    [Fact]
+    public void A_bad_night_still_gives_a_report_that_fits_in_a_message()
+    {
+        var random = new Random(1);
+        var log = New();
+        for (var i = 0; i < 60; i++)
+        {
+            position = At(100 * (i % 30), 0);
+            log.Observe(Zone, position, true, Frame, now);
+            var planned = Enumerable.Range(0, 300).Select(k => new PlannedPoint(At(1000.5f + k, -1000.5f, 100), "SprintJump")).ToArray();
+            for (var k = 0; k < 100; k++)
+            {
+                log.Trouble(Context(At(9999, 9999), planned), $"stuck, walks back up to {k}.0 yalms", now);
+                Walk(log, At(100 * (i % 30) + random.Next(-5, 6), random.Next(-5, 6)));
+            }
+        }
+        var report = ProblemReport.All(log.Problems, now);
+        Assert.InRange(report.Length, 5000, 45000);
+        Assert.Contains("... 275 more ...", report);
+        Assert.Equal(10, report.Split("\nPROBLEM ").Length - 1);
+        log.Dispose();
+        Assert.InRange(new FileInfo(FilePath).Length, 1, 2_000_000);
+    }
+
+    [Fact]
+    public void Numbers_look_the_same_in_every_language()
+    {
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        var german = (System.Globalization.CultureInfo)System.Globalization.CultureInfo.InvariantCulture.Clone();
+        german.NumberFormat.NumberDecimalSeparator = ",";
+        using var log = New();
+        log.Trouble(Context(At(1.5f, 2.5f)), "stuck", now);
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = german;
+            Assert.Contains("(1.5, 0.0, 2.5)", ProblemReport.One(log.Problems[0]));
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = culture; }
+    }
+}

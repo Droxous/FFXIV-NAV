@@ -7,6 +7,7 @@ using Dalamud.Game.ClientState.Keys;
 using Dalamud.Interface.ImGuiFileDialog;
 using Dalamud.Interface.Utility.Raii;
 using FFXIVClientStructs.FFXIV.Client.UI;
+using MappingTheRealm.Runtime;
 using static MappingTheRealm.Navigation.L;
 
 namespace MappingTheRealm.Navigation;
@@ -77,6 +78,22 @@ internal sealed class PreferencesPanel(NavigationSession session, DestinationSea
         ImGui.SameLine();
         using (ImRaii.Disabled(all == 0))
             if (ImGui.Button(T("Clear all"))) session.Follower.ForgetTrouble(null);
+    }
+
+    /// <summary>Records of what happened when the character got stuck, to send to someone.</summary>
+    internal void DrawProblems()
+    {
+        var problems = session.Problems.Problems;
+        TravelUI.UiWidgets.ValueRow(T("Recorded problems"), problems.Count.ToString(),
+            "What happened each time the character got stuck or a jump failed. The text has zones and coordinates, but no character or account data.");
+        using (ImRaii.Disabled(problems.Count == 0))
+        {
+            if (ImGui.Button(T("Copy last problem"))) ImGui.SetClipboardText(ProblemReport.One(problems[^1]));
+            ImGui.SameLine();
+            if (ImGui.Button(T("Copy report"))) ImGui.SetClipboardText(ProblemReport.All(problems, DateTime.UtcNow));
+            ImGui.SameLine();
+            if (ImGui.Button(T("Clear") + "##problems")) session.Problems.Clear();
+        }
     }
 
     internal void DrawShortcuts()

@@ -80,6 +80,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
         if (NavigationPreferences.Current.Movement.RetryOnStall && Svc.Objects.LocalPlayer is { } player &&
             stallRetries.TryAgain(player.Position))
             MoveTo(dest, fly, range, true);
+        else follower.LogGivingUp();
     }
 
     // A route that got stuck, until the one replacing it is ready.
@@ -170,6 +171,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
     {
         interrupted = null;
         LastFailure = error.GetBaseException().Message;
+        follower.LogStep("planning failed");
         NavigationRecording.Active?.Record("Planning failed", error.GetBaseException().GetType().Name);
         Svc.Chat.Print($"[{Svc.PluginInterface.Manifest.Name}] Failed to find path");
         Svc.Log.Error(error, "Failed to find path");
