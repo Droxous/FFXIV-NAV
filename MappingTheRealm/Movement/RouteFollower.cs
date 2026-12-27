@@ -815,7 +815,7 @@ public sealed partial class RouteFollower : IDisposable
         else ResetDetour();
         lastPosition = frame.Position;
         driver.Apply(frame.Position, finalApproach ? next.Position : target, finalApproach ? WalkToggle.On : step.Walk, MovementAllowed && !diving,
-            !transfers.Controller.Active && !diving && !route.Flat, inputScale, allowCameraAlignment: !fineApproach);
+            !transfers.Controller.Active && !diving && !route.Flat, inputScale, allowCameraAlignment: !fineApproach, flightEnd: FlightEnd());
     }
 
     private bool TryHop(Vector3 position, Vector3 next)

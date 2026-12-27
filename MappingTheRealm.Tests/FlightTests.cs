@@ -36,4 +36,15 @@ public sealed class FlightTests
     [InlineData(1.33f, 1.33f)]
     [InlineData(30f, 2f)]
     public void A_fast_flight_passes_points_with_more_room(float moved, float radius) => Assert.Equal(radius, FlightRules.PassRadius(moved));
+
+    [Fact]
+    public void A_flight_takes_off_even_when_it_starts_downwards()
+    {
+        var roof = new Vector3(0, 25, 0);
+        Assert.True(FlightRules.TakesOff(roof, new(30, 24, 0), new(150, 0, 0)));
+        Assert.True(FlightRules.TakesOff(roof, new(30, 25, 0), new(150, 0, 0)));
+        Assert.True(FlightRules.TakesOff(roof, new(0, 26, 0), new(1, 26, 0)));
+        // It has just landed.
+        Assert.False(FlightRules.TakesOff(roof, new(1, 24.8f, 0), new(1, 24.8f, 0)));
+    }
 }

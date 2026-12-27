@@ -3,6 +3,7 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using System;
 using System.Numerics;
 using MappingTheRealm.Navigation.Terrain;
+using MappingTheRealm.Runtime;
 
 namespace MappingTheRealm.Navigation.Movement;
 
@@ -20,10 +21,10 @@ internal sealed class MotionDriver : IDisposable
     internal void Idle(Vector3 position) => controls.Release(position);
 
     internal void Apply(Vector3 position, Vector3 target, WalkToggle walk, bool enabled, bool allowTakeoff,
-        float groundInputScale = 1f, bool allowCameraAlignment = true)
+        float groundInputScale = 1f, bool allowCameraAlignment = true, Vector3? flightEnd = null)
     {
         controls.BeginFrame(target, enabled, walk, groundInputScale);
-        if (allowTakeoff && target.Y > position.Y &&
+        if (allowTakeoff && (flightEnd is { } end ? FlightRules.TakesOff(position, target, end) : target.Y > position.Y) &&
             !Svc.Condition[ConditionFlag.InFlight] && !Svc.Condition[ConditionFlag.Diving])
         {
             if (!Svc.Condition[ConditionFlag.Mounted])
