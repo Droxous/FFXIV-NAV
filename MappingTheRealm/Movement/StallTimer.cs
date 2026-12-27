@@ -1,3 +1,4 @@
+using MappingTheRealm.Runtime;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -46,9 +47,9 @@ internal struct WalkOscillation
 internal struct StallTimer
 {
     internal const int BoardingTimeoutMs = 3000;
-    private int milliseconds;
+    private StandstillTimer still;
 
-    internal void Reset() => milliseconds = 0;
+    internal void Reset() => still.Reset();
 
     internal void Accept(RouteCursor previous, bool retry)
     {
@@ -67,11 +68,6 @@ internal struct StallTimer
             next == WaypointKind.ClientPath ? Math.Max(timeout, BoardingTimeoutMs) : timeout);
     }
 
-    internal bool Observe(Vector3 position, Vector3 previous, TimeSpan delta, float minimumSpeed, int timeout)
-    {
-        var elapsed = delta.Milliseconds;
-        var speed = Vector3.Distance(position, previous) / (elapsed / 1000f);
-        milliseconds = speed <= minimumSpeed ? milliseconds + elapsed : 0;
-        return milliseconds >= timeout;
-    }
+    internal bool Observe(Vector3 position, Vector3 previous, TimeSpan delta, float minimumSpeed, int timeout) =>
+        still.Observe(Vector3.Distance(position, previous), (float)delta.TotalSeconds, minimumSpeed, timeout / 1000f);
 }

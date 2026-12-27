@@ -1,0 +1,32 @@
+using System.Numerics;
+using MappingTheRealm.Runtime;
+using Xunit;
+
+namespace MappingTheRealm.Tests;
+
+public sealed class FlightTests
+{
+    private const float Frame = 1 / 60f;
+
+    [Theory]
+    [InlineData(1 / 144f)]
+    [InlineData(1 / 60f)]
+    [InlineData(1 / 15f)]
+    public void Standing_still_takes_the_same_time_at_every_frame_rate(float frame)
+    {
+        var timer = new StandstillTimer();
+        var seconds = 0f;
+        do seconds += frame;
+        while (!timer.Observe(0, frame, 0.05f, 1.5f) && seconds < 5);
+        Assert.InRange(seconds, 1.45f, 1.5f + 1.5f * frame);
+    }
+
+    [Fact]
+    public void One_long_frame_is_not_standing_still()
+    {
+        var timer = new StandstillTimer();
+        Assert.False(timer.Observe(0, 1.9f, 0.05f, 1.5f));
+        Assert.False(timer.Observe(0.3f, Frame, 0.05f, 1.5f));
+        for (var i = 0; i < 80; i++) Assert.False(timer.Observe(0, Frame, 0.05f, 1.5f));
+    }
+}
