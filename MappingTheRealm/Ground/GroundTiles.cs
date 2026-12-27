@@ -50,6 +50,17 @@ public static class GroundTiles
             Math.Min(last, (int)MathF.Floor(bounds.Max.Z / size)));
     }
 
+    /// <summary>
+    /// Parts with a collision file that are placed mirrored, and where some of them are. Their floors and ceilings may be
+    /// swapped on the map, which only a look at one of these places in the game can show.
+    /// </summary>
+    internal static (int Count, Vector3[] Examples) MirroredParts(IReadOnlyList<SoupInput> inputs, int examples = 5)
+    {
+        var mirrored = inputs.Where(i => i.Instance.Kind == InstanceKind.FileMesh && i.Instance.Transform.GetDeterminant() < 0)
+            .Select(i => i.Instance.Transform.Translation).ToArray();
+        return (mirrored.Length, mirrored[..Math.Min(examples, mirrored.Length)]);
+    }
+
     public static CollisionSoup Soup(IReadOnlyList<SoupInput> inputs, int x, int z)
     {
         return GroundSoupAdapter.Build(inputs, SoupRegion(x, z), Body).Body;

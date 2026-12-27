@@ -69,6 +69,19 @@ public class MapCacheTests
         }
     }
 
+    [Fact]
+    public void Mirrored_parts_are_counted_with_a_few_places()
+    {
+        var parts = new List<SoupInput>();
+        for (var i = 0; i < 8; i++)
+            foreach (var (kind, side) in new[] { (InstanceKind.FileMesh, -1f), (InstanceKind.FileMesh, 1f), (InstanceKind.Box, -1f) })
+                parts.Add(new(new SceneInstance(1, kind, "", Matrix4x4.CreateScale(side, 2, 3) * Matrix4x4.CreateTranslation(i, 0, 0), Aabb.Empty,
+                    0x2000, 0xFFFFFFFF, InstanceSource.BgPart), null, 0, 0, null));
+        var (count, places) = GroundTiles.MirroredParts(parts);
+        Assert.Equal(8, count);
+        Assert.Equal(Enumerable.Range(0, 5).Select(i => new Vector3(i, 0, 0)), places);
+    }
+
     private static Reuse Decide(Vector3 saved, Vector3 now) =>
         TileReuse.Decide(new TileEntry(Fingerprint(saved), 1, NoNeighbours), Fingerprint(now), NoNeighbours);
 

@@ -85,6 +85,9 @@ public sealed partial class GroundMeshManager
                 Svc.Log.Information("Ground scene for territory {Territory}: {Groups} moving groups, {Skipped} instances skipped, {PoseParts} BgParts with file pose, {Settled} settled, {Displaced} displaced, {Progress} Cosmic progress colliders included, {Furnishings} furnishings left out",
                     definition.TerritoryID, movingGroups.Count, skipped, poseParts, settled, displaced,
                     inputs.Count(input => ColliderSurvey.IsProgressGroup(input.Instance.Key)), furnishings);
+                var (mirrored, places) = GroundTiles.MirroredParts(inputs);
+                Svc.Log.Information("Ground scene for territory {Territory}: {Mirrored} mirrored parts{Places}", definition.TerritoryID, mirrored,
+                    mirrored == 0 ? "" : ", for example at " + string.Join(", ", places.Select(p => $"({p.X:F1}, {p.Y:F1}, {p.Z:F1})")));
                 List<GroundLink>? links = null;
                 try
                 {
