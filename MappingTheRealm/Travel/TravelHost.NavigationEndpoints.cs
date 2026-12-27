@@ -29,6 +29,8 @@ internal sealed partial class TravelHost
         shutdown.PublishFunc(plugin.GetIpcProvider<bool>("MappingTheRealm.IsMoving"), () => local.IsPathRunning);
         shutdown.PublishFunc(plugin.GetIpcProvider<bool>("MappingTheRealm.IsPathfinding"), () => local.IsSearching);
         shutdown.PublishFunc(plugin.GetIpcProvider<string>("MappingTheRealm.GetNavigationStatus"), NavigationStatus);
+        // The internal name of the plugin whose trip is running, "MappingTheRealm.UI" for the player's own, or nothing.
+        shutdown.PublishFunc(plugin.GetIpcProvider<string>("MappingTheRealm.GetRouteOwner"), () => routeQueue.Current?.Owner ?? "");
         shutdown.PublishFunc(plugin.GetIpcProvider<bool>("MappingTheRealm.CanFly"), () =>
             Svc.Objects.LocalPlayer != null && TravelPlayer.CanFly);
         shutdown.PublishFunc(plugin.GetIpcProvider<Vector3, bool?>("MappingTheRealm.IsLandable"), point => local.IsLandable(Position(point)));
