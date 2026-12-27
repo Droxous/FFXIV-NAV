@@ -5,6 +5,7 @@ using MappingTheRealm.Navigation.Terrain;
 using MappingTheRealm.WorldTravel.GameInterop;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -233,6 +234,10 @@ public sealed partial class TerritoryNavigation
             RouteResult route;
             GroundRoute? approved = null;
             (RouteResult Route, GroundRoute Path)? throughRide = null;
+            // The best one so far while it looks for a way around enemies.
+            (RouteResult Route, GroundRoute Path, MappingTheRealm.Ground.NavWorld World, float Cost)? best = null;
+            var enemies = report is null ? [.. Avoidable(manager.Enemies, from, to).Select(e => e.Area)] : Array.Empty<AvoidanceArea>();
+            var detours = 0;
             for (var cuts = 0; ; ++cuts)
             {
                 route = Find(world, locator);
@@ -264,7 +269,12 @@ public sealed partial class TerritoryNavigation
                     if (query.UnwantedRide(path, to) is not { } ride)
                     {
                         approved = path;
-                        break;
+                        var crossed = Array.FindAll(enemies, e => Crosses(e, from, path));
+                        var cost = route.Length + crossed.Sum(e => e.Penalty);
+                        if (best is null || cost < best.Value.Cost) best = (route, path, world, cost);
+                        if (crossed.Length == 0 || ++detours > EnemyDetours || CutOut(crossed) is not { } free) break;
+                        (world, locator) = free;
+                        continue;
                     }
                     throughRide ??= (route, path);
                     (name, box) = ("ride range", ride);
@@ -287,10 +297,27 @@ public sealed partial class TerritoryNavigation
                     $"({cut.CutCount} polygons cut)");
                 (world, locator) = (cut.World, cut.Locator);
             }
-            if (!route.Found && throughRide is { } kept)
+            if (best is { } chosen)
+            {
+                if (detours > 0) LogInfo($"Way around {enemies.Length} enemies nearby: {chosen.Cost:F0} yalms with penalties after {detours} tries");
+                (route, approved, world, _) = chosen;
+            }
+            else if (!route.Found && throughRide is { } kept)
             {
                 LogInfo($"No ground route past the ride range ({route.Reason}); keeping the one through it");
                 (route, approved) = kept;
+            }
+
+            (MappingTheRealm.Ground.NavWorld, MappingTheRealm.Ground.PointLocator)? CutOut(AvoidanceArea[] areas)
+            {
+                var (cutWorld, cutLocator) = (world, locator);
+                foreach (var area in areas)
+                {
+                    if (AvoidCut.Create(cutWorld, cutLocator, area.Ring(0.6f), float.NegativeInfinity, float.PositiveInfinity,
+                            GroundTiles.Settings.SeamHeightTolerance, out _) is not { } cut) return null;
+                    (cutWorld, cutLocator) = (cut.World, cut.Locator);
+                }
+                return (cutWorld, cutLocator);
             }
 
             RouteResult Find(MappingTheRealm.Ground.NavWorld world, MappingTheRealm.Ground.PointLocator locator)
@@ -312,7 +339,8 @@ public sealed partial class TerritoryNavigation
                     scene.Ground!.Collision, GroundTiles.Body, physics, rates!, rejected, maxDrop,
                     fromRest, sprintReady, cancel, scene.Ground.CollisionVersion, search, avoided);
                 if (ReferenceEquals(world, snapshot.World)) manager.ReturnSearch(search);
-                if (found.Found) return found;
+                // A way around enemies is only nice to have, so it does not try everything for it.
+                if (found.Found || best != null) return found;
                 if (vistaWalk && crossing != null && ReferenceEquals(crossing.Source, world) &&
                     (!crossing.SlideLanding.HasValue || NavigationPreferences.Current.Ground.AllowJumps && crossing.DropDepth <= maxDrop))
                     return crossing.Walk(world, locator, scene.Ground.Collision, from, blocked, cancel) is { } walk &&

@@ -66,6 +66,7 @@ internal sealed class MovementPreferences
     internal float MinimumSpeed = 0.05f;
     internal int StallTimeoutMs = 1500;
     internal bool RetryOnStall = true;
+    internal bool AvoidEnemies = true;
 }
 
 internal sealed class FlightPreferences

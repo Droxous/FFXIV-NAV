@@ -212,6 +212,8 @@ internal readonly struct NavigationSettingsPanel(NavigationPreferences prefs)
                 "How long you can stay under the stuck tolerance before pathing stops.");
             Row(L.T("Reroute when stuck"), ref prefs.Movement.RetryOnStall, "Find a new path after being stuck.");
         }
+        Row(L.T("Keep away from enemies"), ref prefs.Movement.AvoidEnemies,
+            "On the ground, walk around enemies that attacked you on their own before, when the detour is short. It learns which ones do.");
     }
 
     internal void Flight()

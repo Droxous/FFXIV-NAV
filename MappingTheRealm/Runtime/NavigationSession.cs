@@ -64,6 +64,8 @@ internal sealed partial class NavigationSession : IDisposable
                 static e => Svc.Log.Warning(e, "Could not read or save the recorded problems")));
             Times = shutdown.Own(new TravelTimes(storage.TimesFile, static e => Svc.Log.Warning(e, "Could not read or save the travel times")));
             UseTravelTimes();
+            Enemies = shutdown.Own(new EnemyMemory(storage.EnemyFile, DateTime.UtcNow,
+                static e => Svc.Log.Warning(e, "Could not read or save the known enemies")));
             Follower = shutdown.Own(new RouteFollower(System.IO.Path.Combine(plugin.GetPluginConfigDirectory(), "jumptraces"), Territory, Trouble, Problems));
             Movement = shutdown.Own(new MovementQueue(Territory, Follower));
             shutdown.Prepend(Movement.Stop);
@@ -101,6 +103,7 @@ internal sealed partial class NavigationSession : IDisposable
             Ground.UpdateAutomaticFishing();
             Generation.Update();
         }
+        WatchEnemies((float)framework.UpdateDelta.TotalSeconds);
         Follower.Update(framework);
         Movement.Update();
         Recording.Sample(this, framework.UpdateDelta);

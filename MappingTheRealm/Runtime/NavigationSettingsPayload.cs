@@ -23,6 +23,7 @@ internal sealed class NavigationSettingsPayload(NavigationPreferences settings)
     public float StuckTolerance { get => settings.Movement.MinimumSpeed; set => settings.Movement.MinimumSpeed = SettingsFile.Limit(value, 0, 3, settings.Movement.MinimumSpeed); }
     public int StuckTimeoutMs { get => settings.Movement.StallTimeoutMs; set => settings.Movement.StallTimeoutMs = Math.Clamp(value, 100, 10_000); }
     public bool RetryOnStuck { get => settings.Movement.RetryOnStall; set => settings.Movement.RetryOnStall = value; }
+    public bool AvoidEnemies { get => settings.Movement.AvoidEnemies; set => settings.Movement.AvoidEnemies = value; }
     public float RandomnessMultiplier { get => settings.Flight.Randomness; set => settings.Flight.Randomness = SettingsFile.Limit(value, 0, 1, settings.Flight.Randomness); }
     public WorldTravelSettings WorldTravel { get => settings.WorldTravel; set => settings.WorldTravel = value; }
     public HashSet<uint> GroundMeshDisabledTerritories { get => settings.Ground.DisabledTerritories; set => settings.Ground.DisabledTerritories = value; }

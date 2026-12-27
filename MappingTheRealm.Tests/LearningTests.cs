@@ -10,6 +10,7 @@ namespace MappingTheRealm.Tests;
 public sealed class LearningTests : IDisposable
 {
     private const uint Zone = 141;
+    private const uint Wolf = 77;
     private static readonly DateTime Start = new(2026, 12, 27, 20, 0, 0, DateTimeKind.Utc);
     private readonly string folder = Directory.CreateTempSubdirectory("learning").FullName;
     private string File => Path.Combine(folder, "saved.json");
@@ -94,5 +95,64 @@ public sealed class LearningTests : IDisposable
         }
         using var again = new TroubleMemory(File, now, e => throw e);
         Assert.Equal(1, again.Worked.Count);
+    }
+
+    private uint? See(EnemyMemory memory, float distance, bool hunting = false, bool combat = false, ulong target = 0, int level = 50, bool flying = false)
+    {
+        now = now.AddSeconds(0.25);
+        return memory.Observe([new(1, Wolf, new(distance, 0, 0), level, hunting)], default, 50, !flying, combat, target, now);
+    }
+
+    [Fact]
+    public void An_enemy_that_attacks_first_is_remembered_with_its_reach()
+    {
+        using (var memory = new EnemyMemory(File, now, e => throw e))
+        {
+            Assert.Null(memory.Room(Wolf, 50, 50));
+            See(memory, 15);
+            See(memory, 9);
+            Assert.Equal(Wolf, See(memory, 8.5f, hunting: true, combat: true));
+            Assert.Null(See(memory, 3, hunting: true, combat: true));
+            Assert.Equal(1, memory.Find(Wolf)!.Attacks);
+        }
+        using var again = new EnemyMemory(File, now, e => throw e);
+        Assert.Equal(10.5f, again.Room(Wolf, 50, 50));
+        Assert.NotNull(again.Room(Wolf, 40, 50));
+        Assert.Null(again.Room(Wolf, 39, 50));
+    }
+
+    [Fact]
+    public void An_enemy_the_character_chose_or_that_joins_a_fight_is_not_remembered()
+    {
+        using var memory = new EnemyMemory(null, now);
+        See(memory, 15, target: 1);
+        See(memory, 14);
+        Assert.Null(See(memory, 13, hunting: true, combat: true));
+        now = now.AddMinutes(1);
+        See(memory, 15);
+        See(memory, 12, combat: true);
+        Assert.Null(See(memory, 10, hunting: true, combat: true));
+        now = now.AddMinutes(1);
+        See(memory, 15);
+        Assert.Null(See(memory, 10, hunting: true, flying: true));
+        Assert.Equal(0, memory.Count);
+    }
+
+    [Fact]
+    public void An_enemy_that_keeps_ignoring_the_character_is_forgotten()
+    {
+        using var memory = new EnemyMemory(null, now);
+        See(memory, 12);
+        See(memory, 8, hunting: true, combat: true);
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.NotNull(memory.Find(Wolf));
+            // Only passing by in combat does not count.
+            See(memory, 2, combat: true);
+            See(memory, 20);
+            See(memory, 2);
+            See(memory, 20);
+        }
+        Assert.Null(memory.Find(Wolf));
     }
 }

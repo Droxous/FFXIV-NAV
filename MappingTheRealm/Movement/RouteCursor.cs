@@ -111,6 +111,9 @@ internal sealed class RouteCursor : IReadOnlyList<Waypoint>
             RebuildPending = true;
     }
 
+    /// <summary>Asks for a new route while this one goes on.</summary>
+    internal void RequestReplan() => RebuildPending |= CanRetry;
+
     internal bool ConsumeRebuild()
     {
         if (!RebuildPending) return false;

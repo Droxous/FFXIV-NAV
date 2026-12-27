@@ -42,6 +42,17 @@ public sealed partial class TerritoryNavigation
     /// <summary>Jumps in the current zone that worked before.</summary>
     internal volatile ProvenJumps Proven = ProvenJumps.None;
 
+    /// <summary>Enemies nearby that attack on their own, for routes on the ground.</summary>
+    internal volatile (ulong Instance, AvoidanceArea Area)[] Enemies = [];
+
+    private const int EnemyDetours = 4;
+
+    /// <summary>Those that a route can go around at all.</summary>
+    internal static IEnumerable<(ulong Instance, AvoidanceArea Area)> Avoidable((ulong Instance, AvoidanceArea Area)[] enemies, Vector3 from, Vector3 to) =>
+        enemies.Where(e => !Inside(e.Area, from) && !Inside(e.Area, to));
+
+    private static bool Inside(AvoidanceArea area, Vector3 p) => area.Intersects(new(p.X, p.Z), new(p.X, p.Z));
+
     private List<Waypoint> PlanAroundStuckSpots(Vector3 from, Vector3 to, MeshSnapshot snapshot, CancellationToken token,
         Func<MeshSnapshot, List<Waypoint>> plan)
     {
@@ -108,8 +119,19 @@ public sealed partial class TerritoryNavigation
     private List<Waypoint> PlanWithRestrictions(RouteRequest request, MeshSnapshot? snapshot, FlightQuery? worker, CancellationToken token)
     {
         var direct=Plan(request,snapshot,token,worker);
-        var all=Restrictions;
-        if (direct.Count==0 || all.Length==0 || Query is not { } query) return direct;
+        if (direct.Count==0) return direct;
+        if (!request.Flying && Avoidable(Enemies,request.From,request.To).Select(e=>e.Area).ToArray() is { Length: > 0 } enemies)
+        {
+            var past=PlanPast(request,snapshot,worker,direct,[..Restrictions,..enemies],token);
+            if (past.Count>0 && !ReferenceEquals(past,direct)) return past;
+        }
+        return PlanPast(request,snapshot,worker,direct,Restrictions,token);
+    }
+
+    private List<Waypoint> PlanPast(RouteRequest request, MeshSnapshot? snapshot, FlightQuery? worker, List<Waypoint> direct,
+        AvoidanceArea[] all, CancellationToken token)
+    {
+        if (all.Length==0 || Query is not { } query) return direct;
         var areas=all.Where(a=>request.Flying?a.Flight:a.Ground).OrderBy(a=>a.Penalty).ToArray();
         var from=request.From;
         var to=(direct as GroundRoute)?.Goal ?? direct[^1].Position;
