@@ -10,9 +10,9 @@ namespace MappingTheRealm.Tests;
 public class BuiltShapeTests
 {
     /// <summary>Two tiles meet at x 64. The walls of the house can only be seen from outside.</summary>
-    private static PointLocator House(bool door)
+    private static PointLocator House(bool door, CollisionSoup.Builder? soup = null)
     {
-        var soup = new CollisionSoup.Builder();
+        soup ??= new CollisionSoup.Builder();
         Add(soup, InstanceKind.Box, Matrix4x4.CreateScale(62, 0.5f, 30) * Matrix4x4.CreateTranslation(64, -0.5f, 32));
         Add(soup, InstanceKind.Box, Matrix4x4.CreateScale(9, 3, 6) * Matrix4x4.CreateTranslation(64, 2.9f, 32), t => !door || !t.All(p => p.X < 55.1f));
         return Build(soup, 0, 1);
@@ -50,6 +50,30 @@ public class BuiltShapeTests
             foreach (var side in (Vector3[])[(a + b) / 2, (b + c) / 2, (c + a) / 2])
                 Assert.InRange(new Vector2(side.X, side.Z).Length(), radius - 0.011f, radius + 0.001f);
         }
+    }
+
+    [Fact]
+    public void Floor_inside_a_long_solid_is_left_out_when_its_top_is_out_of_sight_in_the_next_tile()
+    {
+        // The top falls from 21 at x 50 to 8 at x 73, where the solid ends.
+        var soup = new CollisionSoup.Builder();
+        Add(soup, InstanceKind.Box, Matrix4x4.CreateScale(62, 0.5f, 30) * Matrix4x4.CreateTranslation(64, -0.5f, 32));
+        Add(soup, InstanceKind.Box, Matrix4x4.CreateScale(20.5f, 18, 6) * Matrix4x4.CreateRotationZ(-0.5f) * Matrix4x4.CreateTranslation(49.4f, 0.5f, 32));
+        var solid = Build(soup, 0, 1);
+        foreach (var x in (float[])[65, 67, 69, 71])
+            Assert.Equal(PolyRef.None, solid.Locate(new(x, 0, 32), 0.5f));
+        Assert.NotEqual(PolyRef.None, solid.Locate(new(78, 0, 32), 0.5f));
+    }
+
+    [Fact]
+    public void Room_across_a_tile_border_is_complete_inside_a_hall()
+    {
+        // The roof of the hall is closed above as well, so that the floor in front of the door is not in the open.
+        var soup = new CollisionSoup.Builder();
+        Add(soup, InstanceKind.Box, Matrix4x4.CreateScale(64, 18, 32) * Matrix4x4.CreateTranslation(64, 17, 32), t => !t.All(p => p.Y < 0));
+        var hall = House(door: true, soup);
+        foreach (var x in (float[])[50, 57, 60, 63, 65, 68, 71])
+            Assert.NotEqual(PolyRef.None, hall.Locate(new(x, 0, 32), 0.5f));
     }
 
     private static void Add(CollisionSoup.Builder soup, InstanceKind kind, Matrix4x4 transform, Func<Vector3[], bool>? keep = null)

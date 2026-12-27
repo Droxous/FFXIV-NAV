@@ -562,4 +562,28 @@ public sealed class BodyQueries
         }
         return votes >= 4;
     }
+
+    private struct CoverVisitor(CollisionSoup soup, Vector3 origin) : ITriangleVisitor
+    {
+        public int Covers;
+
+        public bool Visit(int i)
+        {
+            var ray = new RayVisitor(soup, origin, Vector3.UnitY, float.MaxValue);
+            ray.Visit(i);
+            if (ray.Triangle >= 0) Covers += ray.BackFace ? 1 : -1;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// The number of things around the point that are closed above, however high. Things that start above the point do not count,
+    /// because the way up goes into them and out again.
+    /// </summary>
+    public int Covers(Vector3 point)
+    {
+        var visitor = new CoverVisitor(soup, point);
+        bvh.Overlap(new Aabb(point, point with { Y = float.MaxValue }), ref visitor);
+        return visitor.Covers;
+    }
 }

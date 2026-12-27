@@ -144,6 +144,7 @@ public sealed class Connectivity
     /// <summary>
     /// The walls of a house often only have an outside, so that its rooms look like the inside of a rock. A room is told apart
     /// by its door, but that can be in the next tile. This follows the floor over the border, as far as the scene is known there.
+    /// Far from the walls of a large rock it looks open as well, so the way out must also lead out from under something.
     /// </summary>
     private static bool LeadsOutOfSolid(SampleGrid grid, BodyQueries body, BodyParams bodyParams, float reach, List<int> members)
     {
@@ -163,13 +164,20 @@ public sealed class Connectivity
             var p = reached[next];
             Spread((int)MathF.Floor((p.X - grid.MinX) / spacing), (int)MathF.Floor((p.Z - grid.MinZ) / spacing), p);
         }
-        var probes = Math.Min(9, reached.Count);
+        if (reached.Count == 0) return false;
+        var covers = int.MaxValue;
+        var probes = Math.Min(5, members.Count);
+        for (var k = 0; k < probes; k++)
+            covers = Math.Min(covers, body.Covers(Center(grid.Position(members[probes == 1 ? 0 : k * (members.Count - 1) / (probes - 1)]))));
+        probes = Math.Min(9, reached.Count);
         for (var k = 0; k < probes; k++)
         {
-            var p = reached[probes == 1 ? 0 : k * (reached.Count - 1) / (probes - 1)];
-            if (!body.InsideSolid(p + new Vector3(0, bodyParams.CenterHeight, 0), reach)) return true;
+            var p = Center(reached[probes == 1 ? 0 : k * (reached.Count - 1) / (probes - 1)]);
+            if (!body.InsideSolid(p, reach) && body.Covers(p) < covers) return true;
         }
         return false;
+
+        Vector3 Center(Vector3 feet) => feet with { Y = feet.Y + bodyParams.CenterHeight };
 
         void Spread(int i, int j, Vector3 from)
         {
