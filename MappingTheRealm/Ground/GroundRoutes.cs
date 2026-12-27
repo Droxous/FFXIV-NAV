@@ -580,7 +580,7 @@ public static partial class GroundRoutes
         return route;
     }
 
-    private static bool Uses(in RouteResult route, AvoidedJumps? avoided)
+    internal static bool Uses(in RouteResult route, AvoidedJumps? avoided)
     {
         if (avoided != null)
             foreach (var t in route.Transfers)

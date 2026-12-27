@@ -303,7 +303,8 @@ public sealed partial class TerritoryNavigation
                 var vistaWalk = crossing?.Goal == to;
                 var jumps = !vistaWalk && NavigationPreferences.Current.Ground.AllowJumps;
                 if (vistaWalk && crossing?.SlideLanding != null && NavigationPreferences.Current.Ground.AllowJumps &&
-                    GroundRoutes.LedgeStep(scene.Ground!.Collision, from, to, blocked, maxDrop, cancel) is { } step)
+                    GroundRoutes.LedgeStep(scene.Ground!.Collision, from, to, blocked, maxDrop, cancel) is { } step &&
+                    !GroundRoutes.Uses(step, avoided))
                     return step;
                 var search = manager.TakeSearch();
                 var found = GroundRoutes.FindDestination(world, locator, from, to, blocked, jumps,
@@ -313,7 +314,8 @@ public sealed partial class TerritoryNavigation
                 if (found.Found) return found;
                 if (vistaWalk && crossing != null && ReferenceEquals(crossing.Source, world) &&
                     (!crossing.SlideLanding.HasValue || NavigationPreferences.Current.Ground.AllowJumps && crossing.DropDepth <= maxDrop))
-                    return crossing.Walk(world, locator, scene.Ground.Collision, from, blocked, cancel) ?? found;
+                    return crossing.Walk(world, locator, scene.Ground.Collision, from, blocked, cancel) is { } walk &&
+                        !GroundRoutes.Uses(walk, avoided) ? walk : found;
                 if (!jumps) return found;
                 if (found.Reason == "goal off mesh")
                 {

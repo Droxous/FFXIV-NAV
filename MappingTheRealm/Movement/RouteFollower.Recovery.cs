@@ -1,4 +1,5 @@
 using Dalamud.Game.ClientState.Conditions;
+using MappingTheRealm.Ground;
 using MappingTheRealm.Navigation.Terrain;
 using MappingTheRealm.Runtime;
 using System;
@@ -21,9 +22,12 @@ public sealed partial class RouteFollower
     private BackWalk? back;
     private long moveId;
     private long triedAt;
-    // Index of the last takeoff in the route that it left without reaching the landing yet.
-    private int leftAt = -1;
-    private Vector3 position;
+    /// <param name="Takeoff">Position in the map, for a jump that comes from there.</param>
+    private readonly record struct RouteJump(GroundTransfer Transfer, Vector3 Takeoff, Vector3 Landing);
+    // The jump it is making, until it is back on the ground.
+    private RouteJump? left;
+    private readonly JumpWatch jumpWatch = new();
+    private GroundTransfer? blamed;
     private (uint Territory, long At) circlesFor;
 
     /// <summary>The character walked back from where the given route got stuck and needs a new one.</summary>
@@ -50,9 +54,13 @@ public sealed partial class RouteFollower
     private void RecordTrail(in MotionFrame frame)
     {
         var zone = Svc.ClientState.TerritoryType;
-        if (zone != circlesFor.Territory) trail.Clear();
+        if (zone != circlesFor.Territory)
+        {
+            trail.Clear();
+            left = null;
+        }
         if (zone != circlesFor.Territory || frame.Timestamp - circlesFor.At > CircleRefreshMs) RefreshStuckCircles(frame.Timestamp);
-        position = frame.Position;
+        JudgeJump(frame);
         var walking = OnGround && !frame.Jumping;
         trail.Observe(frame.Position, frame.Seconds, walking);
         if (!walking || !spots.Walked(zone, frame.Position)) return;
@@ -72,37 +80,62 @@ public sealed partial class RouteFollower
         SaveMemory();
     }
 
-    /// <summary>Follows which jumps of the route worked, before it goes on by some points.</summary>
+    /// <summary>Starts to watch the jumps whose takeoff the route goes past.</summary>
     private void NoteJumps(int count)
     {
-        for (var i = route.Index; i < route.Index + count; i++)
-        {
-            if (i > leftAt + 2) leftAt = -1;
-            if (leftAt >= 0 && leftAt == i - 1)
-            {
-                var (takeoff, landing) = (route.Source[i - 1].Position, route.Source[i].Position);
-                if (MathF.Abs(position.Y - landing.Y) <= 1.5f && FailedJumps.Reached(takeoff, landing, position))
-                {
-                    leftAt = -1;
-                    if (memory.Jumps.Worked(circlesFor.Territory, takeoff, landing)) SaveMemory();
-                }
-            }
-            if (i + 1 < route.Source.Count && route.Source[i].Transfer is { Kind: not Ground.TransferKind.Link }) leftAt = i;
-        }
+        for (var i = route.Index; i < route.Index + count; i++) NoteTakeoff(i);
+    }
+
+    private void NoteTakeoff(int index)
+    {
+        if (JumpAt(index) is not { } jump) return;
+        left = jump;
+        jumpWatch.Left(route.Source[index].Position, route.Source[index + 1].Position);
+    }
+
+    private RouteJump? JumpAt(int index)
+    {
+        if (index < 0 || index + 1 >= route.Source.Count || route.Source[index].Transfer is not { Kind: not TransferKind.Link } transfer) return null;
+        var (takeoff, landing) = (route.Source[index].Position, route.Source[index + 1].Position);
+        // Riding or sprinting changes the points in the route, but the map is where it has to be recognised.
+        if (transfer.Tile >= 0 && (route.Source as GroundRoute)?.Snapshot is { } mesh && transfer.Tile < mesh.World.Tiles.Count &&
+            mesh.World.Tiles[transfer.Tile].Transfers is var known && transfer.Index < known.Count &&
+            Vector3.Distance(known.Takeoff[transfer.Index], takeoff) < 5)
+            (takeoff, landing) = (known.Takeoff[transfer.Index], known.Landing[transfer.Index]);
+        return new(transfer, takeoff, landing);
+    }
+
+    private void JudgeJump(in MotionFrame frame)
+    {
+        if (left is not { } jump) return;
+        if (!OnGround) jumpWatch.End();
+        var result = jumpWatch.Observe(frame.Position, !frame.Jumping, frame.Seconds);
+        if (jumpWatch.Active) return;
+        left = null;
+        if (result == JumpResult.Worked && memory.Jumps.Worked(circlesFor.Territory, jump.Takeoff, jump.Landing)) SaveMemory();
+        if (result != JumpResult.TooLow) return;
+        Svc.Log.Information("Came down at {Position}, below the landing at {Landing}", frame.Position, jump.Landing);
+        Remember(jump);
+        if (route is { Count: > 0, CanRetry: true } && route.Source.Exists(w => ReferenceEquals(w.Transfer, jump.Transfer)))
+            Fail(TransferOutcome.OffLevel, jump.Transfer, blame: false);
     }
 
     /// <summary>Remembers a jump that failed, by default the one that the character just made.</summary>
     private void RememberFailedJump(GroundTransfer? failed)
     {
-        // Someone or something else decided where it went.
-        if (!MovementAllowed || driver.UserInput || Held || Svc.Condition[ConditionFlag.InCombat]) return;
-        var index = failed != null ? route.Source.FindIndex(w => ReferenceEquals(w.Transfer, failed))
-            : activeWalkOff != null ? route.Index : leftAt;
-        if (index < 0 || index + 1 >= route.Source.Count || route.Source[index].Transfer is not { Kind: not Ground.TransferKind.Link }) return;
-        var (takeoff, landing) = (route.Source[index].Position, route.Source[index + 1].Position);
-        leftAt = -1;
-        Svc.Log.Information("Remembering the failed jump from {Takeoff} to {Landing}", takeoff, landing);
-        memory.Jumps.Failed(circlesFor.Territory, takeoff, landing, DateTime.UtcNow);
+        if ((failed != null ? JumpAt(route.Source.FindIndex(w => ReferenceEquals(w.Transfer, failed)))
+            : activeWalkOff != null ? JumpAt(route.Index) : left) is { } jump) Remember(jump);
+    }
+
+    private void Remember(RouteJump jump)
+    {
+        left = null;
+        jumpWatch.End();
+        // Someone or something else decided where it went, or this is the same failure again.
+        if (!MovementAllowed || driver.UserInput || Held || Svc.Condition[ConditionFlag.InCombat] || ReferenceEquals(blamed, jump.Transfer)) return;
+        blamed = jump.Transfer;
+        Svc.Log.Information("Remembering the failed jump from {Takeoff} to {Landing}", jump.Takeoff, jump.Landing);
+        memory.Jumps.Failed(circlesFor.Territory, jump.Takeoff, jump.Landing, DateTime.UtcNow);
         SaveMemory();
     }
 
@@ -155,8 +188,7 @@ public sealed partial class RouteFollower
         var position = frame.Position;
         var heading = new Vector2(target.X - position.X, target.Z - position.Z);
         // Something at the edge kept it from dropping down.
-        if (leftAt >= 0 && leftAt == route.Index - 1 && !FailedJumps.Reached(route.Source[leftAt].Position, route[0].Position, position))
-            RememberFailedJump(null);
+        if (left is { } jump && !jumpWatch.Reached(position)) Remember(jump);
         var distance = spots.Hit(Svc.ClientState.TerritoryType, position, heading, moveId, DateTime.UtcNow);
         SaveMemory();
         stuck.Reset();

@@ -26,11 +26,12 @@ public static class StuckDetour
         var (points, jumps) = measure(normal);
         if (!Crosses(Fit(circles, from, to, 1), from, points)) return normal;
 
-        // No detour that is short enough gets as far as the others.
-        var start = from;
-        circles = Array.FindAll(circles, c => Crosses([c with { Radius = c.Radius + LongestDetour / 2 }], start, points, float.PositiveInfinity));
         T? withJump = null;
         var longest = Length(from, points) + LongestDetour;
+        // No detour that is short enough gets as far as the others.
+        var (start, end) = (from, points[^1]);
+        circles = Array.FindAll(circles, c =>
+            WalkedTrail.Horizontal(start, c.Center) + WalkedTrail.Horizontal(c.Center, end) - 2 * c.Radius <= longest);
         foreach (var scale in Scales)
         {
             if (Cut(world, locator, Fit(circles, from, to, scale), seamHeightTolerance) is not { } cut) continue;
@@ -84,8 +85,7 @@ public static class StuckDetour
         return cut;
     }
 
-    private static bool Crosses(List<StuckCircle> circles, Vector3 from, IReadOnlyList<Vector3> points,
-        float floor = Floor)
+    private static bool Crosses(List<StuckCircle> circles, Vector3 from, IReadOnlyList<Vector3> points)
     {
         foreach (var (center, radius) in circles)
         {
@@ -96,7 +96,7 @@ public static class StuckDetour
                 var c = new Vector2(center.X, center.Z);
                 var t = leg.LengthSquared() > 1e-8f ? Math.Clamp(Vector2.Dot(c - start, leg) / leg.LengthSquared(), 0, 1) : 0;
                 // The cut is a polygon inside the circle, so a detour may graze the circle itself.
-                if (Vector2.Distance(start + t * leg, c) < radius * 0.9f && MathF.Abs(a.Y + (b.Y - a.Y) * t - center.Y) <= floor)
+                if (Vector2.Distance(start + t * leg, c) < radius * 0.9f && MathF.Abs(a.Y + (b.Y - a.Y) * t - center.Y) <= Floor)
                     return true;
                 a = b;
             }

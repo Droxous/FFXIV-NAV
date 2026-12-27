@@ -130,6 +130,8 @@ internal sealed class TransferExecution(string traceDirectory, TerritoryNavigati
                 return SprintState.Failed;
         }
     }
+    /// <summary>The game did not accept the last jump, which says nothing about the way.</summary>
+    internal bool Refused { get; private set; }
     private static object? Scene(GroundMeshManager? mesh) => mesh?.CollisionVersion() ?? mesh;
     internal bool RefitRetired => refitScene != null && !ReferenceEquals(refitScene, Scene(territory.Ground));
 
@@ -166,7 +168,8 @@ internal sealed class TransferExecution(string traceDirectory, TerritoryNavigati
             {
                 if (RefitRetired) return false;
                 refitScene = null;
-                if (!MotionDriver.UseAction(2)) output = output with { Event = "refused" };
+                Refused = !MotionDriver.UseAction(2);
+                if (Refused) output = output with { Event = "refused" };
             }
             else if (!Controller.Active && refitScene != null)
                 ClearFit();

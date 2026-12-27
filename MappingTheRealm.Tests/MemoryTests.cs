@@ -126,8 +126,64 @@ public sealed class MemoryTests : IDisposable
         Assert.False(FailedJumps.Reached(Jump.Takeoff, Jump.Landing, At(30, 29.9f)));
         Assert.True(FailedJumps.Reached(Jump.Takeoff, Jump.Landing, At(30.4f, 31.5f)));
         Assert.True(FailedJumps.Reached(Jump.Takeoff, Jump.Landing, At(30, 34)));
+        // Down on the right floor, but short of the landing point.
+        Assert.True(FailedJumps.Reached(At(0, 0, 3), At(0, 2.4f), At(0, 1)));
         // Straight up onto something.
         Assert.True(FailedJumps.Reached(At(5, 5), At(5.2f, 5, 1), At(5, 5, 1)));
+    }
+
+    [Theory]
+    [InlineData(3, 7.8f)]
+    [InlineData(8, 6)]
+    [InlineData(9.5f, 7.8f)]
+    [InlineData(20, 12)]
+    [InlineData(0.6f, 6)]
+    public void A_drop_that_works_is_judged_on_the_ground(float drop, float speed) =>
+        Assert.Equal(JumpResult.Worked, Fall(drop, speed, floor: 0));
+
+    [Fact]
+    public void Falling_past_the_landing_is_a_failure() => Assert.Equal(JumpResult.TooLow, Fall(5, 6, floor: -5));
+
+    [Fact]
+    public void A_drop_that_a_railing_stops_stays_open_until_it_gets_stuck()
+    {
+        var watch = new JumpWatch();
+        watch.Left(At(0, 0, 5), At(0, 3));
+        for (var i = 0; i < 150; i++) Assert.Equal(JumpResult.None, watch.Observe(At(0, 0.3f, 5), true, 1 / 60f));
+        Assert.True(watch.Active && !watch.Reached(At(0, 0.3f, 5)));
+        // Teleported.
+        Assert.Equal(JumpResult.None, watch.Observe(At(200, 0, -40), true, 1 / 60f));
+        Assert.False(watch.Active);
+    }
+
+    /// <summary>Walks off an edge at a height, with the landing point at height 0.</summary>
+    private static JumpResult Fall(float drop, float speed, float floor)
+    {
+        const float dt = 1 / 60f;
+        var time = MathF.Sqrt(2 * drop / 25);
+        var watch = new JumpWatch();
+        var position = At(0, 0, drop);
+        watch.Left(position, At(0, 6 * time + 0.5f));
+        for (var (t, fall) = (0f, 0f); t < 5; t += dt)
+        {
+            position.Z += speed * dt;
+            // The first half yalm is still floor.
+            var falling = position.Z > 0.5f && position.Y > floor;
+            if (falling) position.Y = MathF.Max(floor, position.Y - (fall += 25 * dt) * dt);
+            if (watch.Observe(position, !falling, dt) is not JumpResult.None and var result) return result;
+        }
+        return JumpResult.None;
+    }
+
+    [Fact]
+    public void A_detour_does_not_lead_through_another_remembered_place()
+    {
+        // Two openings in a long wall, far from each other. Both are remembered.
+        var scene = TestScene.AcrossTiles([new(2, 5.2f, 30, 30.5f), new(6.8f, 77, 30, 30.5f), new(80, 126, 30, 30.5f)]);
+        StuckCircle[] places = [new(At(6, 30.2f), 1.5f), new(At(78.5f, 30.2f), 1)];
+        var route = scene.Route(At(6, 20), At(6, 40), places)!;
+        Assert.DoesNotContain(route.Zip(route.Skip(1)), leg => Enumerable.Range(0, 50).Any(i =>
+            Vector3.Distance(Vector3.Lerp(leg.First, leg.Second, i / 50f), places[1].Center) < 0.7f));
     }
 
     [Theory]

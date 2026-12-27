@@ -139,6 +139,9 @@ public sealed class FailedJumps
     /// <summary>Whether the character got over, and not back to the side it came from.</summary>
     public static bool Reached(Vector3 takeoff, Vector3 landing, Vector3 position)
     {
+        // On another floor the height tells it, also when it came down short of the landing point.
+        if (MathF.Abs(takeoff.Y - landing.Y) > 1)
+            return MathF.Abs(position.Y - landing.Y) < MathF.Abs(position.Y - takeoff.Y);
         var way = new Vector2(landing.X - takeoff.X, landing.Z - takeoff.Z);
         return way.LengthSquared() < 0.25f ||
             Vector2.Dot(new(position.X - takeoff.X, position.Z - takeoff.Z), way) >= way.LengthSquared() / 2;
