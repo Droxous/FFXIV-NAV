@@ -1,0 +1,204 @@
+using System.Numerics;
+using MappingTheRealm.Ground;
+using MappingTheRealm.Ground.Search;
+using MappingTheRealm.Runtime;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace MappingTheRealm.Tests;
+
+public sealed class GettingUnstuckTests(ITestOutputHelper output)
+{
+    private static readonly DateTime Now = new(2026, 1, 1);
+    private sealed record Found(GroundPath Path);
+    private static Vector3 At(float x, float z, float y = 0) => new(x, y, z);
+
+    public static readonly TheoryData<string, Block[], Block, float[]> Obstacles = new()
+    {
+        { "post at a corner", [new(20, 40, 20, 40)], new(19.0f, 19.4f, 19.0f, 19.4f), [18.5f, 38, 38, 18.5f] },
+        { "crate at the end of a wall", [new(30, 30.4f, 2, 40)], new(29.6f, 31, 40.6f, 41.4f), [28, 10, 32.4f, 10] },
+        { "frame of a wide door", [new(2, 30, 30, 30.5f), new(33, 62, 30, 30.5f)], new(29.9f, 30.6f, 29.5f, 30), [12, 25, 48, 36] },
+        { "hooked corner that traps", [new(20, 40, 20, 40)], new(18.6f, 18.8f, 18.8f, 20.6f), [19.4f, 38, 38, 18.5f] },
+    };
+
+    [Theory, MemberData(nameof(Obstacles))]
+    public void Gets_past_an_obstacle_the_navmesh_does_not_know(string name, Block[] walls, Block unseen, float[] ends)
+    {
+        var scene = new TestScene(walls, unseen);
+        var (from, to) = (At(ends[0], ends[1]), At(ends[2], ends[3]));
+        var before = Walker.Walk(scene, from, to, new(), recover: false);
+        var after = Walker.Walk(scene, from, to, new());
+        output.WriteLine($"{name}: without recovery {before}\n  with recovery {after}");
+        Assert.True(after.Arrived);
+        Assert.InRange(after.LongestStandstill, 0, 3.5f);
+    }
+
+    [Fact]
+    public void Goes_wider_when_it_gets_stuck_twice_in_the_same_place()
+    {
+        // Wide enough that the first, small detour runs into it again.
+        var scene = new TestScene([], new Block(27, 33, 29.8f, 30.2f));
+        var result = Walker.Walk(scene, At(30, 10), At(30, 50), new());
+        output.WriteLine(result.ToString());
+        Assert.True(result.Arrived);
+        Assert.InRange(result.TimesStuck, 2, 3);
+    }
+
+    [Fact]
+    public void Gives_up_in_time_when_the_only_door_is_blocked()
+    {
+        var scene = new TestScene([new(2, 30, 30, 30.5f), new(31.6f, 62, 30, 30.5f)], new Block(30.5f, 31, 30, 30.5f));
+        var spots = new StuckSpots();
+        var first = Walker.Walk(scene, At(12, 25), At(48, 36), spots, move: 1);
+        var second = Walker.Walk(scene, At(12, 25), At(48, 36), spots, move: 2);
+        output.WriteLine($"{first}\n{second}");
+        Assert.False(first.Arrived);
+        Assert.Equal(4, first.TimesStuck);
+        Assert.InRange(first.Seconds, 0, 40);
+        // A later move does not start the whole routine over.
+        Assert.Equal(2, second.TimesStuck);
+    }
+
+    [Fact]
+    public void Walks_through_a_narrow_door_and_around_a_tight_corner_without_getting_stuck()
+    {
+        var door = new TestScene([new(2, 30, 30, 30.5f), new(31.2f, 62, 30, 30.5f)]);
+        var corner = new TestScene([new(20, 40, 20, 40)]);
+        foreach (var result in (WalkResult[])[Walker.Walk(door, At(12, 25), At(48, 36), new()),
+                     Walker.Walk(corner, At(18.9f, 38), At(22, 19), new())])
+            Assert.True(result is { Arrived: true, TimesStuck: 0 }, result.ToString());
+    }
+
+    [Fact]
+    public void Still_uses_a_door_where_it_got_stuck_when_there_is_no_other_way()
+    {
+        var scene = new TestScene([new(2, 30, 30, 30.5f), new(31.6f, 62, 30, 30.5f)]);
+        Assert.NotNull(scene.Route(At(12, 25), At(48, 36), new StuckCircle(At(30.8f, 30), 4)));
+    }
+
+    [Fact]
+    public void Takes_a_second_door_when_there_is_one()
+    {
+        var scene = new TestScene([new(2, 20, 30, 30.5f), new(21.6f, 40, 30, 30.5f), new(41.6f, 62, 30, 30.5f)]);
+        var from = At(20.8f, 20);
+        var to = At(20.8f, 40);
+        Assert.DoesNotContain(scene.Route(from, to)!, p => p.X > 30);
+        Assert.Contains(scene.Route(from, to, new StuckCircle(At(20.8f, 30), 1.5f))!, p => p.X > 30);
+    }
+
+    [Fact]
+    public void Can_still_jump_when_a_takeoff_is_avoided()
+    {
+        var scene = TestScene.WithGap(30, 31.5f);
+        var (from, to) = (At(30, 20), At(30, 42));
+        var normal = scene.Find(scene.World, scene.Locator, from, to);
+        Assert.True(normal.Found && normal.Transfers!.Length == 1);
+        var takeoff = normal.Points[normal.Transfers![0].Takeoff];
+
+        var detour = StuckDetour.Plan(scene.World, scene.Locator, [new(takeoff, 2)], from, to, TestScene.Settings.SeamHeightTolerance,
+            (world, locator) => scene.Find(world, locator, from, to) is { Found: true } path ? new Found(path) : null,
+            found => (found.Path.Points, found.Path.Transfers is { Length: > 0 }))!.Path;
+        var other = detour.Points[detour.Transfers![0].Takeoff];
+        Assert.True(Vector3.Distance(takeoff, other) > 1.5f, $"{takeoff} -> {other}");
+    }
+
+    [Fact]
+    public void A_stuck_place_around_the_goal_does_not_make_it_unreachable()
+    {
+        var scene = new TestScene([]);
+        Assert.NotNull(scene.Route(At(30, 10), At(30, 40), new StuckCircle(At(30, 39.8f), 4)));
+    }
+
+    [Fact]
+    public void Notices_sliding_but_not_a_slow_walk_or_a_loading_hitch()
+    {
+        var sliding = new StuckDetector();
+        var seconds = 0f;
+        while (!sliding.Observe(20 + 0.1f * MathF.Sin(seconds * 9), 1 / 60f)) seconds += 1 / 60f;
+        Assert.InRange(seconds, 1.8f, 2.1f);
+
+        var walking = new StuckDetector();
+        for (var i = 0; i < 600; i++) Assert.False(walking.Observe(20 - i / 60f, 1 / 60f));
+
+        var hitch = new StuckDetector();
+        Assert.False(hitch.Observe(20, 1 / 60f));
+        Assert.False(hitch.Observe(20, 5));
+    }
+
+    [Fact]
+    public void Walks_back_the_way_it_came()
+    {
+        var trail = new WalkedTrail();
+        for (var i = 0; i <= 40; i++) trail.Observe(At(10, 10 + i * 0.25f), 1 / 60f, true);
+        for (var i = 0; i <= 40; i++) trail.Observe(At(10 + i * 0.1f, 20), 1 / 60f, true);
+        var back = trail.Back(At(14, 20), 4.5f);
+        Assert.InRange(Vector3.Distance(back[^1], At(14, 20)), 4.4f, 4.9f);
+        Assert.Equal(10, back[^1].X, 0.01f);
+    }
+
+    [Fact]
+    public void Never_walks_back_over_a_ledge_a_jump_or_a_teleport()
+    {
+        // Walked off a ledge without the game calling it a jump.
+        var ledge = new WalkedTrail();
+        for (var i = 0; i < 20; i++) ledge.Observe(At(10 + i * 0.3f, 10, 5), 1 / 60f, true);
+        for (var i = 20; i < 30; i++) ledge.Observe(At(10 + i * 0.3f, 10, 3), 1 / 60f, true);
+        Assert.All(ledge.Back(At(19, 10, 3), 10), p => Assert.Equal(3, p.Y));
+
+        var jump = new WalkedTrail();
+        for (var i = 0; i < 30; i++) jump.Observe(At(10 + i * 0.3f, 10), 1 / 60f, i is < 10 or > 15);
+        Assert.All(jump.Back(At(19, 10), 10), p => Assert.True(p.X > 14.4f));
+
+        var teleport = new WalkedTrail();
+        for (var i = 0; i < 20; i++) teleport.Observe(At(i < 10 ? i * 0.3f : 40 + i * 0.3f, 10), 1 / 60f, true);
+        Assert.All(teleport.Back(At(46, 10), 60), p => Assert.True(p.X > 40));
+    }
+
+    [Fact]
+    public void A_slope_can_be_walked_back()
+    {
+        var trail = new WalkedTrail();
+        for (var i = 0; i < 40; i++) trail.Observe(At(10 + i * 0.3f, 10, i * 0.3f), 1 / 60f, true);
+        Assert.InRange(trail.Back(At(21.7f, 10, 11.7f), 7).Count, 20, 30);
+    }
+
+    [Fact]
+    public void Jittering_in_a_corner_does_not_push_the_way_back_out_of_the_trail()
+    {
+        var trail = new WalkedTrail();
+        for (var i = 0; i <= 40; i++) trail.Observe(At(10, 10 + i * 0.25f), 1 / 60f, true);
+        for (var i = 0; i < 5000; i++) trail.Observe(At(10 + 0.5f * MathF.Sin(i * 0.7f), 20), 1 / 60f, true);
+        Assert.True(Vector3.Distance(trail.Back(At(10, 20), 7)[^1], At(10, 20)) >= 6.9f);
+    }
+
+    [Fact]
+    public void Walking_back_ends_when_that_way_is_blocked_too()
+    {
+        var back = new BackWalk([At(10, 9), At(10, 5)]);
+        var frames = 0;
+        while (back.Next(At(10, 10), 1 / 60f) != null) frames++;
+        Assert.InRange(frames, 30, 60);
+    }
+
+    [Fact]
+    public void Goes_farther_back_each_time_and_remembers_across_moves()
+    {
+        var spots = new StuckSpots();
+        float? Hit(long move, double minutes = 0, uint zone = 1) => spots.Hit(zone, At(10, 10), new(1, 0), move, Now.AddMinutes(minutes));
+        Assert.Equal([4.5f, 7, 10, null], (float?[])[Hit(1), Hit(1), Hit(1), Hit(1)]);
+        Assert.Equal(4, spots.Active(1, Now)[0].Radius);
+        Assert.Equal([10, null], (float?[])[Hit(2), Hit(2)]);
+        Assert.Equal(4.5f, Hit(2, zone: 2));
+        Assert.Empty(spots.Active(1, Now.AddMinutes(11)));
+        Assert.Equal(4.5f, Hit(3, 11));
+    }
+
+    [Fact]
+    public void One_move_cannot_bounce_between_places_forever()
+    {
+        var spots = new StuckSpots();
+        var tries = 0;
+        while (spots.Hit(1, At(tries * 20, 0), default, 1, Now) != null) tries++;
+        Assert.Equal(12, tries);
+    }
+}
