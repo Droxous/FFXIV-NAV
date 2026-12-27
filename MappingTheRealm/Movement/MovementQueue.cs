@@ -88,6 +88,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
 
     /// <summary>Whether a new route is being planned because the given one got stuck.</summary>
     internal bool Replacing(RouteCursor route) => ReferenceEquals(route, interrupted) && delivery.Active;
+    internal bool ReplacingAny => interrupted != null && delivery.Active;
 
     private void OnSteppedBack(RouteCursor route)
     {
@@ -97,7 +98,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
         rest = [];
         if (route.SuppliedPath)
         {
-            var join = StuckDetour.JoinAfter(territory.StuckCircles, route.Select(w => w.Position).ToArray());
+            var join = StuckDetour.JoinAfter(follower.LatestStuckPlace, route.Select(w => w.Position).ToArray());
             goal = route[join].Position;
             rest = route.Skip(join).ToList();
         }
@@ -145,7 +146,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
         {
             // Without a way around, the supplied points are still the best guess.
             var joined = route.Exists(w => w.Transfer != null) ? route : [.. route];
-            joined.AddRange(route.Count == 0 ? rest : rest.Skip(1));
+            joined.AddRange(route.Count == 0 ? replaced : rest.Skip(1));
             route = joined;
         }
         if (route.Count == 0) LastFailure = "No route found";
@@ -234,9 +235,11 @@ public sealed class MovementQueue : IDisposable, IReceiver
         Svc.Log.Info($"Queueing {(fly ? "fly" : "move")}-to {dest:f3}{tolerance}");
         NavigationRecording.Active?.Record("Movement request", $"{mode} {Svc.Objects.LocalPlayer?.Position} -> {dest}{tolerance}");
         var excluded = follower.SnapshotFailedTransfers();
+        // A caller that waits for exactly this goal must not be told that it arrived at a gate on the way.
+        var exact = interrupted is { AllowStallRetry: false };
         return territory.QueryOwnGroundPath(Svc.Objects.LocalPlayer?.Position ?? default, dest, fly, range,
             excluded.Snapshot, excluded.Transfers, excluded.RetryFailedTransfer, excluded.Exhausted, token, rideAround: rideAround,
-            approachGate: mode == Mode.Walk && range == 0 && territory.HasDutyGates, useJumps: follower.UseJumps);
+            approachGate: !exact && mode == Mode.Walk && range == 0 && territory.HasDutyGates, useJumps: follower.UseJumps);
     }
 
     internal async Task<GroundRoute?> PlanFacingWalk(Vector3 destination, float yaw, CancellationToken token)

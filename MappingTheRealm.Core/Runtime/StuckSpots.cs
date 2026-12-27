@@ -31,6 +31,10 @@ public sealed class StuckSpots
     private readonly List<Spot> spots = [];
     private long currentMove;
     private int triesThisMove;
+    private Spot? latest;
+
+    /// <summary>The place where the character got stuck last.</summary>
+    public StuckCircle[] Latest => latest == null ? [] : Circles(latest);
 
     /// <summary>Records the character being stuck.</summary>
     /// <param name="heading">Horizontal direction it was trying to go. The obstacle is on that side.</param>
@@ -55,6 +59,7 @@ public sealed class StuckSpots
         spot.Count++;
         spot.Move = move;
         spot.LastHit = now;
+        latest = spot;
         if (!spot.Centers.Exists(c => WalkedTrail.Horizontal(c, center) < 0.5f))
         {
             spot.Centers.Add(center);
@@ -67,8 +72,10 @@ public sealed class StuckSpots
     public StuckCircle[] Active(uint zone, DateTime now)
     {
         Expire(now);
-        return [.. spots.Where(s => s.Zone == zone).SelectMany(s => s.Centers.Select(c => new StuckCircle(c, s.Level.Radius)))];
+        return [.. spots.Where(s => s.Zone == zone).SelectMany(Circles)];
     }
+
+    private static StuckCircle[] Circles(Spot spot) => [.. spot.Centers.Select(c => new StuckCircle(c, spot.Level.Radius))];
 
     private void Expire(DateTime now) => spots.RemoveAll(s => now - s.LastHit > Lifetime);
 }

@@ -40,11 +40,12 @@ public static class StuckDetour
         return withJump ?? normal;
     }
 
-    /// <summary>The first point of a path from which on it stays clear of the stuck places, or else its last point.</summary>
-    public static int JoinAfter(StuckCircle[] circles, IReadOnlyList<Vector3> path)
+    /// <summary>Where to join a path again whose next point is the first one: past the place where the character got stuck.</summary>
+    /// <remarks>Only the points in and right around that place are skipped, also when the path comes by again later.</remarks>
+    public static int JoinAfter(StuckCircle[] place, IReadOnlyList<Vector3> path)
     {
-        var join = path.Count - 1;
-        while (join > 0 && !Crosses([.. circles], path[join], [path[join - 1]])) join--;
+        var join = 0;
+        while (join < path.Count - 1 && Crosses([.. place], path[join], [path[join + 1]])) join++;
         return join;
     }
 

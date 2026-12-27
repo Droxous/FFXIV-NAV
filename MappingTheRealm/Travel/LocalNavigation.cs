@@ -199,7 +199,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
             }
             if (objectId != 0 && selected == null)
             {
-                if (IsPathRunning) movement.Stop();
+                if (IsPathRunning || movement.ReplacingAny) movement.Stop();
                 throw new RouteFailure("TargetNotLoaded", $"Object {objectId} is no longer loaded.");
             }
             instance = selected;

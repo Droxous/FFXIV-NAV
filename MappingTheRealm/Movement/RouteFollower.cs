@@ -800,6 +800,7 @@ public sealed partial class RouteFollower : IDisposable
             return false;
         hopped = true;
         progress.ResetStall();
+        stuck.Reset();
         Svc.Log.Information("Hopping from {Position} toward {Waypoint}", position, next);
         return true;
     }
