@@ -101,6 +101,7 @@ internal sealed partial class RouteExecutor : IDisposable
             divePath = null;
             commandLastAttempt = default;
             meshWaitStarted = default;
+            failedMapLeft = null;
             IsExecuting = started;
         });
 
@@ -118,10 +119,22 @@ internal sealed partial class RouteExecutor : IDisposable
     }
 
     private DateTime meshWaitStarted;
+    private object? failedMapLeft;
+
+    /// <summary>A teleport needs no map of the zone it starts from.</summary>
+    private bool TeleportsAwayFromFailedMap()
+    {
+        if (activeCommand is not null || !localNavigation.MapFailed || CurrentRouteStepIndex >= CurrentRouteSteps.Length ||
+            CurrentRouteSteps[CurrentRouteStepIndex].Mode != WorldTravel.Enums.TravelMode.Teleport)
+            return false;
+        failedMapLeft = localNavigation.MapLoad;
+        return true;
+    }
 
     private bool MeshWaitFailed(DateTime now)
     {
-        var error = localNavigation.MeshWaitFailure(ref meshWaitStarted, now);
+        var error = localNavigation.MeshWaitFailure(ref meshWaitStarted, now,
+            leaving: localNavigation.MapFailed && ReferenceEquals(failedMapLeft, localNavigation.MapLoad));
         if (error == null) return false;
 
         routeCompletion?.TrySetException(error);
@@ -140,7 +153,8 @@ internal sealed partial class RouteExecutor : IDisposable
             return;
 
         var navigationReady = localNavigation.IsReady;
-        if (!navigationReady && activeCommand?.Type != MappingCommandType.Teleport && interactionLandingStarted == default)
+        if (!navigationReady && activeCommand?.Type != MappingCommandType.Teleport && interactionLandingStarted == default &&
+            !TeleportsAwayFromFailedMap())
         {
             if (MeshWaitFailed(DateTime.UtcNow))
                 return;

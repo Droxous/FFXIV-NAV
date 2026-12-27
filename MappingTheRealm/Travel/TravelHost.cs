@@ -270,7 +270,7 @@ internal sealed partial class TravelHost : IDisposable
                 try
                 {
                     await nav.WaitForCancelledTeleportAsync(token);
-                    await WaitForReadyAsync(token);
+                    await WaitForReadyAsync(token, mayTeleportAway: true);
                     await nav.LogRouteSnapshotAsync("start", token);
                     var value = await run(nav, token);
                     await nav.LogRouteSnapshotAsync("arrival", token);
@@ -293,7 +293,7 @@ internal sealed partial class TravelHost : IDisposable
                         nav.ActiveReport = null;
                     }
                 }
-            }, route.Token, movementOptions: movementOptions);
+            }, route.Token, movementOptions: movementOptions, mayTeleportAway: true);
             route.Token.ThrowIfCancellationRequested();
             report.Finish("Route complete");
             return result;
@@ -321,11 +321,11 @@ internal sealed partial class TravelHost : IDisposable
     }
 
     private async Task<T> WithNavigatorAsync<T>(string? owner, Func<RealmNavigator, CancellationToken, Task<T>> run,
-        CancellationToken token, bool needsNavmesh = true, MovementOptions? movementOptions = null)
+        CancellationToken token, bool needsNavmesh = true, MovementOptions? movementOptions = null, bool mayTeleportAway = false)
     {
         if (string.IsNullOrWhiteSpace(owner))
             throw new InvalidOperationException("The navigation caller could not be identified.");
-        if (needsNavmesh) await WaitForReadyAsync(token);
+        if (needsNavmesh) await WaitForReadyAsync(token, mayTeleportAway);
         await gate.WaitAsync(token);
         try
         {
@@ -379,12 +379,12 @@ internal sealed partial class TravelHost : IDisposable
         ExcludedAetheryteIds = new HashSet<uint>(Settings.ExcludedAetheryteIds),
     };
 
-    private async Task WaitForReadyAsync(CancellationToken token)
+    private async Task WaitForReadyAsync(CancellationToken token, bool mayTeleportAway = false)
     {
         DateTime started = default;
         while (!await Svc.Framework.RunOnFrameworkThread(() =>
         {
-            if (localNavigation.IsReady) return true;
+            if (localNavigation.IsReady || mayTeleportAway && localNavigation.MapFailed) return true;
             localNavigation.CheckMeshWait(ref started);
             return false;
         }).WaitAsync(token))

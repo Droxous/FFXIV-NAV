@@ -91,13 +91,18 @@ internal sealed partial class RouteExecutor
             RunSnapshotQueryAsync(startTerritory, start, snapshot => begin(snapshot, starts, goals, direct), token,
                 preview ? null : (result, cancellation) => ValidateExecutionStartAsync(startTerritory, result, cancellation), checks, captured);
 
-        var (probes, initial) = await Svc.Framework.RunOnFrameworkThread(RouteMetrics.Timed(() =>
+        var (probes, initial, mapFailed) = await Svc.Framework.RunOnFrameworkThread(RouteMetrics.Timed(() =>
         {
             token.ThrowIfCancellationRequested();
             ObjectDisposedException.ThrowIf(disposed, this);
             var captured = CapturePlanningSnapshot(startTerritory, start, checks, goalTerritory, report: !preview);
-            return (ReadReachabilityProbes(startTerritory, token, captured.Runtime), captured);
+            return (ReadReachabilityProbes(startTerritory, token, captured.Runtime), captured,
+                localNavigation.MapFailed && Svc.ClientState.TerritoryType == startTerritory);
         }, "PlanningSnapshot")).ConfigureAwait(false);
+        if (mapFailed)
+            // Nothing here can be walked to, but a teleport still leads away.
+            return startTerritory != goalTerritory && await BeginAsync([], null, null, initial).ConfigureAwait(false)
+                ? true : throw new InvalidOperationException("The local mesh failed to load.");
         if (probes is null)
             return await BeginAsync(null, null, directReachable, initial).ConfigureAwait(false);
 

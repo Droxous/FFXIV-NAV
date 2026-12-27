@@ -27,7 +27,14 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
             throw error;
     }
 
-    internal Exception? MeshWaitFailure(ref DateTime started, DateTime now, string? destination = null) =>
+    /// <summary>There is no map of this zone for now, so the only way out is a teleport.</summary>
+    internal bool MapFailed => !IsReady && manager.LoadState == BuildState.Failed;
+    /// <summary>Another one for every try to load a map.</summary>
+    internal object MapLoad => manager.LoadOwner;
+
+    /// <param name="leaving">The map that failed is the one of the zone being left, so only the time counts.</param>
+    internal Exception? MeshWaitFailure(ref DateTime started, DateTime now, string? destination = null, bool leaving = false) =>
+        leaving ? TeleportTiming.MeshWaitFailure(ref started, now, false, false) :
         manager.CacheMiss ? new InvalidOperationException("No matching zone cache. Use /mtr reload to build it or enable automatic building.") :
         TeleportTiming.MeshWaitFailure(ref started, now, manager.LoadState == BuildState.Failed,
             manager.LoadState == BuildState.Busy || manager.Ground?.GenerationState == BuildState.Busy, destination,
