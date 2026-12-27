@@ -132,7 +132,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
     internal async Task<bool> WaitForLandingMeshAsync(uint territory, CancellationToken token)
     {
         var mesh = manager.Ground?.WalkSnapshot(manager.CurrentKey) ??
-            await Svc.Framework.Run(() => manager.WalkSnapshotAsync(token, stopOnFailure: true), token).ConfigureAwait(false);
+            await Svc.Framework.Run(() => manager.WalkSnapshotAsync(token), token).ConfigureAwait(false);
         return mesh != null && WorldTravel.TerritoryAccess.AreEquivalent(mesh.Territory, territory);
     }
 

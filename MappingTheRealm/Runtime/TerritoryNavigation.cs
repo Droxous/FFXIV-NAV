@@ -63,10 +63,11 @@ public sealed partial class TerritoryNavigation : IDisposable
 	private async Task WaitForLandingMesh(Vector3[] goals, CancellationToken cancel)
 	{
 		if (Ground?.WalkSnapshot(CurrentKey) == null && Query is { } query && Array.Exists(goals, query.NeedsGroundMesh))
-			await Svc.Framework.Run<MeshSnapshot?>(() => WalkSnapshotAsync(cancel, stopOnFailure: true), cancel).ConfigureAwait(false);
+			await Svc.Framework.Run<MeshSnapshot?>(() => WalkSnapshotAsync(cancel), cancel).ConfigureAwait(false);
 	}
 
-	internal async Task<MeshSnapshot?> WalkSnapshotAsync(CancellationToken cancel, bool stopOnFailure = false)
+	/// <summary>Waits while the ground mesh is on its way. Null when there will be none, so that nothing can be walked.</summary>
+	internal async Task<MeshSnapshot?> WalkSnapshotAsync(CancellationToken cancel)
 	{
 		for (var waited = false; ; waited = true)
 		{
@@ -77,8 +78,11 @@ public sealed partial class TerritoryNavigation : IDisposable
 				LogInfo("Walking query: the ground mesh is off in this territory");
 				return null;
 			}
-			if (stopOnFailure && Ground.GenerationState == BuildState.Failed)
+			if (Ground.GenerationState == BuildState.Failed)
+			{
+				LogInfo("Walking query: no path, the ground mesh of this territory failed to build");
 				return null;
+			}
 			if (!waited)
 				LogInfo("Path query waits for the ground mesh");
 			await Task.Delay(100, cancel);
