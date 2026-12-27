@@ -372,6 +372,7 @@ public sealed partial class TerritoryNavigation
             var result = approved ?? GroundRoute.FromPlan(route, view, rideSpeed.HasValue);
             // Failed jumps are remembered by their id in the scene's own mesh.
             result.Snapshot = snapshot;
+            manager.EndOnFloor(result, to);
             for (var i = 0; i < result.Count; i++)
                 if (result[i].Transfer is { } used && used.Tile >= snapshot.World.Tiles.Count &&
                     TransferCopies.Original(snapshot.World, world, used.Tile, used.Index) is var (tile, index))

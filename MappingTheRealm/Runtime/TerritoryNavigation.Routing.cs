@@ -231,6 +231,7 @@ public sealed partial class TerritoryNavigation
         if (!route.Found) return [];
 
         var waypoints = approvedWalk ?? AllowedWalk(route, snapshot, from, to);
+        EndOnFloor(waypoints, to);
         if (!query.PathCrossesExitRange(waypoints, to))
             return request.Precise || request.Goal == WalkGoal.AvoidCircle ? waypoints :
                 RoundWalk(waypoints, snapshot, from, to, blocked, cancel);
@@ -260,6 +261,12 @@ public sealed partial class TerritoryNavigation
         return Allowed(other) ? other : wide;
 
         bool Allowed(GroundRoute path) => Query?.PathCrossesExitRange(path, to) != true && !Blocked(from, path, false);
+    }
+
+    /// <summary>Does not go on without floor or into something at the end. Only a zone exit may be there.</summary>
+    private void EndOnFloor(GroundRoute route, Vector3 to)
+    {
+        if (Ground is { } ground && CurrentMap?.ExitRanges.Exists(exit => exit.Contains(to)) != true) route.EndOnFloor(ground.RouteCollision);
     }
 
     private GroundRoute RoundWalk(GroundRoute path, MeshSnapshot snapshot, Vector3 from, Vector3 to,

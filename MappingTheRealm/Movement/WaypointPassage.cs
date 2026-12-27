@@ -36,7 +36,7 @@ internal readonly record struct WaypointPassage(int Passed, bool InRange = false
             if (point.Transfer is { Plan.WalkOffDrop: > 0 }) return new(i);
             if (point.Transfer is { Plan.Kind: not TransferKind.Drop } transfer && !conditions.IsExpired(transfer))
                 return new(i);
-            if (!nearTransfer && route.Range > 0 && Vector3.Distance(position, path[^1].Position) <= route.Range &&
+            if (!nearTransfer && route.Range > 0 && Vector3.Distance(position, route.Goal) <= route.Range &&
                 GroundTransferController.FinalHeightMatches(route.IsGround && route.HasTransfers, position, path[^1].Position) &&
                 (!route.MustLand || !conditions.InFlight))
                 return new(i, true);

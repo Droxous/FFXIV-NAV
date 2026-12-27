@@ -24,7 +24,11 @@ internal sealed class RouteCursor : IReadOnlyList<Waypoint>
     internal bool MustLand { get; init; }
     internal float? ArrivalYaw => (Source as GroundRoute)?.ArrivalYaw;
     internal Vector3? GateDestination => (Source as GroundRoute)?.GateDestination;
-    internal Vector3 ReplanGoal => GateDestination ?? this[^1].Position;
+    /// <summary>Where it should get, also when it ends before that.</summary>
+    internal Vector3 Goal => (Source as GroundRoute)?.Goal ?? Source[^1].Position;
+    internal Vector3 ReplanGoal => GateDestination ?? Goal;
+    /// <summary>It ended as close to the goal as it can get, but not close enough.</summary>
+    internal bool FellShort { get; set; }
     internal float Range { get; init; }
     internal bool Flat => Planar && !InVolume;
     internal bool RebuildPending { get; private set; }

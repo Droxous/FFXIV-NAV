@@ -109,7 +109,7 @@ public sealed partial class TerritoryNavigation
         if (direct.Count==0 || all.Length==0 || Query is not { } query) return direct;
         var areas=all.Where(a=>request.Flying?a.Flight:a.Ground).OrderBy(a=>a.Penalty).ToArray();
         var from=request.From;
-        var to=direct[^1].Position;
+        var to=(direct as GroundRoute)?.Goal ?? direct[^1].Position;
         var hit=areas.FirstOrDefault(a=>Crosses(a,from,direct));
         if (hit==null) return direct;
         List<Waypoint> alternate=[];
@@ -130,7 +130,12 @@ public sealed partial class TerritoryNavigation
                         if (Crosses(area,from,path)) return (area.Ring(0.6f),float.NegativeInfinity,float.PositiveInfinity,"avoidance area");
                     return null;
                 },ChangedColliderAreas(),token);
-            if (walk.Found) alternate=GroundRoute.FromWalk(walk,snapshot);
+            if (walk.Found)
+            {
+                var path=GroundRoute.FromWalk(walk,snapshot);
+                EndOnFloor(path,to);
+                alternate=path;
+            }
         }
         var cost=Cost(direct);
         var alternative=Cost(alternate);

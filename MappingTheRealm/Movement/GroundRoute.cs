@@ -1,4 +1,5 @@
 using MappingTheRealm.Navigation.Terrain;
+using MappingTheRealm.Geometry;
 using MappingTheRealm.Ground;
 using MappingTheRealm.Ground.Search;
 using System;
@@ -18,9 +19,12 @@ public sealed class GroundRoute(int capacity) : List<Waypoint>(capacity)
     internal object? FurnitureVersion { get; set; }
     internal float? ArrivalYaw;
     internal Vector3? GateDestination { get; set; }
+    /// <summary>Where it should go, when it ends at the edge of the navmesh because there is no safe way on.</summary>
+    internal Vector3? Goal { get; private set; }
     internal bool Ride { get; init; }
     /// <summary>Goes around areas whose mesh was not rebuilt yet, so another way may be better afterwards.</summary>
     internal bool AroundChanges { get; private init; }
+    private bool endsBeside;
     internal bool SprintIsLastResort { get; set; }
     private readonly CancellationToken lifetime;
     private readonly PointLocator? locator;
@@ -37,6 +41,7 @@ public sealed class GroundRoute(int capacity) : List<Waypoint>(capacity)
         var path = new GroundRoute(walk.Points.Length + extraCapacity, snapshot) { AroundChanges = walk.AroundChanges };
         foreach (var point in walk.Points)
             path.Add(new(point));
+        path.endsBeside = walk.Beside;
         path.MarkLinks(walk.Transfers, snapshot);
         path.MarkTurns(snapshot);
         return path;
@@ -57,9 +62,21 @@ public sealed class GroundRoute(int capacity) : List<Waypoint>(capacity)
             var transfer = new GroundTransfer(leg.Kind, route.Plans[i], route.Points[at + 1], leg.Tile, leg.Index);
             path[at] = path[at] with { Transfer = transfer };
         }
+        path.endsBeside = route.Beside;
         path.MarkLinks(route.Transfers, snapshot);
         path.MarkTurns(snapshot);
         return path;
+    }
+
+    /// <summary>Leaves out the last stretch to a goal beside the navmesh, unless it can be walked.</summary>
+    internal void EndOnFloor(Func<Aabb, BodyQueries?> collision)
+    {
+        if (!endsBeside || Count < 2) return;
+        endsBeside = false;
+        var (end, goal) = (this[^2].Position, this[^1].Position);
+        if (collision(new Aabb(end, end).Encapsulate(goal).Expand(2)) is { } body && LastStretch.Walkable(body, end, goal)) return;
+        RemoveAt(Count - 1);
+        Goal = goal;
     }
 
     private void MarkTurns(MeshSnapshot snapshot)
@@ -96,7 +113,7 @@ public sealed class GroundRoute(int capacity) : List<Waypoint>(capacity)
                 arc ??= new Waypoint[13];
                 var samples = arc.AsSpan(0, steps + 1);
                 if (!TryArc(samples, size, false) && !TryArc(samples, size, true)) continue;
-                result ??= new(Count + steps, mesh) { Snapshot = Snapshot, Ride = Ride, AroundChanges = AroundChanges };
+                result ??= new(Count + steps, mesh) { Snapshot = Snapshot, Ride = Ride, Goal = Goal, AroundChanges = AroundChanges };
                 result.AddRange(CollectionsMarshal.AsSpan(this)[copied..i]);
                 result.AddRange(samples);
                 copied = i + 1;

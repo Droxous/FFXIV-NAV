@@ -266,3 +266,55 @@ public sealed class RouteSpaceTests(ITestOutputHelper output)
         float Reach(int i) => scene.MakeRoom && i < points.Length - 1 && RouteRoom.IsNearWall(scene.Locator, points[i]) ? 0.1f : 0.25f;
     }
 }
+
+public class LastStretchTests
+{
+    private static bool Walkable(TestScene scene, Vector3 from, Vector3 goal) => LastStretch.Walkable(scene.Collision, from, goal);
+
+    [Fact]
+    public void GoesOnToAGoalWithFloorAllTheWay()
+    {
+        var scene = new TestScene([new(30, 34, 2, 30)]);
+        Assert.True(Walkable(scene, new(20, 0, 20), new(23, 0, 20)));
+        // The height of a goal is often rough.
+        Assert.True(Walkable(scene, new(20, 0, 20), new(20, 1.2f, 24)));
+    }
+
+    [Fact]
+    public void ClimbsAStep() => Assert.True(Walkable(TestScene.WithStairs(), new(12, 0, 29), new(12, 0.9f, 31.2f)));
+
+    [Theory]
+    [InlineData(31, 0)]
+    [InlineData(34.5f, 0)]
+    [InlineData(32, -1.5f)]
+    public void StopsAtALedge(float z, float y)
+    {
+        var scene = TestScene.WithFloors(true, new Block(2, 62, 2, 30));
+        Assert.False(Walkable(scene, new(20, 0, 29.9f), new(20, y, z)));
+        Assert.False(Walkable(scene, new(20, 0, 30.3f), new(20, y, z)));
+    }
+
+    [Fact]
+    public void StopsAtAGapWithFloorBehindIt()
+    {
+        var scene = TestScene.WithFloors(true, new Block(2, 62, 2, 30), new Block(2, 62, 31, 62));
+        Assert.False(Walkable(scene, new(20, 0, 29.9f), new(20, 0, 32)));
+    }
+
+    [Fact]
+    public void StopsAtSomethingInTheWay()
+    {
+        var scene = new TestScene([new(30, 31, 2, 62)]);
+        Assert.False(Walkable(scene, new(29.4f, 0, 20), new(32, 0, 20)));
+        Assert.False(Walkable(scene, new(29.4f, 0, 20), new(30.5f, 0, 20)));
+    }
+
+    [Fact]
+    public void SaysWhenItEndsTooFarAway()
+    {
+        Assert.False(LastStretch.FallsShort(new(20, 0, 20), new(20.4f, 1, 20), 0));
+        Assert.True(LastStretch.FallsShort(new(20, 0, 20), new(22, 0, 20), 0));
+        Assert.False(LastStretch.FallsShort(new(20, 0, 20), new(22, 0, 20), 3));
+        Assert.True(LastStretch.FallsShort(new(20, 0, 20), new(20, 4, 20), 3));
+    }
+}

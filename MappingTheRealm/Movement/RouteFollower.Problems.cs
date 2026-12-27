@@ -60,6 +60,14 @@ public sealed partial class RouteFollower
     // At a duty gate it still goes on behind it.
     private void LogArrival(RouteCursor finished)
     {
+        if (finished is { Count: 0, GateDestination: null, Source: GroundRoute { Goal: { } goal } } &&
+            LastStretch.FallsShort(seen, goal, finished.Range))
+        {
+            finished.FellShort = true;
+            Svc.Log.Information("The walkable area ends at {Position}, before {Goal}", seen, goal);
+            StopFailed(FormattableString.Invariant($"no way over the last {Vector3.Distance(seen, goal):F1} yalms to the goal"), goal);
+            return;
+        }
         if (finished.GateDestination == null) Log(() => problems.Arrived(DateTime.UtcNow));
     }
 

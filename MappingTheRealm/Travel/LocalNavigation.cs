@@ -214,22 +214,36 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
             return range.Pursue(distance) ? nearest : null;
         }
 
+        // It may stand somewhere no way leads to, but only for a moment.
+        const int mostShort = 10;
+        var fellShort = 0;
         while (true)
         {
             if (await Svc.Framework.RunOnFrameworkThread(Target).WaitAsync(token) is not { } goal)
             {
                 if (approach) return;
+                fellShort = 0;
                 await Task.Delay(100, token);
                 continue;
             }
 
-            await FollowAsync(territory, [goal], false, true, token,
+            var arrived = await TryFollowAsync(territory, [goal], false, true, token,
                 () => Target() is not { } current || FollowRange.ShouldReplan(playerPosition, goal, current));
-            await Task.Delay(50, token);
+            fellShort = arrived ? 0 : fellShort + 1;
+            if (fellShort > mostShort) throw NoWayToTheEnd();
+            await Task.Delay(arrived ? 50 : 500, token);
         }
     }
 
-    internal async Task FollowAsync(uint territory, Vector3[] points, bool fly, bool plan, CancellationToken token,
+    private static RouteFailure NoWayToTheEnd() => new("NoRoute", "The walkable area ends before the target.");
+
+    internal async Task FollowAsync(uint territory, Vector3[] points, bool fly, bool plan, CancellationToken token)
+    {
+        if (!await TryFollowAsync(territory, points, fly, plan, token)) throw NoWayToTheEnd();
+    }
+
+    /// <returns>False when it got as close as it can, but not to the target.</returns>
+    private async Task<bool> TryFollowAsync(uint territory, Vector3[] points, bool fly, bool plan, CancellationToken token,
         Func<bool>? stopEarly = null)
     {
         Vector3 Origin()
@@ -260,7 +274,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
             return follower.Cursor;
         }).WaitAsync(token);
 
-        if (cursor is null) return;
+        if (cursor is null) return true;
         while (await Svc.Framework.RunOnFrameworkThread(() =>
         {
             token.ThrowIfCancellationRequested();
@@ -276,6 +290,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
             return false;
         }).WaitAsync(token))
             await Task.Delay(50, token);
+        return !cursor.FellShort;
     }
 
     public async Task<List<Vector3>> Pathfind(Vector3 from, Vector3 to, bool fly, CancellationToken cancellationToken,
