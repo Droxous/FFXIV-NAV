@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 
 namespace MappingTheRealm.Scene;
@@ -6,7 +7,7 @@ public static class AnalyticMeshes
 {
     private static readonly MeshData Box = Template(InstanceKind.Box);
     private static readonly MeshData Plane = Template(InstanceKind.PlaneOneSided);
-    private static readonly MeshData Cylinder = Template(InstanceKind.Cylinder);
+    private static readonly ConcurrentDictionary<int, MeshData> Cylinders = new();
 
     public static MeshData Create(InstanceKind kind, Matrix4x4 transform)
     {
@@ -16,7 +17,7 @@ public static class AnalyticMeshes
         var template = kind switch
         {
             InstanceKind.Box => Box,
-            InstanceKind.Cylinder => Cylinder,
+            InstanceKind.Cylinder => Cylinders.GetOrAdd(CylinderSides(transform), static sides => Template(InstanceKind.Cylinder, sides)),
             InstanceKind.PlaneOneSided or InstanceKind.PlaneTwoSided => Plane,
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not an analytic shape")
         };
@@ -78,7 +79,11 @@ public static class AnalyticMeshes
         return new(vertices, triangles);
     }
 
-    private static MeshData Template(InstanceKind kind)
+    // A large pillar with few sides is up to 0.4 thinner on the map than in the game.
+    private static int CylinderSides(Matrix4x4 transform) => Math.Max(CylinderSegments, Segments(MathF.Max(
+        Vector3.TransformNormal(Vector3.UnitX, transform).Length(), Vector3.TransformNormal(Vector3.UnitZ, transform).Length())));
+
+    private static MeshData Template(InstanceKind kind, int segments = CylinderSegments)
     {
         var vertices = new List<Vector3>();
         var triangles = new List<MeshTriangle>();
@@ -110,7 +115,6 @@ public static class AnalyticMeshes
                 break;
             case InstanceKind.Cylinder:
             {
-                const int segments = CylinderSegments;
                 for (var col = 0; col < segments; col++)
                 {
                     var theta = 2 * Math.PI * col / segments;

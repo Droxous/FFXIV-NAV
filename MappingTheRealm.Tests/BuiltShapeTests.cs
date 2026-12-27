@@ -35,6 +35,23 @@ public class BuiltShapeTests
         Assert.NotEqual(PolyRef.None, rock.Locate(new(50, 0, 32), 0.5f));
     }
 
+    [Theory]
+    [InlineData(0.3f)]
+    [InlineData(2)]
+    [InlineData(10)]
+    [InlineData(20)]
+    public void Pillar_is_as_round_as_in_the_game(float radius)
+    {
+        var mesh = AnalyticMeshes.Create(InstanceKind.Cylinder, Matrix4x4.CreateScale(radius, 2, radius));
+        foreach (var t in mesh.Triangles)
+        {
+            var (a, b, c) = (mesh.Vertices[t.A], mesh.Vertices[t.B], mesh.Vertices[t.C]);
+            if (a.Y == b.Y && b.Y == c.Y) continue;
+            foreach (var side in (Vector3[])[(a + b) / 2, (b + c) / 2, (c + a) / 2])
+                Assert.InRange(new Vector2(side.X, side.Z).Length(), radius - 0.011f, radius + 0.001f);
+        }
+    }
+
     private static void Add(CollisionSoup.Builder soup, InstanceKind kind, Matrix4x4 transform, Func<Vector3[], bool>? keep = null)
     {
         var mesh = AnalyticMeshes.Create(kind, transform);
