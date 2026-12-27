@@ -251,7 +251,8 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
         {
             Origin();
             if (stopEarly?.Invoke() == true) return null;
-            if (path.Count == 0) throw new RouteFailure("NoRoute", "No local path reaches the target.");
+            if (path.Count == 0)
+                throw new RouteFailure("NoRoute", path is MeasuredPath { Route: LateRoute } ? $"{LateRoute.Reason}." : "No local path reaches the target.");
             if (IsPathRunning || !StartPath(path, fly, false))
                 throw new InvalidOperationException("Could not start the local path.");
             follower.Cursor.AllowStallRetry = false;

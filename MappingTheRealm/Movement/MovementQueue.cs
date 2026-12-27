@@ -158,7 +158,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
             joined.AddRange(route.Count == 0 ? replaced : rest.Skip(1));
             route = joined;
         }
-        if (route.Count == 0) LastFailure = "No route found";
+        if (route.Count == 0) LastFailure = route is LateRoute ? LateRoute.Reason : "No route found";
         if (route is GroundRoute { ArrivalYaw: not null } || replaced is { AllowStallRetry: false }) canRetry = false;
         follower.Move(route, planar, range, canRetry);
         if (replaced == null || route.Count == 0 || !follower.Follows(route)) return;

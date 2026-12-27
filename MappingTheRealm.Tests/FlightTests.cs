@@ -63,6 +63,26 @@ public sealed class FlightTests
     }
 
     [Fact]
+    public void Planning_ends_after_the_limit()
+    {
+        var result = TimeLimit.Run(TimeSpan.FromMilliseconds(50), default, Endless, () => "late");
+        Assert.Equal("late", result);
+        Assert.Equal("done", TimeLimit.Run(TimeSpan.FromSeconds(10), default, _ => "done", () => "late"));
+
+        using var cancelled = new CancellationTokenSource(50);
+        Assert.ThrowsAny<OperationCanceledException>(() => TimeLimit.Run(TimeSpan.FromSeconds(10), cancelled.Token, Endless, () => "late"));
+
+        static string Endless(CancellationToken token)
+        {
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                Thread.Sleep(5);
+            }
+        }
+    }
+
+    [Fact]
     public void The_trail_leads_back_and_forgets_circles()
     {
         var trail = new FlownTrail();

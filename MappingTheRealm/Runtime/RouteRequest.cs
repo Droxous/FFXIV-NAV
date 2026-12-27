@@ -1,8 +1,18 @@
+using MappingTheRealm.Navigation.Movement;
 using MappingTheRealm.Runtime;
 using MappingTheRealm.Scene;
+using System;
+using System.Collections.Generic;
 using System.Numerics;
 
 namespace MappingTheRealm.Navigation;
+
+/// <summary>An empty route, because planning took too long.</summary>
+internal sealed class LateRoute : List<Waypoint>
+{
+    internal static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
+    internal static string Reason => $"No flight route found within {Limit.TotalSeconds:F0} seconds";
+}
 
 internal enum WalkGoal { Destination, AvoidCircle, Interaction, WithinRange }
 internal enum WaterLeg { None, Dive, Surface, Underwater }

@@ -68,6 +68,12 @@ public sealed partial class TerritoryNavigation
         {
             if (snapshot != null && Plots != null)
                 snapshot = Ground?.RouteSnapshot(CurrentKey, request.From, request.To, false, cancel);
+            if (request.Flying)
+                return TimeLimit.Run(LateRoute.Limit, cancel, token => PlanWithAreas(request, null, token), () =>
+                {
+                    LogInfo($"{LateRoute.Reason}: {request.From} to {request.To}");
+                    return new LateRoute();
+                });
             var route = PlanWithAreas(request, snapshot, cancel);
             if (route.Count != 0 || !request.ApproachGate || snapshot == null ||
                 Ground?.ColliderBaseline(CurrentKey) is not { } colliders) return route;
