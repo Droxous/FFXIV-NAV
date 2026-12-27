@@ -96,6 +96,31 @@ internal sealed class PreferencesPanel(NavigationSession session, DestinationSea
         }
     }
 
+    private int driveMinutes = TestDriver.UsualMinutes;
+
+    /// <summary>Trips to random places in the zone, to find out where it gets stuck.</summary>
+    internal void DrawTestDrive()
+    {
+        var drive = session.Drive;
+        TravelUI.UiWidgets.ValueRow(T("Test drive"), drive.Status,
+            "Goes to random places in this zone on foot, with jumps, riding and flying, and writes a report. Stay at the computer, and choose a zone where nothing dangerous attacks you. It never teleports, pays or leaves the zone.");
+        if (drive.Running)
+        {
+            if (ImGui.Button(T("Stop test drive"))) drive.Stop("it was stopped");
+        }
+        else
+        {
+            ImGui.SetNextItemWidth(TravelUI.UiWidgets.Px(120));
+            ImGui.SliderInt("##driveMinutes", ref driveMinutes, TestDriver.ShortestMinutes, TestDriver.LongestMinutes, "%d min", ImGuiSliderFlags.AlwaysClamp);
+            ImGui.SameLine();
+            using (ImRaii.Disabled(!Svc.ClientState.IsLoggedIn))
+                if (ImGui.Button(T("Start test drive"))) Svc.Chat.Print($"[Tireless Navigation] {drive.Start(driveMinutes)}");
+        }
+        ImGui.SameLine();
+        using (ImRaii.Disabled(drive.Report == null))
+            if (ImGui.Button(T("Copy test report"))) ImGui.SetClipboardText(drive.Report ?? "");
+    }
+
     internal void DrawShortcuts()
     {
         ImGui.TextWrapped(T("Select an action, then press Ctrl, Shift or Alt with a letter or digit. Escape cancels."));

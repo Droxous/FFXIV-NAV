@@ -155,4 +155,38 @@ public sealed class LearningTests : IDisposable
         }
         Assert.Null(memory.Find(Wolf));
     }
+
+    [Fact]
+    public void A_test_drive_goes_to_places_it_can_reach()
+    {
+        var scene = TestScene.WithGap(30, 31.5f);
+        var from = new Vector3(30, 0, 20);
+        var random = new Random(3);
+        bool Near(long poly) => scene.World.WalkingComponents.Pieces[PolyRef.Tile(poly)][PolyRef.Poly(poly)] ==
+            scene.World.WalkingComponents.Pieces[PolyRef.Tile(scene.Locator.Locate(from))][PolyRef.Poly(scene.Locator.Locate(from))];
+        for (var i = 0; i < 50; i++)
+        {
+            var goal = DrivePlan.Goal(random, scene.Locator, from, 5, 40, Near)!.Value;
+            Assert.InRange(goal.Z, 2, 30);
+            Assert.InRange(Vector3.Distance(from, goal), 4.5f, 40.5f);
+        }
+        Assert.Null(DrivePlan.Goal(random, scene.Locator, from, 5, 40, _ => false));
+        Assert.Null(DrivePlan.Goal(random, scene.Locator, from, 5, 40, Near, _ => false));
+    }
+
+    [Fact]
+    public void The_report_of_a_test_drive_tells_what_went_wrong()
+    {
+        DriveTrip[] trips = [new(DriveKind.Walk, default, new(60, 0, 0), 12, null, 0, false),
+            new(DriveKind.Walk, default, new(30, 0, 0), 60, null, 2, true),
+            new(DriveKind.Jump, default, new(0, 5, 40), 30, "stuck\nthere", 3, false)];
+        var result = new DriveResult(Zone, "Central Thanalan", Start, "2.3.0.0", 20, "the time is up", trips);
+        var text = DriveReport.Text(result, result with { Trips = trips[..2], Version = "2.2.1.0" }, [], Start);
+        Assert.Contains("2 of 3 trips arrived, stuck or failed jumps 5x", text);
+        Assert.Contains("with 2.2.1.0: 2 of 2 trips arrived", text);
+        Assert.Contains("On foot: 2 of 2 arrived, 1 with trouble, 1 attacked, 1.2 yalms/s", text);
+        Assert.Contains("With jumps from (0.0, 0.0, 0.0) to (0.0, 5.0, 40.0), 40 yalms, 30 s, trouble 3x: stuck there\n", text);
+        Assert.True(text.IndexOf("(30.0, 0.0, 0.0)", StringComparison.Ordinal) < text.LastIndexOf("(60.0, 0.0, 0.0)", StringComparison.Ordinal));
+        Assert.Equal(TimeSpan.FromSeconds(120), DrivePlan.Limit(100));
+    }
 }

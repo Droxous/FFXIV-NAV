@@ -16,6 +16,7 @@ internal sealed class NavigationStorage : IDisposable
     internal string ProblemFile { get; }
     internal string TimesFile { get; }
     internal string EnemyFile { get; }
+    internal string Directory { get; }
     private readonly string defaultMeshCache;
     internal bool MeshFolderIsActive => string.Equals(Path.TrimEndingDirectorySeparator(MeshCache.FullName),
         Path.TrimEndingDirectorySeparator(string.IsNullOrWhiteSpace(Shared.MeshFolder) ? defaultMeshCache : Shared.MeshFolder),
@@ -29,6 +30,7 @@ internal sealed class NavigationStorage : IDisposable
         ProblemFile = Path.Combine(directory.FullName, "problems.json");
         TimesFile = Path.Combine(directory.FullName, "travel-times.json");
         EnemyFile = Path.Combine(directory.FullName, "enemies.json");
+        Directory = directory.FullName;
         settings = new FileInfo(Path.Combine(directory.FullName, "config.json"));
         file = new(settings.FullName);
         try
@@ -48,7 +50,7 @@ internal sealed class NavigationStorage : IDisposable
                 {
                     if (!Path.IsPathFullyQualified(Shared.MeshFolder) || Shared.MeshFolder.StartsWith(@"\\", StringComparison.Ordinal))
                         throw new IOException("Choose a local mesh directory.");
-                    MeshCache = Directory.CreateDirectory(Shared.MeshFolder);
+                    MeshCache = System.IO.Directory.CreateDirectory(Shared.MeshFolder);
                     return;
                 }
                 catch (Exception ex)

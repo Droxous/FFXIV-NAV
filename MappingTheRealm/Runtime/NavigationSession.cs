@@ -25,6 +25,7 @@ internal sealed partial class NavigationSession : IDisposable
     internal NavigationRecording Recording { get; } = new();
     internal TravelHost Travel { get; }
     internal GuidedTravel Guide { get; }
+    internal TestDriver Drive { get; }
     internal ZoneGeneration Generation { get; }
     private readonly NavigationStorage storage;
     internal bool MeshFolderIsActive => storage.MeshFolderIsActive;
@@ -72,6 +73,7 @@ internal sealed partial class NavigationSession : IDisposable
             shutdown.Prepend(Recording.Dispose);
             Travel = shutdown.Own(new TravelHost(plugin, new LocalNavigation(Territory, Follower, Movement) { TravelTime = NoteTravelTime }, storage.Shared));
             Guide = shutdown.Own(new GuidedTravel(this));
+            Drive = shutdown.Own(new TestDriver(this, storage.Directory));
             BindMeshEndpoints(plugin);
             BindFishingEndpoints(plugin);
             BindExploration(plugin);
@@ -104,6 +106,7 @@ internal sealed partial class NavigationSession : IDisposable
             Generation.Update();
         }
         WatchEnemies((float)framework.UpdateDelta.TotalSeconds);
+        Drive.Update((float)framework.UpdateDelta.TotalSeconds);
         Follower.Update(framework);
         Movement.Update();
         Recording.Sample(this, framework.UpdateDelta);

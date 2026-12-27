@@ -33,6 +33,7 @@ internal readonly struct NavigationSettingsPanel(NavigationPreferences prefs)
                     panel.Recovery();
                     preferences.DrawTrouble(territory);
                     preferences.DrawProblems();
+                    preferences.DrawTestDrive();
                     TravelUI.UiWidgets.Note("Balanced and Gentle round ground and flight turns where there is room, ease ground arrivals and slow camera turns when alignment is on. Jump approaches and precise arrivals stay unchanged.");
                 }
                 using (TravelUI.UiWidgets.BeginCard(L.T("Flight")))

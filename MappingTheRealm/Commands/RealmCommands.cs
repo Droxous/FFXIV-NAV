@@ -40,6 +40,13 @@ internal sealed class RealmCommands : IDisposable
         Add("flytarget", "Fly to the current target", movement.Execute, showInPublicHelp: true);
         Add("flyflag", "Fly to the map flag", movement.Execute, showInPublicHelp: true);
         Add("stop", "Cancel travel and local movement", _ => session.Stop(), showInPublicHelp: true);
+        Add("testdrive", "[minutes|stop] Go to random places in this zone and write a report", args =>
+        {
+            if (args is [_, "stop"]) session.Drive.Stop("it was stopped");
+            else if (args.Length == 1 || args.Length == 2 && int.TryParse(args[1], out _))
+                Svc.Chat.Print($"[Tireless Navigation] {session.Drive.Start(args.Length == 2 ? int.Parse(args[1]) : TestDriver.UsualMinutes)}");
+            else Svc.Chat.Print("Usage: /mtr testdrive [minutes|stop]");
+        }, showInPublicHelp: true);
         Add("reload", "Load or build zone data for the current zone", _ => session.Territory.Reload(true));
         Add("rebuild", "[all|flight|ground|jumps|changed|status|stop] Rebuild current zone data", args =>
         {
