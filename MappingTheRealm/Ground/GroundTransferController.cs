@@ -61,6 +61,9 @@ public sealed class GroundTransferController
 {
     private const float MovingPressShort = 0.03f;
     private const float SprintPressSpeed = 7.4f;
+    private const float SettleSeconds = 0.4f, MostSettleSeconds = 1f, StillSeconds = 0.1f;
+    /// <summary>It stands firmly at the height of the landing, but not where it was meant to.</summary>
+    internal const string Beside = "landed beside";
     private static readonly float WindUp = new JumpPhysics().WindUp;
     private GroundTransfer? _current;
     private GroundTransfer? _expired;
@@ -68,7 +71,7 @@ public sealed class GroundTransferController
     private Vector3 _last;
     private bool _haveLast, _linedUp, _settled, _backing, _refitRequested, _pressed, _airborneSeen, _risen;
     private int _still, _grounded;
-    private float _bestShortfall, _touchdownSeconds;
+    private float _bestShortfall, _touchdownSeconds, _stillSeconds;
     private float _runUpTime, _running, _blocked, _lastSpeed, _sincePress = -1, _launchY, _missedLandingSeconds;
     private Vector3 _heavyDropTakeoff, _heavyDropLanding;
     private GroundTransfer? _heavyDrop;
@@ -98,7 +101,7 @@ public sealed class GroundTransferController
         _expired = null;
         _haveLast = _linedUp = _settled = _backing = _refitRequested = _pressed = _airborneSeen = _risen = false;
         _still = _grounded = 0;
-        _bestShortfall = _touchdownSeconds = 0;
+        _bestShortfall = _touchdownSeconds = _stillSeconds = 0;
         _runUpTime = _running = _blocked = _lastSpeed = 0;
         _sincePress = -1;
         _launchY = _missedLandingSeconds = 0;
@@ -340,19 +343,23 @@ public sealed class GroundTransferController
             (error <= 0.2f || shortfall < 0 && error <= 0.8f &&
                 (remaining - shortfall * _plan.Direction).LengthSquared() <= 0.2f * 0.2f);
         _bestShortfall = _touchdownSeconds == 0 ? shortfall : MathF.Min(_bestShortfall, shortfall);
+        _stillSeconds = _touchdownSeconds > 0 && Vector3.Distance(position, previous) <= 0.002f + 0.05f * dt ? _stillSeconds + dt : 0;
         _touchdownSeconds += dt;
 
         if (_grounded >= 3)
         {
-            if (shortfall - _bestShortfall > 0.12f)
+            // Behind the landing point it can only get closer that way.
+            if (shortfall - MathF.Max(0, _bestShortfall) > 0.12f)
                 return Finish(TransferOutcome.FellBack, position, WalkToggle.Leave, "sliding back");
             if (!retreating && (settled || error <= 0.4f && shortfall <= 0.12f))
                 return Finish(TransferOutcome.Landed, position, WalkToggle.Leave, "landed");
-            if (_touchdownSeconds >= 0.4f)
+            if (_touchdownSeconds >= SettleSeconds && _stillSeconds >= StillSeconds)
+                return Finish(TransferOutcome.Landed, position, WalkToggle.Leave, Beside);
+            if (_touchdownSeconds >= MostSettleSeconds)
                 return Finish(TransferOutcome.Failed, position, WalkToggle.Leave, "unstable landing");
         }
 
-        var aim = !settled && shortfall > 0.12f && error <= 0.75f ? landing : position;
+        var aim = !settled && shortfall > 0.12f && error <= 0.75f && _touchdownSeconds < SettleSeconds ? landing : position;
         return new(true, aim, WalkToggle.Leave, false, null, TransferOutcome.None, null);
     }
 

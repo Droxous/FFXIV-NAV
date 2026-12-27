@@ -351,6 +351,14 @@ public sealed partial class RouteFollower : IDisposable
                 Svc.Log.Information("Landed at {Position}, on the side it came from, on the way to {Landing}", frame.Position, route[1].Position);
                 Fail(TransferOutcome.FellBack, jump, "bounced back to the side it came from");
                 return;
+            case TransferOutcome.Landed when step.Event == GroundTransferController.Beside && !OnFloorOf(route[1].Position, frame.Position):
+                Fail(TransferOutcome.Failed, route[0].Transfer, "landed on something else");
+                return;
+            case TransferOutcome.Landed when step.Event == GroundTransferController.Beside && route.CanRetry:
+                Svc.Log.Information("Landed at {Position}, beside {Landing}, planning on from there", frame.Position, route[1].Position);
+                NoteTakeoff(route.Index);
+                RetireRoute("the jump ended beside the route");
+                return;
             case TransferOutcome.Landed:
                 Advance(2);
                 guidance.Reset();

@@ -100,6 +100,10 @@ public sealed partial class RouteFollower
         jumpWatch.Left(route.Source[index].Position, route.Source[index + 1].Position);
     }
 
+    private bool OnFloorOf(Vector3 landing, Vector3 position) =>
+        territory.Ground?.WalkSnapshot(territory.CurrentKey) is { } mesh &&
+        GroundRoutes.CanWalk(mesh.World, mesh.Locator, position, landing, false);
+
     private RouteJump? JumpAt(int index)
     {
         if (index < 0 || index + 1 >= route.Source.Count || route.Source[index].Transfer is not { Kind: not TransferKind.Link } transfer) return null;
