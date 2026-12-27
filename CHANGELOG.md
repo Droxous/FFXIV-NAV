@@ -2,6 +2,14 @@
 
 The release takes its text from the section of its version.
 
+## 2.3.0.1
+
+Fixes from a problem report. They were tested in simulation, but not in the game yet.
+
+- Jumps: Turns Sprint off before a jump that was planned without it, because it would go too far. If Sprint stays on, it waits at the takeoff until it runs out.
+- Jumps: A firm landing a little beside the landing point no longer counts as a failed jump. It walks on from there instead of jumping again.
+- Problem report: Trips to different goals from the same place get their own records.
+
 ## 2.3.0.0
 
 These were tested in simulation, but not in the game yet, so stay nearby at first.
