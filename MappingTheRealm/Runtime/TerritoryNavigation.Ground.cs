@@ -349,7 +349,13 @@ public sealed partial class TerritoryNavigation
             var result = approved ?? GroundRoute.FromPlan(route, snapshot!, rideSpeed.HasValue);
             foreach (var area in manager.Restrictions)
                 if (area.Ground && Crosses(area,from,result))
-                    return rideSpeed.HasValue ? [] : manager.PlanWithAreas(new(from,to,false,0,null,0,0,false),snapshot,cancel);
+                {
+                    if (rideSpeed.HasValue) return [];
+                    var walk = manager.PlanWithAreas(new(from,to,false,0,null,0,0,false),snapshot,cancel);
+                    // Without a way on foot, an area that is only discouraged must not rule out the jumps.
+                    if (walk.Count > 0 || manager.Blocked(from, result, false)) return walk;
+                    break;
+                }
             var rounded = manager.RoundWalk(result, snapshot, from, to, blocked, cancel);
             rounded.FurnitureVersion = scene.Ground?.Furniture?.Version;
             return rounded;
