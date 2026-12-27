@@ -71,7 +71,7 @@ public sealed class GroundTransferController
     private Vector3 _last;
     private bool _haveLast, _linedUp, _settled, _backing, _refitRequested, _pressed, _airborneSeen, _risen;
     private int _still, _grounded;
-    private float _bestShortfall, _touchdownSeconds, _stillSeconds;
+    private float _bestShortfall, _touchdownSeconds, _stillSeconds, _heldUp;
     private float _runUpTime, _running, _blocked, _lastSpeed, _sincePress = -1, _launchY, _missedLandingSeconds;
     private Vector3 _heavyDropTakeoff, _heavyDropLanding;
     private GroundTransfer? _heavyDrop;
@@ -101,7 +101,7 @@ public sealed class GroundTransferController
         _expired = null;
         _haveLast = _linedUp = _settled = _backing = _refitRequested = _pressed = _airborneSeen = _risen = false;
         _still = _grounded = 0;
-        _bestShortfall = _touchdownSeconds = _stillSeconds = 0;
+        _bestShortfall = _touchdownSeconds = _stillSeconds = _heldUp = 0;
         _runUpTime = _running = _blocked = _lastSpeed = 0;
         _sincePress = -1;
         _launchY = _missedLandingSeconds = 0;
@@ -226,10 +226,11 @@ public sealed class GroundTransferController
                     ? position.Y >= landing.Y - 1f && horizontalError <= 1.5f
                     : landing.Y - position.Y < 0.5f))
                     return Finish(TransferOutcome.Landed, position, WalkToggle.Leave, "landed");
-                _missedLandingSeconds = _grounded > 0 && aboveLanding && hadPrevious &&
+                var belowLanding = landing.Y - position.Y > 1;
+                _missedLandingSeconds = _grounded > 0 && (aboveLanding || belowLanding) && hadPrevious &&
                     MathF.Abs(position.Y - previous.Y) < 0.01f ? _missedLandingSeconds + dt : 0;
                 if (_grounded >= 3 && _missedLandingSeconds >= 0.2f)
-                    return Finish(TransferOutcome.OffLevel, position, WalkToggle.Leave, "missed descent");
+                    return Finish(TransferOutcome.OffLevel, position, WalkToggle.Leave, belowLanding ? "off level" : "missed descent");
                 if (_grounded >= 1 && climbing && MathF.Abs(position.Y - takeoff.Y) <= 0.3f)
                     return Finish(TransferOutcome.FellBack, position, WalkToggle.Leave, "fell back");
                 if (_sincePress > 3)
@@ -264,6 +265,8 @@ public sealed class GroundTransferController
             Reset();
             return new(false, ordinaryAim, WalkToggle.Leave, false, null, TransferOutcome.None, null);
         }
+        if (HeldUp(here, at, dir, dt, hadPrevious ? previous : position))
+            return Finish(TransferOutcome.Failed, position, WalkToggle.Leave, "something is in the way of the run-up");
         if (_plan.Kind is TransferKind.Jump or TransferKind.WalkJump)
         {
             var speed = hadPrevious && dt > 0 ? Vector2.Dot(here - new Vector2(previous.X, previous.Z), dir) / dt : 0;
@@ -278,12 +281,14 @@ public sealed class GroundTransferController
                 landing.Y > takeoff.Y && previous.Y > position.Y && along < 0 &&
                 along + MathF.Min(speed * dt, JumpPhysics.SprintSpeed / 30) >= 0)
                 return Press(position, landing, walk);
-            if (along >= -MovingPressShort && !_backing)
+            // The frame closest to the takeoff, which can be the one before it.
+            var closest = -MathF.Min(speed * dt, JumpPhysics.SprintSpeed / 30) / 2;
+            if (along >= MathF.Min(-MovingPressShort, closest) && !_backing)
             {
-                if (!isJumping && (along >= 0 && speed >= (_plan.Sprint ? SprintPressSpeed : 1) ||
+                if (!isJumping && (along >= closest && speed >= (_plan.Sprint ? SprintPressSpeed : 1) ||
                     !_plan.Sprint && along < 0 && wasMoving && speed < 1))
                     return Press(position, landing, walk);
-                if (isJumping || speed < 1 || along >= 0)
+                if (along >= -MovingPressShort && (isJumping || speed < 1 || along >= 0))
                 {
                     _backing = true;
                     return AlignRunUp(here, start, takeoff.Y, dir, walk, "backing");
@@ -331,6 +336,18 @@ public sealed class GroundTransferController
         _running += dt;
         var runAim = here + dir;
         return new(true, new(runAim.X, takeoff.Y, runAim.Y), WalkToggle.Off, false, null, TransferOutcome.None, null);
+    }
+
+    /// <summary>Whether it has not moved for a while, although it is not at the place where the run-up starts.</summary>
+    private bool HeldUp(Vector2 here, Vector2 takeoff, Vector2 direction, float dt, Vector3 previous)
+    {
+        var start = _plan.Kind is TransferKind.Jump or TransferKind.WalkJump
+            ? _backing || !_linedUp ? takeoff - direction * TransferGenerator.RunUp : takeoff
+            : takeoff - direction * (_plan.StandingDistance ?? (_plan.Rest + 0.1f));
+        var held = !_settled && !_refitRequested && Vector2.Distance(here, start) > 0.3f &&
+            Vector2.Distance(here, new(previous.X, previous.Z)) < 0.3f * dt;
+        _heldUp = held ? _heldUp + dt : 0;
+        return _heldUp >= 1.2f;
     }
 
     private TransferFrame SettleClimb(Vector3 position, Vector3 previous, Vector3 landing, float error, float dt)
