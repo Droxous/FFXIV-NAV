@@ -65,7 +65,7 @@ public sealed class SpeedWatch
         normal = 0;
         faster = faster > 0 && speed < before * Tolerance && before < speed * Tolerance ? faster + 1 : 1;
         before = speed;
-        if (faster >= Needed) RunSpeed = MathF.Min(speed, Fastest);
+        if (faster >= Needed) RunSpeed = MathF.Min(MathF.Round(speed, 1), Fastest);
     }
 
     private void Pause() => (start, faster, normal) = (null, 0, 0);

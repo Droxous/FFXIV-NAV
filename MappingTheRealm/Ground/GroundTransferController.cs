@@ -81,6 +81,8 @@ public sealed class GroundTransferController
     public bool Active => _current != null;
     internal bool JumpPressed => _sincePress >= 0;
     public bool SprintOn { get; set; }
+    /// <summary>Whether something else keeps it from moving, such as a cast, the player or another plugin.</summary>
+    public bool Waits { get; set; }
     public bool Expired => _expired != null;
     public bool IsExpired(GroundTransfer? transfer) => transfer != null && ReferenceEquals(_expired, transfer);
     public JumpPlan Plan => _plan;
@@ -344,7 +346,7 @@ public sealed class GroundTransferController
         var start = _plan.Kind is TransferKind.Jump or TransferKind.WalkJump
             ? _backing || !_linedUp ? takeoff - direction * TransferGenerator.RunUp : takeoff
             : takeoff - direction * (_plan.StandingDistance ?? (_plan.Rest + 0.1f));
-        var held = !_settled && !_refitRequested && Vector2.Distance(here, start) > 0.3f &&
+        var held = !Waits && !_settled && !_refitRequested && Vector2.Distance(here, start) > 0.3f &&
             Vector2.Distance(here, new(previous.X, previous.Z)) < 0.3f * dt;
         _heldUp = held ? _heldUp + dt : 0;
         return _heldUp >= 1.2f;

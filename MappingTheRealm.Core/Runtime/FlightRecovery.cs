@@ -111,7 +111,8 @@ public sealed class FlightTrouble
     public bool Stuck(float remaining, float elapsed, long move)
     {
         var (one, other) = (first.Observe(remaining, elapsed), again.Observe(remaining, elapsed));
-        return one || other && move == this.move && tries > 0;
+        // Close to the end there is not enough way left to tell.
+        return one || other && remaining > 2 * AtGoal && move == this.move && tries > 0;
     }
 
     /// <summary>For a new route, or while it does not fly on its own.</summary>

@@ -342,6 +342,7 @@ public sealed partial class RouteFollower : IDisposable
             progress.ResetStall();
         }
 
+        controller.Waits = !MovementAllowed || Held || driver.UserInput;
         var ready = !mounted && sprint == SprintState.Ready && !controller.HeavyDropInFlight && (near || controller.Active);
         if (!transfers.TryStep(route, frame, aim, ready, out var step))
         {

@@ -69,7 +69,8 @@ public sealed partial class RouteFollower
         Log(() => problems.Observe(zone, at, route.Count > 0 || back != null || flyBack != null, seconds, DateTime.UtcNow));
         JudgeJump(frame);
         var walking = OnGround && !frame.Jumping;
-        GroundMovement.Live.Speed.Observe(frame.Position, frame.Seconds, walking && !frame.Sprinting && !frame.Jogging);
+        GroundMovement.Live.Speed.Observe(frame.Position, frame.Seconds, walking && !frame.Sprinting && !frame.Jogging &&
+            !Any(ConditionFlag.Mounted, ConditionFlag.BeingMoved, ConditionFlag.MountOrOrnamentTransition));
         trail.Observe(frame.Position, frame.Seconds, walking);
         flown.Observe(frame.Position, frame.Seconds, Airborne);
         if (!walking || !spots.Walked(zone, frame.Position)) return;

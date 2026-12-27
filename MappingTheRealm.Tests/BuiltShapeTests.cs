@@ -3,6 +3,8 @@ using MappingTheRealm.Geometry;
 using MappingTheRealm.Ground;
 using MappingTheRealm.Ground.Build;
 using MappingTheRealm.Ground.Search;
+using MappingTheRealm.Navigation.Terrain;
+using MappingTheRealm.Transfers;
 using MappingTheRealm.Scene;
 using Xunit;
 
@@ -112,6 +114,26 @@ public class BuiltShapeTests
                 open += ways / 2;
             }
         return (open, tries, time / tries / 2);
+    }
+
+    [Fact]
+    public void Slanted_doors_stay_when_only_one_tile_is_built_again()
+    {
+        var soup = new CollisionSoup.Builder();
+        Add(soup, InstanceKind.Box, Matrix4x4.CreateScale(62, 0.5f, 30) * Matrix4x4.CreateTranslation(64, -0.5f, 32));
+        var turned = Matrix4x4.CreateRotationY(MathF.PI / 4) * Matrix4x4.CreateTranslation(63.93f, 1.5f, 32.07f);
+        foreach (var side in (float[])[-1, 1])
+            Add(soup, InstanceKind.Box, Matrix4x4.CreateScale(0.2f, 2, 40) * Matrix4x4.CreateTranslation(0, 0, side * 40.625f) * turned);
+        var built = soup.Build(TestScene.Body);
+        var queries = new BodyQueries(built, new CollisionBvh(built), TestScene.Body);
+        var tiles = new[] { 0, 1 }.Select(x => new TileBuilder(queries, TestScene.Body, TestScene.Settings).Build(x, 0, -2, 8).Tile!).ToArray();
+        var (normal, state) = GroundTiles.GenerateTransfers(built, tiles[0], [tiles[1]], default);
+        Assert.Equal(1, Links(GroundTiles.GenerateWaveTransfers(queries, tiles[0], [tiles[1]], [.. Enumerable.Repeat(true, tiles[0].PolyCount)], default)));
+        Assert.Equal(1, Links(normal));
+        Assert.Equal(1, Links(GroundTiles.GenerateExtendedTransfers(built, tiles[0], [tiles[1]], state, default)));
+        Assert.Equal(0, Links(GroundTiles.GenerateWaveTransfers(queries, tiles[0], [tiles[1]], new bool[tiles[0].PolyCount], default)));
+
+        static int Links(TileTransfers transfers) => transfers.Kind.Count(k => k == TransferKind.Link);
     }
 
     [Fact]

@@ -51,8 +51,9 @@ public sealed partial class TransferGenerator
                     extendedTargets.Add(PolyRef.Make(t, p));
             }
         }
-        return CompleteExtended(world, locator, edges, extendedTargets, bounds, extendedReach,
-            state, takeoffMask is not null, lap, cancel);
+        return WithBorderWalks(CompleteExtended(world, locator, edges, extendedTargets, bounds, extendedReach,
+            state, takeoffMask is not null, lap, cancel),
+            tile, neighbours, seamHeightTolerance, takeoffMask, cancel);
     }
 
     private TileTransfers CompleteExtended(NavWorld world, PointLocator locator, List<Edge> edges, List<long> extendedTargets,

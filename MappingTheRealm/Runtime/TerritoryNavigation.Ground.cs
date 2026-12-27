@@ -202,14 +202,16 @@ public sealed partial class TerritoryNavigation
         internal MeshSnapshot? MissingGoal { get; private set; }
 
         // Something may make the character faster only for a moment, so that must not be the reason to find no way.
-        private bool normalSpeed;
+        private float runSpeed;
 
         public List<Waypoint> Execute(CancellationToken cancel)
         {
+            runSpeed = GroundMovement.Live.RunSpeed;
             var route = Plan(cancel);
-            if (route.Count > 0 || normalSpeed || GroundMovement.Live.RunSpeed is MappingTheRealm.Runtime.SpeedWatch.Normal or >= MappingTheRealm.Transfers.JumpPhysics.SprintSpeed)
+            if (route.Count > 0 || rideSpeed.HasValue ||
+                runSpeed is MappingTheRealm.Runtime.SpeedWatch.Normal or >= MappingTheRealm.Transfers.JumpPhysics.SprintSpeed)
                 return route;
-            normalSpeed = true;
+            runSpeed = MappingTheRealm.Runtime.SpeedWatch.Normal;
             route = Plan(cancel);
             // It already knows that the speed is another one, so that is no reason to plan again before the jump.
             for (var i = 0; i < route.Count; i++)
@@ -239,7 +241,7 @@ public sealed partial class TerritoryNavigation
             LogInfo($"Excluded transfers for query: {rejected?.Count ?? 0}");
             var rates = snapshot is null ? null : GroundMovement.Live.Rates();
             var blocked = manager.ChangedColliderAreas();
-            var physics = new MappingTheRealm.Transfers.JumpPhysics { RunSpeed = rideSpeed ?? (normalSpeed ? MappingTheRealm.Runtime.SpeedWatch.Normal : GroundMovement.Live.RunSpeed) };
+            var physics = new MappingTheRealm.Transfers.JumpPhysics { RunSpeed = rideSpeed ?? runSpeed };
             var maxDrop = GroundMovement.Live.DropLimit;
             if (snapshot is null || view is null)
             {

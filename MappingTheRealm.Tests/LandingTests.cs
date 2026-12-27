@@ -32,6 +32,24 @@ public class LandingTests
         throw new InvalidOperationException("It never decided.");
     }
 
+    /// <summary>Does not get to where the run-up starts, and stands still for the given time.</summary>
+    private static TransferFrame Hold(float seconds, bool waits)
+    {
+        var controller = new GroundTransferController { Waits = waits };
+        var transfer = new GroundTransfer(TransferKind.Jump, new JumpPlan(TransferKind.Jump, 0, 0, new(0, 1)), Landing, 0, 0);
+        TransferFrame step = default;
+        for (var t = 0f; t < seconds; t += Frame)
+            if ((step = controller.Update(new(0.6f, 0, -0.2f), Frame, false, transfer, Takeoff, Landing, Landing)).Outcome != TransferOutcome.None) break;
+        return step;
+    }
+
+    [Fact]
+    public void ABlockedRunUpEndsSoonUnlessItHasToWait()
+    {
+        Assert.Equal(TransferOutcome.Failed, Hold(2, waits: false).Outcome);
+        Assert.Equal(TransferOutcome.None, Hold(2, waits: true).Outcome);
+    }
+
     [Fact]
     public void OnThePointItLanded()
     {

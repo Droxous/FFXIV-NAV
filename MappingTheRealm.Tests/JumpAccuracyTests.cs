@@ -1,6 +1,8 @@
 using System.Numerics;
 using MappingTheRealm.Geometry;
 using MappingTheRealm.Ground;
+using MappingTheRealm.Ground.Build;
+using MappingTheRealm.Navigation.Terrain;
 using MappingTheRealm.Runtime;
 using MappingTheRealm.Scene;
 using MappingTheRealm.Transfers;
@@ -49,6 +51,46 @@ public class JumpAccuracyTests
                 return;
             }
         Assert.Fail("No jump works.");
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(20)]
+    public void ARiskyJumpIsKeptWhenNothingElseFits(int others)
+    {
+        var tested = false;
+        for (var gap = 4.5f; gap < 5.4f && !tested; gap += 0.1f)
+        {
+            var scene = TestScene.WithGap(30, 30 + gap);
+            var tile = scene.World.Tiles[0];
+            var generator = new TransferGenerator(scene.Collision, TestScene.Body, new JumpPhysics());
+            float[] rates = [30, 60];
+            long At(Vector3 point) => scene.Locator.Locate(point, 0.3f);
+            var takeoff = new Vector3(32, 0, 30 + gap / 2);
+            while (At(takeoff) == PolyRef.None) takeoff.Z -= 0.05f;
+            for (var reach = 1.5f; reach < 6 && !tested; reach += 0.1f)
+            {
+                var landing = takeoff + new Vector3(0, 0, reach);
+                if (landing.Z < 30 + gap || At(landing) == PolyRef.None ||
+                    generator.Fit(TransferKind.Jump, 0, takeoff, landing, new(0, 1), rates) is not { Risk: > 0 }) continue;
+                tested = true;
+                List<(int, Vector3, Vector3, int, int, Vector2, TransferKind, float, float)> jumps = [];
+                void Add(Vector3 from, Vector3 to, float cost) =>
+                    jumps.Add((PolyRef.Poly(At(from)), from, to, tile.Id, PolyRef.Poly(At(to)), new(0, 1), TransferKind.Jump, cost, 0));
+                Add(takeoff, landing, reach + 2);
+                // Much too far to work.
+                for (var i = 1; i <= others; i++)
+                    Add(takeoff + new Vector3(0.05f * i, 0, 0), takeoff + new Vector3(0.05f * i, 0, gap + 5), gap + 8);
+                var builder = new WorldBuilder(TestScene.Settings.SeamHeightTolerance);
+                builder.Add([((0, 0), tile.WithTransfers(TileTransfers.Group(tile.PolyCount, jumps)))]);
+                Vector3 a = new(32, 0, 20), b = new(32, 0, 45 + gap);
+                var route = GroundRoutes.FindValidated(builder.World!, _ => scene.Collision, TestScene.Body, new JumpPhysics(),
+                    a, builder.Locator!.Locate(a), b, builder.Locator!.Locate(b), rates, default);
+                Assert.True(route.Path.Found);
+                Assert.Empty(route.UnvalidatedTransfers);
+            }
+        }
+        Assert.True(tested);
     }
 
     private static float Run(SpeedWatch watch, float speed, float seconds, bool running = true)

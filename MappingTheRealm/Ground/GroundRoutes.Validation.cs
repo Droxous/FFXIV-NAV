@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Threading;
 using MappingTheRealm.Geometry;
@@ -75,6 +76,8 @@ public static partial class GroundRoutes
             : GroundPath.NotFound(default);
         HashSet<(int, int)>? noFit = null;
         var permissive = false;
+        // The best route so far on which every jump works, for when nothing better comes of looking for a safer one.
+        (GroundPath Path, float Risk)? sure = null;
         for (var round = 0; ; round++)
         {
             if (path.Stats.NodeLimitHit)
@@ -176,6 +179,11 @@ public static partial class GroundRoutes
             }
             if (filter.Failed.Count == before && (search.Risky?.Count ?? 0) == risks)
                 break;
+            if (filter.Failed.Count == before)
+            {
+                var risk = used.Sum(t => passed.TryGetValue((t.Tile, t.Index), out var fitted) ? fitted.Plan.Risk : 0);
+                if (sure is not { } other || risk < other.Risk) sure = (path, risk);
+            }
             walking = round + 1 >= MaxValidations;
             path = !walking
                 ? reach.CanReach(start, goal, filter.Allows, cancel)
@@ -183,6 +191,12 @@ public static partial class GroundRoutes
                     : GroundPath.NotFound(default)
                 : search.Find(world, from, start, to, goal, linksOnly, cancel: cancel);
             rounds++;
+        }
+        if (sure is { } kept && (!path.Found || walking || nodeLimitHit || path.Stats.NodeLimitHit || permissive))
+        {
+            path = kept.Path;
+            nodeLimitHit = false;
+            noFit = null;
         }
         var plans = new JumpPlan[path.Transfers?.Length ?? 0];
         List<RejectedTransfer>? unvalidated = null;

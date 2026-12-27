@@ -283,8 +283,13 @@ public sealed partial class TransferGenerator(BodyQueries body, BodyParams bodyP
 
     public TileTransfers Generate(NavTile tile, IReadOnlyList<NavTile> neighbours, double seamHeightTolerance,
         bool[]? takeoffMask, CancellationToken cancel)
+        => WithBorderWalks(GenerateCore(tile, neighbours, seamHeightTolerance, takeoffMask, true, cancel).Transfers,
+            tile, neighbours, seamHeightTolerance, takeoffMask, cancel);
+
+    /// <summary>Every way to make the jumps of a tile must end with this, or doors get lost when a part of the map is built again.</summary>
+    private TileTransfers WithBorderWalks(TileTransfers jumps, NavTile tile, IReadOnlyList<NavTile> neighbours, double seamHeightTolerance,
+        bool[]? takeoffMask, CancellationToken cancel)
     {
-        var jumps = GenerateCore(tile, neighbours, seamHeightTolerance, takeoffMask, true, cancel).Transfers;
         if (neighbours.Count == 0) return jumps;
         NavTile[] tiles = [tile, .. neighbours];
         var world = cachedWorld ?? NavWorld.WithSeams(tiles, TileLinker.Link(tiles, seamHeightTolerance));
@@ -302,7 +307,10 @@ public sealed partial class TransferGenerator(BodyQueries body, BodyParams bodyP
 
     public (TileTransfers Normal, GapFillState State) GenerateNormal(NavTile tile, IReadOnlyList<NavTile> neighbours,
         double seamHeightTolerance, bool[]? takeoffMask, CancellationToken cancel = default)
-        => GenerateCore(tile, neighbours, seamHeightTolerance, takeoffMask, false, cancel);
+    {
+        var (normal, state) = GenerateCore(tile, neighbours, seamHeightTolerance, takeoffMask, false, cancel);
+        return (WithBorderWalks(normal, tile, neighbours, seamHeightTolerance, takeoffMask, cancel), state);
+    }
 
     private (TileTransfers Transfers, GapFillState State) GenerateCore(NavTile tile, IReadOnlyList<NavTile> neighbours,
         double seamHeightTolerance, bool[]? takeoffMask, bool complete, CancellationToken cancel)

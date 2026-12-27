@@ -34,9 +34,26 @@ internal static class BorderWalks
             var beside = TileBuilder.TileId(tile.Id % 2048 - 1024 + outX, tile.Id / 2048 - 1024 + outZ);
             var other = 0;
             while (other < world.Tiles.Count && world.Tiles[other].Id != beside) other++;
-            if (other < world.Tiles.Count) Border(other, outX, outZ);
+            if (other < world.Tiles.Count && Near(outX, outZ)) Border(other, outX, outZ);
         }
         return found;
+
+        // The map is built in waves, and most of them do not get to every border.
+        bool Near(int outX, int outZ)
+        {
+            const float reach = 1;
+            for (var p = 0; p < tile.PolyCount; p++)
+            {
+                if (takeoffMask is not null && !takeoffMask[p]) continue;
+                for (var e = tile.PolyStart[p]; e < tile.PolyStart[p + 1]; e++)
+                {
+                    var (x, z) = (tile.X[tile.PolyVerts[e]] - origin.X, tile.Z[tile.PolyVerts[e]] - origin.Y);
+                    var away = outX > 0 ? settings.TileSize - x : outX < 0 ? x : outZ > 0 ? settings.TileSize - z : z;
+                    if (away <= reach) return true;
+                }
+            }
+            return false;
+        }
 
         void Border(int other, int outX, int outZ)
         {
