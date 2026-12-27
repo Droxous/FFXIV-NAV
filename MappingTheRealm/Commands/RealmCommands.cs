@@ -83,7 +83,7 @@ internal sealed class RealmCommands : IDisposable
         try
         {
             legacyIpc.Start();
-            Register("/mappingtherealm", new CommandInfo((_, _) => window.Toggle()) { HelpMessage = "Open MappingTheRealm." });
+            Register("/mappingtherealm", new CommandInfo((_, _) => window.Toggle()) { HelpMessage = "Open Tireless Navigation." });
             Register("/mtr", new CommandInfo(HandleRealmCommand)
             {
                 HelpMessage = """

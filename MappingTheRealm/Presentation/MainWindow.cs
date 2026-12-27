@@ -40,7 +40,7 @@ public class MainWindow : Window, IDisposable
 	private Vector4 dalamudAccent, dalamudTitle;
 
 	internal MainWindow(NavigationSession session, WorldTravelUI travelUi, FishingMapWindow fishingMap, MapTools tools, NavigationActivity activity, PreferencesPanel preferences)
-		: base("MappingTheRealm###World Travel", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)
+		: base("Tireless Navigation###World Travel", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)
 	{
 		this.session = session;
 		export = new(session, preferences.Dialogs);

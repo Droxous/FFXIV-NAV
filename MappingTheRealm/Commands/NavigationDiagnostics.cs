@@ -41,7 +41,7 @@ internal static class NavigationDiagnostics
             ++allContexts;
             foreach (var assembly in context.Assemblies)
             {
-                if (assembly.GetName().Name != "MappingTheRealm") continue;
+                if (assembly.GetName().Name != "TirelessNavigation") continue;
                 names.Add($"{context.Name ?? "<unnamed>"}{(ReferenceEquals(context, currentContext) ? " (current)" : "")}");
                 break;
             }
@@ -51,7 +51,7 @@ internal static class NavigationDiagnostics
             $"fragmented {before.FragmentedBytes / 1048576.0:F1} MB, managed {beforeManaged / 1048576.0:F1} MB, private {beforePrivate / 1048576.0:F1} MB; " +
             $"GC {timer.Elapsed.TotalMilliseconds:F1} ms; after heap {after.HeapSizeBytes / 1048576.0:F1} MB, committed {after.TotalCommittedBytes / 1048576.0:F1} MB, " +
             $"fragmented {after.FragmentedBytes / 1048576.0:F1} MB, managed {afterManaged / 1048576.0:F1} MB, private {afterPrivate / 1048576.0:F1} MB; " +
-            $"MappingTheRealm contexts: {names.Count} ({(names.Count == 0 ? "none" : string.Join(", ", names))}); all contexts: {allContexts}; " +
+            $"Tireless Navigation contexts: {names.Count} ({(names.Count == 0 ? "none" : string.Join(", ", names))}); all contexts: {allContexts}; " +
             $"allocated since plugin load {allocatedSinceLoad / 1048576.0:F1} MB process-wide; GCs gen0/1/2 {gen0}/{gen1}/{gen2}";
         Svc.Chat.Print($"[{Svc.PluginInterface.Manifest.Name}] {report}");
         Svc.Log.Info(report);

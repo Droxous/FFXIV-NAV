@@ -26,7 +26,7 @@ internal sealed partial class StatusHud
     {
         if (dtr == null)
         {
-            dtr = Svc.DtrBar.Get("MappingTheRealm");
+            dtr = Svc.DtrBar.Get("Tireless Navigation");
             dtr.OnClick = OnDtrClick;
             movementFailures = session.Movement.FailureCount;
             buildFailures = session.Ground.PrebuildFailures;

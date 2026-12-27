@@ -1,3 +1,4 @@
 using System.Runtime.CompilerServices;
 
-[assembly: InternalsVisibleTo("MappingTheRealm")]
+[assembly: InternalsVisibleTo("TirelessNavigation")]
+[assembly: InternalsVisibleTo("MappingTheRealm.Tests")]
