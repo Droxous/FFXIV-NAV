@@ -44,10 +44,38 @@ public sealed partial class GroundMeshManager
     internal Task<bool> RequestPrebuild(uint territory)
     {
         if (prebuildRequests.TryGetValue(territory, out var pending)) return pending.Task;
+        if (MapFiles(territory) is { } files && built.Has(territory, MapVersion, files))
+        {
+            Svc.Log.Information("The map of territory {Territory} is already complete", territory);
+            return Task.FromResult(true);
+        }
         QueuePrebuild([territory]);
         var request = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         prebuildRequests.Add(territory, request);
         return request.Task;
+    }
+
+    /// <summary>What a map depends on besides its files.</summary>
+    private static string MapVersion => string.Join(' ', typeof(GroundMeshManager).Assembly.GetName().Version, GameBindings.GameVersion,
+        NavigationPreferences.Current.Ground.AllowJumps ? "jumps" : "walks");
+
+    /// <summary>The files of a map, or null when a part of it is missing.</summary>
+    private string[]? MapFiles(uint territory)
+    {
+        try
+        {
+            if (EnglishData.Row<Lumina.Excel.Sheets.TerritoryType>(territory) is not { } row || row.Bg.ToString() is not { Length: > 0 } bg ||
+                Svc.Data.GetFile($"bg/{bg}.lvb")?.Data is not { } lvb) return null;
+            var key = SceneInputs.PrebuildLayout(row, bg, lvb).Key;
+            var (ground, tiles, jumps) = GroundTiles.CacheFiles(cacheFolder.FullName, SceneInputs.BaseKey(key));
+            string[] needed = [Path.Combine(cacheFolder.FullName, key + ".navmesh"), ground, tiles];
+            return Array.TrueForAll(needed, File.Exists) ? [.. needed, jumps] : null;
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException)
+        {
+            Svc.Log.Debug(error, "Could not look up the map files of territory {Territory}", territory);
+            return null;
+        }
     }
 
     private void ClearPrebuildQueue()
@@ -180,6 +208,8 @@ public sealed partial class GroundMeshManager
                 bool success = !s.Ended && s.CacheFinished && !s.CacheFailed && s.Failed.Count == 0;
                 if (success && s.Rebuilt > 0 && s.ReusedAll == 0 && s.MeshOnly == 0 && s.WaveReused == 0 && s.FinishedSeconds > 0)
                     groundBuildSamples[(s.Territory, s.WithJumps)] = new(s.FinishedSeconds, s.Workers);
+                if (success && s.WithJumps == NavigationPreferences.Current.Ground.AllowJumps && MapFiles(s.Territory) is { } files)
+                    built.Add(s.Territory, MapVersion, files);
                 PrebuildFinished(s.Territory, success);
                 Svc.Log.Information("Ground prebuild of territory {Territory} {Result} after {Seconds} s; {Queued} queued",
                     s.Territory, success ? "done" : "failed", Fmt(s.Clock.Elapsed.TotalSeconds, "F1"), prebuildQueue.Count);

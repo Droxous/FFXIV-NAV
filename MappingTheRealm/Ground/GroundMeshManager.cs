@@ -223,10 +223,14 @@ public sealed partial class GroundMeshManager : IDisposable
         return arrivals.GetValueOrDefault(territory) ?? [];
     }
 
+    private readonly BuiltZones built;
+
     public GroundMeshManager(DirectoryInfo cacheFolder, string seedFile)
     {
         this.cacheFolder = cacheFolder;
         this.seedFile = seedFile;
+        built = new(Path.Combine(cacheFolder.FullName, "built-zones.json"),
+            static e => Svc.Log.Warning(e, "Could not read or save which maps are complete"));
         GroundTiles.RegionsLost = static (x, z, count) => Svc.Log.Warning(
             "{Count} parts of tile ({X},{Z}) could not be built and are missing on the map", count, x, z);
     }
@@ -646,6 +650,7 @@ public sealed partial class GroundMeshManager : IDisposable
     public void Dispose()
     {
         disposed = true;
+        built.Dispose();
         preparation?.Cancel();
         pendingKey = null;
         pendingStartId++;
