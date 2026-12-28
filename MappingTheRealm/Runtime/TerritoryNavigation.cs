@@ -1,6 +1,7 @@
 using Dalamud.Game.ClientState.Conditions;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Common.Component.BGCollision.Math;
+using MappingTheRealm.Ground;
 using MappingTheRealm.Navigation.Terrain;
 using MappingTheRealm.Runtime;
 using System;
@@ -50,6 +51,10 @@ public sealed partial class TerritoryNavigation : IDisposable
 			? GroundRoutes.Floor(snapshot.World, snapshot.Locator, ground.Collision, p, halfExtentXZ, allowUnlandable || !flyable, reachableFrom,
 				NavigationPreferences.Current.Ground.AllowJumps, ChangedColliderAreas()).Point
 			: null;
+
+	/// <summary>A point on the navmesh, at the height where the character really stands.</summary>
+	internal Vector3 StandingPoint(Vector3 floor) =>
+		Ground?.RouteCollision(new(floor - new Vector3(1.5f, 1.5f, 1.5f), floor + new Vector3(1.5f, 3, 1.5f))) is { } body ? StandingHeight.Correct(body, floor) : floor;
 
 	internal Vector3? FindMapDestinationFloor(Vector3 click, bool allowUnreachable = false) =>
 		FindPointOnFloor(click with { Y = float.MaxValue }, WalkingPathValidation.MapClickSnapRadius, allowUnreachable)

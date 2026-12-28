@@ -66,7 +66,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
     }
 
     internal Vector3? Floor(Vector3 point, bool allowUnreachable, float radius) =>
-        manager.FindPointOnFloor(point, radius, allowUnreachable);
+        manager.FindPointOnFloor(point, radius, allowUnreachable) is { } floor ? manager.StandingPoint(floor) : null;
 
     internal event Action<uint, Vector2, Vector2> GroundChanged
     {
