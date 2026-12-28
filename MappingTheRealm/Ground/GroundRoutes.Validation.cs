@@ -60,7 +60,7 @@ public static partial class GroundRoutes
         {
             ordinary = FindValidated(world, search, collision, body, physics, from, start, to, goal, rates,
                 excluded, maxDrop, cancel, fromRest, sprintReady: false, locator: locator);
-            if (ordinary.Path.Found && ordinary.UnvalidatedTransfers.Length == 0)
+            if (ordinary.Path.Found && ordinary.UnvalidatedTransfers.Length == 0 && ordinary.Plans.All(p => p.Risk < TransferGenerator.Risky))
                 return ordinary;
         }
         var passed = new Dictionary<(int, int), (JumpPlan Plan, Vector3? Takeoff, Vector3 Landing)>();
@@ -159,6 +159,13 @@ public static partial class GroundRoutes
                     else if (plan is { } fitted)
                     {
                         passed[(t.Tile, t.Index)] = (fitted, null, landing);
+                        if (fitted.Risk >= TransferGenerator.Risky && queries is not null && !stationary &&
+                            t.Takeoff + 2 < path.Points.Length &&
+                            WithMoreRoom(queries, collision, body, physics, fitted, takeoff, landing, path.Points[t.Takeoff + 2], rates, sprintReady) is { } roomy)
+                        {
+                            passed[(t.Tile, t.Index)] = (roomy.Plan, roomy.Takeoff, roomy.Landing);
+                            fitted = roomy.Plan;
+                        }
                         if (fitted.Risk > 0 && round < MaxRiskRounds) (search.Risky ??= []).TryAdd((t.Tile, t.Index), RiskCost * fitted.Risk);
                     }
                     else
@@ -229,13 +236,62 @@ public static partial class GroundRoutes
             if (plans[i].Kind is TransferKind.Jump or TransferKind.Drop)
                 plans[i] = plans[i] with { Speed = plans[i].Sprint ? JumpPhysics.SprintSpeed : physics.RunSpeed };
         }
-        if (ordinary?.Path.Found == true && (!path.Found || ordinary.UnvalidatedTransfers.Length <= (unvalidated?.Count ?? 0)))
+        if (ordinary?.Path.Found == true && (!path.Found || ordinary.UnvalidatedTransfers.Length < (unvalidated?.Count ?? 0) ||
+            ordinary.UnvalidatedTransfers.Length == (unvalidated?.Count ?? 0) && ordinary.Risk <= plans.Sum(p => p.Risk) + 0.1f))
             return ordinary;
         return new(path, plans, rounds)
         {
             NodeLimitHit = nodeLimitHit || path.Stats.NodeLimitHit,
             RejectedTransfers = rejected?.ToArray() ?? [], UnvalidatedTransfers = unvalidated?.ToArray() ?? []
         };
+    }
+
+    /// <summary>The same jump with a full run-up or with Sprint, when that lands better on the floor behind the edge.</summary>
+    /// <param name="next">The point of the route after the landing.</param>
+    private static (JumpPlan Plan, Vector3 Takeoff, Vector3 Landing)? WithMoreRoom(BodyQueries queries, Func<Aabb, BodyQueries?> collision, BodyParams body,
+        JumpPhysics physics, JumpPlan plan, Vector3 takeoff, Vector3 landing, Vector3 next, float[]? rates, bool sprintReady)
+    {
+        if (plan.Kind is not (TransferKind.Jump or TransferKind.StandingJump or TransferKind.WalkJump)) return null;
+        var way = new Vector3(landing.X - takeoff.X, 0, landing.Z - takeoff.Z);
+        var length = way.Length();
+        if (length < 0.5f) return null;
+        way /= length;
+        (JumpPlan Plan, Vector3 Takeoff, Vector3 Landing)? best = null;
+        foreach (var speed in (ReadOnlySpan<float>)[physics.RunSpeed, JumpPhysics.SprintSpeed])
+        {
+            var sprint = speed > physics.RunSpeed;
+            if (speed == JumpPhysics.SprintSpeed && !sprint || sprint && !sprintReady) continue;
+            var reach = speed * (physics.WindUp + physics.FallTime(physics.JumpSpeed, landing.Y - takeoff.Y));
+            if (reach - length < 0.2f) continue;
+            // Leaves the ground while there is still floor under it, if it gets far enough from there.
+            var back = 0f;
+            while (back < 1 && !queries.NearestSupport(takeoff + way * (speed * physics.WindUp + 0.05f - back), body.StepHeight, out _)) back += 0.15f;
+            for (; back > -0.1f; back -= 0.15f)
+            {
+                var from = takeoff - way * MathF.Max(0, back);
+                var aim = landing + way * MathF.Min(reach - length - MathF.Max(0, back), 2);
+                if (!queries.NearestSupport(from, body.StepHeight, out var height)) continue;
+                from.Y = height;
+                if (Vector3.Dot(aim - landing, way) < 0.2f || !queries.NearestSupport(aim, body.StepHeight, out height)) continue;
+                aim.Y = height;
+                if (!queries.Clear(aim) || !OpenFrom(aim)) continue;
+                if (new TransferGenerator(queries, body, physics with { RunSpeed = speed })
+                        .Fit(sprint ? TransferKind.SprintJump : TransferKind.Jump, 0, from, aim, new(way.X, way.Z), rates) is not { } better) continue;
+                if (better.Risk <= (best?.Plan.Risk ?? plan.Risk) - 0.1f) best = (better, from, aim);
+                if (better.Risk < TransferGenerator.Risky) break;
+            }
+        }
+        return best;
+
+        // The way on was only checked from the other landing.
+        bool OpenFrom(Vector3 aim)
+        {
+            const float far = 12;
+            var to = next;
+            var distance = Vector3.Distance(aim, to);
+            if (distance > far) to = Vector3.Lerp(aim, to, far / distance);
+            return collision(new Aabb(aim, aim).Encapsulate(to).Expand(2)) is { } around && Supported(around, aim, to);
+        }
     }
 
     internal static void AdjustLandingCorners(Vector3[] points, PathTransfer[] transfers, JumpPlan[] plans,

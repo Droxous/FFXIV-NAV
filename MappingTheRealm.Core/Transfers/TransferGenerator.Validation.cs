@@ -176,7 +176,7 @@ public sealed partial class TransferGenerator
                         Sprint: k == TransferKind.SprintJump), bumped));
             }
         }
-        var best = Safest(fits, takeoff, landing, rates[0]);
+        var best = Safest(fits, takeoff, landing, rates);
         if (best is not { Kind: TransferKind.StandingJump } jump ||
             landing.Y - takeoff.Y < physics.Apex - Replay.NearMiss || body.NearestSupport(landing, Replay.NearMiss, out _))
             return best;
@@ -197,14 +197,19 @@ public sealed partial class TransferGenerator
     }
 
     /// <summary>The most accurate way that still works when the character is a little off, or the one that fails the least.</summary>
-    private JumpPlan? Safest(List<(JumpPlan Plan, bool Bumped)> fits, Vector3 takeoff, Vector3 landing, float rate)
+    private JumpPlan? Safest(List<(JumpPlan Plan, bool Bumped)> fits, Vector3 takeoff, Vector3 landing, float[] rates)
     {
         JumpPlan? best = null;
         var tried = 0;
         // Keeps the order for ways that are equally accurate.
         foreach (var (plan, _) in fits.OrderBy(f => f.Bumped).ThenBy(f => MathF.Round(f.Plan.LandingError / 0.02f)))
         {
-            var risk = Risk(plan, takeoff, landing, rate);
+            var risk = 0f;
+            foreach (var rate in rates) risk = MathF.Max(risk, Risk(plan, takeoff, landing, rate));
+            // How far it goes depends on the frame rate, which can change before it gets there.
+            foreach (var rate in UsualRates)
+                if (risk < 0.5f && !Array.Exists(rates, r => MathF.Abs(r - rate) < rate / 5))
+                    risk = MathF.Max(risk, Risk(plan, takeoff, landing, rate) / 2);
             if (best is not { } b || risk < b.Risk - 0.01f) best = plan with { Risk = risk };
             if (risk == 0 || ++tried == MostRisksTried) break;
         }
@@ -212,11 +217,16 @@ public sealed partial class TransferGenerator
     }
 
     private const int MostRisksTried = 6;
+    private static readonly float[] UsualRates = [30, 60];
     private const float SideError = 0.12f;
     private const float StandingError = 0.08f;
+    /// <summary>What a landing counts that only the edge holds. A little shorter, and it falls.</summary>
+    private const float EdgeMiss = 0.5f;
+    /// <summary>From here on it is worth looking for something better, or waiting for Sprint.</summary>
+    public const float Risky = 0.3f;
 
     /// <summary>
-    /// The part of slightly inaccurate tries that miss the landing. The press comes up to half a frame early or late,
+    /// The part of slightly inaccurate tries that miss the landing, or half of it when they only catch its edge. The press comes up to half a frame early or late,
     /// and the character does not run exactly over the takeoff.
     /// </summary>
     public float Risk(JumpPlan plan, Vector3 takeoff, Vector3 landing, float rate)
@@ -227,17 +237,25 @@ public sealed partial class TransferGenerator
         var (along, side) = kind == TransferKind.StandingJump ? (StandingError, StandingError) : (speed / rate / 2, SideError);
         var ahead = new Vector3(plan.Direction.X, 0, plan.Direction.Y);
         var across = new Vector3(-ahead.Z, 0, ahead.X);
-        var (tries, missed) = (0, 0);
-        foreach (var (a, s) in (ReadOnlySpan<(int, int)>)[(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1)])
+        var (tries, missed) = (0, 0f);
+        foreach (var (a, s) in (ReadOnlySpan<(int, int)>)[(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1)])
         {
             if (Simulate(ActiveReplay, kind, takeoff + ahead * (a * along) + across * (s * side), plan.Direction, 1 / rate, DepthReserve,
                     plan.Rest, goal: landing) is not { } result) continue;
             tries++;
             if (result.Outcome != ReplayOutcome.Landed || MathF.Abs(result.Landing.Y - landing.Y) > 0.5f ||
                 Vector3.Distance(result.Landing, landing) > LandingTolerance + 0.3f || trace.LeavesSolid(result.Landing)) missed++;
+            else if (OnEdge(result.Landing, plan.Direction)) missed += EdgeMiss;
         }
-        return tries == 0 ? 0 : (float)missed / tries;
+        return tries == 0 ? 0 : missed / tries;
     }
+
+    /// <summary>Whether there is no floor under it, or not enough to come down a little shorter.</summary>
+    private bool OnEdge(Vector3 landing, Vector2 direction) =>
+        !body.HighestSupport(landing, bodyParams.StepHeight, out _) ||
+        !body.HighestSupport(landing - new Vector3(direction.X, 0, direction.Y) * EdgeRoom, bodyParams.StepHeight, out _);
+
+    private const float EdgeRoom = 0.15f;
 
     private float? Error(TransferKind kind, float rest, Vector3 takeoff, Vector3 landing, Vector2 direction, float[] rates, bool uneven = false,
         float reserve = DepthReserve) => Replays(kind, rest, takeoff, landing, direction, rates, uneven, reserve).Error;

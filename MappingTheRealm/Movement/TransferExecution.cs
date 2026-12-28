@@ -142,7 +142,7 @@ internal sealed class TransferExecution(string traceDirectory, TerritoryNavigati
                 if (wasWaiting) Svc.Log.Information("Sprint active, continuing to takeoff");
                 return SprintState.Ready;
             case SprintDecision.Wait:
-                if (!wasWaiting && cooldown > 0 && route is { CanRetry: true, Source: GroundRoute { SprintIsLastResort: false } })
+                if (!wasWaiting && cooldown > 0 && route is { CanRetry: true, Source: GroundRoute { SprintIsLastResort: false, SprintIsSafer: false } })
                 {
                     Svc.Log.Information("Sprint is on cooldown for {Seconds:F1} s, looking for a way without it", cooldown);
                     return SprintState.OnCooldown;

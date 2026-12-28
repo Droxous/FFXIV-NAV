@@ -152,6 +152,18 @@ public sealed partial class TerritoryNavigation
             load!.Token.ThrowIfCancellationRequested();
             if (route.Count > 0)
             {
+                if (canWait && route is GroundRoute { Risky: true })
+                {
+                    var faster = new GroundRouteQuery(this, from, to, true, null, excludedSnapshot, excluded, excluded, avoided.Wide);
+                    var safer = await RunExclusive(load, faster.Execute, cancel).ConfigureAwait(false);
+                    load.Token.ThrowIfCancellationRequested();
+                    if (safer is GroundRoute { Count: > 0, Risky: false } better)
+                    {
+                        better.SprintIsSafer = true;
+                        LogInfo("The way without Sprint has a jump that only just gets there, waiting for Sprint instead");
+                        return better;
+                    }
+                }
                 LogInfo("Own ground route found by first query with failed transfers excluded");
                 return route;
             }

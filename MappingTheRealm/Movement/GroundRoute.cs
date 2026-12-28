@@ -26,6 +26,10 @@ public sealed class GroundRoute(int capacity) : List<Waypoint>(capacity)
     internal bool AroundChanges { get; private init; }
     private bool endsBeside;
     internal bool SprintIsLastResort { get; set; }
+    /// <summary>There is a way without Sprint, but its jump would probably fall short.</summary>
+    internal bool SprintIsSafer { get; set; }
+    /// <summary>Whether a jump on the way only just gets there.</summary>
+    internal bool Risky => Exists(static w => w.Transfer is { Plan.Risk: >= 0.5f });
     private readonly CancellationToken lifetime;
     private readonly PointLocator? locator;
 

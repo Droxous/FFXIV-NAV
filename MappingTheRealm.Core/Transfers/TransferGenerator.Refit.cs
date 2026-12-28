@@ -91,6 +91,7 @@ public sealed partial class TransferGenerator
         var fringe = landing.Y - standing.Y >= physics.Apex - Replay.NearMiss &&
             !body.NearestSupport(landing, Replay.NearMiss, out _);
         var bestBumped = true;
+        var bestOnEdge = false;
         var secondPass = ReferenceEquals(replay, extendedReplay);
         for (var i = 0; i < order.Length; i++)
         {
@@ -109,8 +110,10 @@ public sealed partial class TransferGenerator
                 }
                 if (frames is null)
                 {
-                    if (!bumped) return new(kind, rest, error, turned);
-                    best ??= new(kind, rest, error, turned);
+                    var edge = replay.Simulate(standing, turned, 0, physics.RunSpeed, rest, jump: true, 1 / rates[0],
+                        JumpDownLimit + DepthReserve, pressSpeed: PressSpeed(rest)) is { Outcome: ReplayOutcome.Landed } tried && OnEdge(tried.Landing, turned);
+                    if (!bumped && !edge) return new(kind, rest, error, turned);
+                    if (best is null || bestOnEdge && !edge) (best, bestOnEdge) = (new(kind, rest, error, turned), edge);
                     continue;
                 }
                 var successes = 0;
@@ -124,12 +127,16 @@ public sealed partial class TransferGenerator
                     var result = replay.Simulate(standing, turned, 0, physics.RunSpeed, rest, jump: true,
                         frames, sample * frames.Length / samples, JumpDownLimit + DepthReserve, trace: pathFrames,
                         pressSpeed: PressSpeed(rest));
-                    if (result.Outcome == ReplayOutcome.Landed && Vector3.Distance(result.Landing, landing) <= sampledLandingTolerance
+                    var edge = result.Outcome == ReplayOutcome.Landed && OnEdge(result.Landing, turned);
+                    // Farther onto the floor is fine.
+                    var tolerance = edge || Vector2.Dot(new(result.Landing.X - landing.X, result.Landing.Z - landing.Z), turned) <= 0
+                        ? sampledLandingTolerance : MathF.Max(sampledLandingTolerance, LandingTolerance);
+                    if (result.Outcome == ReplayOutcome.Landed && Vector3.Distance(result.Landing, landing) <= tolerance
                         && !trace.LeavesSolid(result.Landing) && !result.UnsafeNearMiss)
                     {
                         successes++;
                         score += fullCredit;
-                        if (fringe && !CleanPeak(pathFrames, result, turned, landing, rates[0]))
+                        if (edge || fringe && !CleanPeak(pathFrames, result, turned, landing, rates[0]))
                             --score;
                     }
                     var remainingBest = score + fullCredit * (samples - sample - 1);

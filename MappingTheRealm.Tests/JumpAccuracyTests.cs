@@ -15,7 +15,7 @@ public class JumpAccuracyTests
 {
     private const float Rate = 30;
 
-    private static (float Risk, JumpPlan? Plan) Jump(float gap, float depth)
+    private static (float Risk, JumpPlan? Plan) Jump(float gap, float depth, float? inside = null)
     {
         var soup = new CollisionSoup.Builder();
         foreach (var (from, to) in new[] { (10f, 20f), (20 + gap, 20 + gap + depth) })
@@ -27,7 +27,7 @@ public class JumpAccuracyTests
         }
         var built = soup.Build(TestScene.Body);
         var generator = new TransferGenerator(new BodyQueries(built, new CollisionBvh(built), TestScene.Body), TestScene.Body, new JumpPhysics());
-        Vector3 takeoff = new(20, 0, 20), landing = new(20, 0, 20 + gap + depth / 2);
+        Vector3 takeoff = new(20, 0, 20), landing = new(20, 0, 20 + gap + (inside ?? depth / 2));
         var plan = generator.Fit(TransferKind.Jump, 0, takeoff, landing, new(0, 1), [Rate]);
         return (plan?.Risk ?? 1, plan);
     }
@@ -51,6 +51,14 @@ public class JumpAccuracyTests
                 return;
             }
         Assert.Fail("No jump works.");
+    }
+
+    [Fact]
+    public void ABareEdgeIsNoSafeLanding()
+    {
+        // Running on level ground, it comes down on the floor up to a gap of 4.5. After that, only the edge catches it.
+        foreach (var gap in new[] { 3.9f, 4.1f, 4.3f }) Assert.Equal(0, Jump(gap, 6, -0.2f).Risk);
+        foreach (var gap in new[] { 4.6f, 4.8f, 5 }) Assert.True(Jump(gap, 6, -0.2f) is ({ } risk, not null) && risk > TransferGenerator.Risky);
     }
 
     [Theory]

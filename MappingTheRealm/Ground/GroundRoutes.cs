@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -16,6 +17,7 @@ namespace MappingTheRealm.Navigation.Terrain;
 public readonly record struct RejectedTransfer(int Tile, int Index, TransferKind Kind, Vector3 Takeoff, Vector3 Landing, string Reason);
 public sealed record ValidatedRoute(GroundPath Path, JumpPlan[] Plans, int Rounds)
 {
+    public float Risk => Plans.Sum(p => p.Risk);
     public bool NodeLimitHit { get; init; }
     public RejectedTransfer[] RejectedTransfers { get; init; } = [];
     public RejectedTransfer[] UnvalidatedTransfers { get; init; } = [];
