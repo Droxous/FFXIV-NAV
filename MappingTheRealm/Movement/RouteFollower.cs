@@ -1,5 +1,6 @@
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
+using MappingTheRealm.Ground;
 using MappingTheRealm.Navigation.Terrain;
 using MappingTheRealm.Runtime;
 using MappingTheRealm.WorldTravel.GameInterop;
@@ -349,6 +350,9 @@ public sealed partial class RouteFollower : IDisposable
             RetireRoute("a jump no longer fits");
             return;
         }
+        // Where the route ends with the landing, nothing would walk on to the goal any more.
+        var beside = step.Outcome == TransferOutcome.Landed && (step.Event == GroundTransferController.Beside ||
+            route.Count == 2 && LastStretch.FallsShort(frame.Position, route[1].Position, route.Range));
         switch (step.Outcome)
         {
             case TransferOutcome.Landed when route[0].Transfer is { } jump &&
@@ -357,16 +361,16 @@ public sealed partial class RouteFollower : IDisposable
                 Svc.Log.Information("Landed at {Position}, on the side it came from, on the way to {Landing}", frame.Position, route[1].Position);
                 Fail(TransferOutcome.FellBack, jump, "bounced back to the side it came from");
                 return;
-            case TransferOutcome.Landed when step.Event == GroundTransferController.Beside && !OnFloorOf(route[1].Position, frame.Position):
+            case TransferOutcome.Landed when beside && !OnFloorOf(route[1].Position, frame.Position):
                 Fail(TransferOutcome.Failed, route[0].Transfer, "landed on something else");
                 return;
-            case TransferOutcome.Landed when step.Event == GroundTransferController.Beside && route.CanRetry:
+            case TransferOutcome.Landed when beside && route.CanRetry:
                 Svc.Log.Information("Landed at {Position}, beside {Landing}, planning on from there", frame.Position, route[1].Position);
                 NoteTakeoff(route.Index);
                 RetireRoute("the jump ended beside the route");
                 return;
             case TransferOutcome.Landed:
-                Advance(2);
+                Advance(beside && route.Count == 2 ? 1 : 2);
                 guidance.Reset();
                 aim = frame.Position;
                 driver.RestoreWalking();
