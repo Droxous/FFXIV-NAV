@@ -2,6 +2,16 @@
 
 The release takes its text from the section of its version.
 
+## 2.5.0.0
+
+These were tested in simulation, but not in the game yet, so stay nearby at first.
+
+- Jumps: Lands farther behind the edge where the floor allows it, and uses Sprint when the jump would only just get there without it. It waits for Sprint when that makes the jump safer. Jumps that only the edge can catch are the last choice.
+- Getting unstuck: When something that the map does not know stands right in front of the target, it comes from another side.
+- For other plugins: `MappingTheRealm.CanReach` now looks for a real way when the place is in the current zone, so floor that is cut off is no longer reachable. For other zones the answer is the same as before.
+- For other plugins: `MappingTheRealm.GetFloor` gives the height at which the character really stands. At steps, curbs and rocks it was up to about a yalm off.
+- For other plugins: `MappingTheRealm.BuildZone` answers right away when the map of the zone is already complete, also after a restart.
+
 ## 2.4.0.0
 
 These were tested in simulation, but not in the game yet, so stay nearby at first. The first visit to each zone takes longer once, because its map is built again.
