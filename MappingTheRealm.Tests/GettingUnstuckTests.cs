@@ -48,6 +48,19 @@ public sealed class GettingUnstuckTests(ITestOutputHelper output)
         Assert.InRange(result.TimesStuck, 1, 2);
     }
 
+    [Theory]
+    [InlineData(1.5f, 0.65f)]
+    [InlineData(3f, 0.8f)]
+    [InlineData(4f, 1.2f)]
+    public void Comes_from_another_side_when_something_blocks_the_goal(float width, float distance)
+    {
+        var scene = new TestScene([], new Block(30 - width / 2, 30 + width / 2, 40 - distance - 0.3f, 40 - distance));
+        var result = Walker.Walk(scene, At(30, 20), At(30, 40), new());
+        output.WriteLine(result.ToString());
+        Assert.True(result.Arrived);
+        Assert.InRange(result.TimesStuck, 1, 3);
+    }
+
     [Fact]
     public void Steps_away_only_over_free_ground()
     {

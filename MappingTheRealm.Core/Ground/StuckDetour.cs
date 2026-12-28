@@ -25,7 +25,8 @@ public static class StuckDetour
         var normal = plan(world, locator);
         if (normal == null || circles.Length == 0) return normal;
         var (points, jumps) = measure(normal);
-        if (!Crosses(Fit(circles, from, to, 1, float.PositiveInfinity), from, points)) return normal;
+        if (!Crosses(Fit(circles, from, to, 1, float.PositiveInfinity), from, points) &&
+            !Bars(circles, from, to, 1, float.PositiveInfinity).Exists(bar => Crosses(bar, from, points))) return normal;
 
         T? withJump = null;
         var longest = Length(from, points) + LongestDetour;
@@ -36,7 +37,8 @@ public static class StuckDetour
         foreach (var (scale, largest) in Sizes)
         {
             if (largest < float.PositiveInfinity && !circles.Any(c => c.Radius * 0.5f > largest)) continue;
-            if (Cut(world, locator, Fit(circles, from, to, scale, largest), seamHeightTolerance) is not { } cut) continue;
+            if (Cut(world, locator, Fit(circles, from, to, scale, largest), Bars(circles, from, to, scale, largest), seamHeightTolerance)
+                is not { } cut) continue;
             if (plan(cut.World, cut.Locator) is not { } detour) continue;
             var measured = measure(detour);
             if (Length(from, measured.Points) > longest) continue;
@@ -70,9 +72,61 @@ public static class StuckDetour
         return fitted;
     }
 
-    private static AvoidCut? Cut(NavWorld world, PointLocator locator, List<StuckCircle> circles, double seamHeightTolerance)
+    /// <summary>
+    /// What blocks the way right before the goal is no place for a circle. Instead, a line across the way it came,
+    /// longer every time, makes it come from another side.
+    /// </summary>
+    private static List<Bar> Bars(StuckCircle[] circles, Vector3 from, Vector3 to, float scale, float largest)
+    {
+        var bars = new List<Bar>();
+        foreach (var (center, radius) in circles)
+        {
+            var size = MathF.Min(radius * scale, largest);
+            var way = new Vector2(to.X - center.X, to.Z - center.Z);
+            var distance = way.Length();
+            if (MathF.Abs(to.Y - center.Y) > Floor || distance - Smallest >= size || distance < 0.1f) continue;
+            way /= distance;
+            var middle = new Vector2(center.X, center.Z) - way * BeforeObstacle;
+            var bar = new Bar(middle, new(-way.Y, way.X), size, center.Y);
+            if (bar.Distance(new(from.X, from.Z)) > Smallest || MathF.Abs(from.Y - center.Y) > Floor) bars.Add(bar);
+        }
+        return bars;
+    }
+
+    // Where the character stood, compared to the middle of the place.
+    private const float BeforeObstacle = 0.4f;
+    private const float HalfThickness = 0.15f;
+
+    private readonly record struct Bar(Vector2 Middle, Vector2 Along, float Half, float Y)
+    {
+        internal Vector2 A => Middle - Along * Half;
+        internal Vector2 B => Middle + Along * Half;
+        internal float Distance(Vector2 point) => Vector2.Distance(point, Middle + Along * Math.Clamp(Vector2.Dot(point - Middle, Along), -Half, Half));
+    }
+
+    private static bool Crosses(Bar bar, Vector3 from, IReadOnlyList<Vector3> points)
+    {
+        static float Side(Vector2 a, Vector2 b, Vector2 p) => (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X);
+        var a = from;
+        foreach (var b in points)
+        {
+            var (p, q) = (new Vector2(a.X, a.Z), new Vector2(b.X, b.Z));
+            if (Side(bar.A, bar.B, p) * Side(bar.A, bar.B, q) < 0 && Side(p, q, bar.A) * Side(p, q, bar.B) < 0 &&
+                MathF.Min(MathF.Abs(a.Y - bar.Y), MathF.Abs(b.Y - bar.Y)) <= Floor) return true;
+            a = b;
+        }
+        return false;
+    }
+
+    private static AvoidCut? Cut(NavWorld world, PointLocator locator, List<StuckCircle> circles, List<Bar> bars, double seamHeightTolerance)
     {
         AvoidCut? cut = null;
+        foreach (var bar in bars)
+        {
+            var across = new Vector2(-bar.Along.Y, bar.Along.X) * HalfThickness;
+            cut = AvoidCut.Create(cut?.World ?? world, cut?.Locator ?? locator, [bar.A - across, bar.B - across, bar.B + across, bar.A + across],
+                bar.Y - Floor, bar.Y + Floor, seamHeightTolerance, out _) ?? cut;
+        }
         foreach (var (center, radius) in circles)
         {
             var ring = new Vector2[Sides];
