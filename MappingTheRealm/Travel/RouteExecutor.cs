@@ -977,9 +977,42 @@ internal sealed partial class RouteExecutor : IDisposable
             if (!result.HasResult)
                 return false;
             if (!result.Stale)
-                return result.Reachable;
+                return result.Reachable && await HasLiveWayAsync(goalTerritoryId, goal, cancellationToken).ConfigureAwait(false);
         }
         return false;
+    }
+
+    /// <summary>
+    /// The travel network connects everything in a zone. Whether there is a way to a place in this zone, also to floor
+    /// that is cut off, only the map knows. Other zones, and this one until its map is ready, keep the answer of the network.
+    /// </summary>
+    private async Task<bool> HasLiveWayAsync(uint territory, Vector3 goal, CancellationToken token)
+    {
+        var known = await Svc.Framework.RunOnFrameworkThread(() => Svc.ClientState.TerritoryType == territory &&
+            localNavigation.HasWalkingMap && !localNavigation.IsDivePosition(goal) &&
+            // No way starts in the middle of a jump or in the water.
+            !Svc.Condition[ConditionFlag.Jumping] && !Svc.Condition[ConditionFlag.Swimming] && !Svc.Condition[ConditionFlag.Diving]).WaitAsync(token).ConfigureAwait(false);
+        if (!known) return true;
+        try
+        {
+            if (await HasWayAsync(goal).ConfigureAwait(false)) return true;
+            // Someone behind a counter can be talked to from in front of it.
+            var beside = await Svc.Framework.RunOnFrameworkThread(() => localNavigation.FindReachableGround(goal,
+                WalkingPathValidation.CloseInteractionRange, WalkingPathValidation.ApproachHeight)).WaitAsync(token).ConfigureAwait(false);
+            if (beside is { } ground && Vector3.DistanceSquared(ground, goal) > 0.01f && await HasWayAsync(ground).ConfigureAwait(false)) return true;
+            Svc.Log.Information("There is no way to {Goal} from here, although the travel network has one", goal);
+            return false;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Svc.Log.Debug(exception, "Could not check the way to {Goal}, using the travel network's answer", goal);
+            return true;
+        }
+
+        async Task<bool> HasWayAsync(Vector3 point) =>
+            await Svc.Framework.RunOnFrameworkThread(() => Svc.Objects.LocalPlayer is { } player && Vector3.DistanceSquared(player.Position, point) < 1f)
+                .WaitAsync(token).ConfigureAwait(false) ||
+            (await PreviewRouteAsync(territory, point, token).ConfigureAwait(false)).Length != 0;
     }
 
     public uint? FindClosestAetheryte(uint territoryId, Vector3 position) =>

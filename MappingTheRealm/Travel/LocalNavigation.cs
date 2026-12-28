@@ -24,6 +24,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
     internal bool IsSubmergedLand(Vector3 position) => manager.Dive?.IsSubmergedLand(position) == true;
 
     public bool IsReady => manager.CurrentMap != null;
+    internal bool HasWalkingMap => IsReady && manager.IsCurrentMeshReady && manager.Ground?.WalkSnapshot(manager.CurrentKey)?.Territory == Svc.ClientState.TerritoryType;
     internal void CheckMeshWait(ref DateTime started, string? destination = null)
     {
         if (MeshWaitFailure(ref started, DateTime.UtcNow, destination) is { } error)
@@ -150,6 +151,10 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
 
     internal Vector3? FindLandableFloor(Vector3 position, float halfExtentXZ) =>
         manager.FindPointOnFloor(position, halfExtentXZ, allowUnreachable: false);
+    /// <summary>Only ground that can be reached from where one arrives in the zone.</summary>
+    internal Vector3? FindReachableGround(Vector3 position, float halfExtentXZ, float halfExtentY) =>
+        manager.FindNearestPointOnMesh(position, halfExtentXZ, halfExtentY, allowUnreachable: false);
+
     internal Vector3? FindNearbyGround(Vector3 position, float halfExtentXZ = 0.75f, float halfExtentY = 1.5f) =>
         manager.FindNearestPointOnMesh(position, halfExtentXZ, halfExtentY);
 
