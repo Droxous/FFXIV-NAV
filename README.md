@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="icon_punish.png" alt="Tireless Navigation icon" width="160">
+  <img src="icon.png" alt="Tireless Navigation icon" width="160">
 </p>
 
 # Tireless Navigation

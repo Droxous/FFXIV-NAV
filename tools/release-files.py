@@ -52,6 +52,6 @@ if __name__ == "__main__":
         "DownloadCount": 0,
     }
     shutil.copyfile(archive, folder / "latest.zip")
-    shutil.copyfile(root / "icon_dalamud.png", folder / "icon.png")
+    shutil.copyfile(root / "icon.png", folder / "icon.png")
     (folder / "latest.zip.sha256").write_text(f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  latest.zip\n")
     (folder / "repo.json").write_text(json.dumps([entry], indent=2, ensure_ascii=False), encoding="utf-8")

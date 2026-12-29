@@ -22,9 +22,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Update="Localization\*.resx" WithCulture="false" LogicalName="MappingTheRealm.Localization.%(Filename).resources" />
-    <Content Include="..\icon_punish.png" Link="Images\icon.png" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\icon_knight.png" Link="Images\icon_knight.png" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\icon_dalamud.png" Link="Images\icon_dalamud.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\icon.png" Link="Images\icon.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fonts\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
