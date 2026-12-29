@@ -13,6 +13,10 @@ internal static class L
     };
 
     private static ResourceManager resources = Manager("en");
+
+    /// <summary>Whether the selected language is written in Latin letters.</summary>
+    internal static bool Latin { get; private set; } = true;
+
     private static ResourceManager Manager(string language) =>
         new("MappingTheRealm.Localization.Strings" + (language == "en" ? "" : "." + language), typeof(L).Assembly);
 
@@ -26,7 +30,9 @@ internal static class L
             "jp" => "ja",
             _ => language.Split('-')[0]
         };
-        resources = Manager(Languages.ContainsKey(code) ? code : "en");
+        if (!Languages.ContainsKey(code)) code = "en";
+        resources = Manager(code);
+        Latin = code is "en" or "de" or "fr";
     }
 
     internal static string T(string key) => resources.GetString(key, CultureInfo.InvariantCulture) ?? key;

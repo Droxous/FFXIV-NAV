@@ -4,14 +4,24 @@ using System.Numerics;
 
 namespace MappingTheRealm.Navigation.TravelUI;
 
-internal enum UiThemeKind { Knight, Punish, Dalamud, Pride, Custom }
+internal enum UiThemeKind { Tireless, Knight, Punish, Dalamud, Pride, Custom }
 internal enum ThemePart { Background, Bars, Panels, Borders, Accent, Icons, Route }
 
 internal static class WorldTravelTheme
 {
     private sealed record Palette(Vector4 Page, Vector4 Bar, Vector4 Window, Vector4 Pane, Vector4 Field, Vector4 FieldHovered,
         Vector4 Line, Vector4 Line2, Vector4 Text, Vector4 Text2, Vector4 Text3, Vector4 Text4, Vector4 Accent, Vector4 Ink,
-        Vector4 Success, Vector4 Warning, Vector4 Danger, float Rounding);
+        Vector4 Success, Vector4 Warning, Vector4 Danger, float Rounding)
+    {
+        /// <summary>The colour of the destination, at the end of every route line.</summary>
+        internal Vector4 Goal { get; init; } = Vector4.Lerp(Accent, Text, 0.55f);
+    }
+
+    // Travelling through the night: midnight blue, a teal way and a warm light at its end.
+    private static readonly Palette Tireless = new(Hex(0x0C121D), Hex(0x101826), Hex(0x141D2D), Hex(0x1B2639), Hex(0x263349), Hex(0x31415B),
+        Hex(0x243148), Hex(0x384964), Hex(0xEFF4FA), Hex(0xCDD8E6), Hex(0xA6B5C9), Hex(0x8596AD), Hex(0x4FD6C0), Hex(0x06201C),
+        Hex(0x7DD98F), Hex(0xF2A65A), Hex(0xFF7D7A), 7) { Goal = Hex(0xF7CB74) };
+
 
     private static readonly Palette Punish = new(Hex(0x0D0C0C), Hex(0x141211), Hex(0x1A1817), Hex(0x221F1E), Hex(0x2A2625), Hex(0x322D2B),
         Hex(0x2C2725), Hex(0x3A312E), Hex(0xF2EDE8), Hex(0xCFC5BE), Hex(0xB0A49C), Hex(0x968A83), Hex(0xFD9642), Hex(0x1E1208),
@@ -30,10 +40,10 @@ internal static class WorldTravelTheme
         Hex(0x516374), Hex(0x7487A3), Hex(0xFFFFFF), Hex(0xF5F7FE), Hex(0xE2E9F4), Hex(0xD6E0F0), Hex(0x85C6FF), Hex(0x0B1018),
         Rainbow[3], Rainbow[2], Hex(0xFFA8B0), 5);
 
-    private static Palette current = Punish, style = Punish;
+    private static Palette current = Tireless, style = Tireless;
 
-    internal static UiThemeKind Kind { get; set; } = UiThemeKind.Punish;
-    internal static CustomTheme Custom { get; set; } = CustomFrom(UiThemeKind.Punish);
+    internal static UiThemeKind Kind { get; set; } = UiThemeKind.Tireless;
+    internal static CustomTheme Custom { get; set; } = CustomFrom(UiThemeKind.Tireless);
 
     internal static bool IsPride(ThemePart part) => Kind == UiThemeKind.Pride || Kind == UiThemeKind.Custom && (part switch
     {
@@ -46,6 +56,7 @@ internal static class WorldTravelTheme
         _ => Custom.Route
     }).Pride;
 
+    internal static Vector4 TirelessAccent => Tireless.Accent;
     internal static Vector4 KnightAccent => Knight.Accent;
     internal static Vector4 PunishAccent => Punish.Accent;
 
@@ -63,20 +74,22 @@ internal static class WorldTravelTheme
     internal static Vector4 Text4 => current.Text4;
     internal static Vector4 Accent => current.Accent;
     internal static Vector4 Route => Kind == UiThemeKind.Custom ? Custom.Route.Color : current.Accent;
+    internal static Vector4 Goal => current.Goal;
     internal static Vector4 Ink => current.Ink;
     internal static Vector4 AccentSoft => current.Accent with { W = 0.16f };
     internal static Vector4 Success => current.Success;
     internal static Vector4 Warning => current.Warning;
     internal static Vector4 Danger => current.Danger;
     internal static Vector4 DangerSoft => current.Danger with { W = 0.16f };
-    internal static float Rounding => current.Rounding;
+    internal static float Rounding => current.Rounding * (Kind == UiThemeKind.Dalamud ? 1 : Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
 
+    private static readonly Vector4[] TirelessTints = [Hex(0xF7CB74), Hex(0x8FB8FF), Hex(0xB7A3F5)];
     private static readonly Vector4[] PunishTints = [Hex(0x6FD1C0), Hex(0xB9A2F0), Hex(0x8EBDF2)];
     private static readonly Vector4[] KnightTints = [Hex(0x2DD4BF), Hex(0xA78BFA), Hex(0x7DB4F5)];
     internal static Vector4 Tint(int index) => IsPride(ThemePart.Icons) ? Rainbow[index % Rainbow.Length]
         : Kind == UiThemeKind.Custom ? Custom.Icons.Color
         : (index & 3) == 0 ? Accent
-        : (Kind == UiThemeKind.Punish ? PunishTints : KnightTints)[(index & 3) - 1];
+        : (Kind switch { UiThemeKind.Tireless => TirelessTints, UiThemeKind.Punish => PunishTints, _ => KnightTints })[(index & 3) - 1];
 
     internal static Vector4 Selected => AccentSoft;
     internal static Vector4 Card => Pane;
@@ -85,13 +98,18 @@ internal static class WorldTravelTheme
     internal static Vector4 TextPrimary => Text;
     internal static Vector4 TextSecondary => Text3;
 
+    /// <summary>A colour on the way from the start to the destination.</summary>
+    internal static Vector4 Along(float fraction) => Vector4.Lerp(Accent, Goal, Math.Clamp(fraction, 0, 1));
+
     internal static uint U32(Vector4 color) => ImGui.GetColorU32(color);
 
-    internal static uint RainbowColor(float fraction)
+    internal static uint RainbowColor(float fraction) => U32(RainbowAt(fraction));
+
+    internal static Vector4 RainbowAt(float fraction)
     {
-        var scaled = fraction * (Rainbow.Length - 1);
+        var scaled = Math.Clamp(fraction, 0, 1) * (Rainbow.Length - 1);
         var index = Math.Min((int)scaled, Rainbow.Length - 2);
-        return U32(Vector4.Lerp(Rainbow[index], Rainbow[index + 1], scaled - index));
+        return Vector4.Lerp(Rainbow[index], Rainbow[index + 1], scaled - index);
     }
 
     internal static void RainbowFill(ImDrawListPtr draw, Vector2 min, Vector2 max, float rounding = 0)
@@ -158,7 +176,8 @@ internal static class WorldTravelTheme
             UiThemeKind.Knight => Knight,
             UiThemeKind.Pride => Pride,
             UiThemeKind.Custom => Compose(Custom),
-            _ => Punish
+            UiThemeKind.Punish => Punish,
+            _ => Tireless
         };
         var p = current;
         var title = p.Bar;
@@ -167,7 +186,7 @@ internal static class WorldTravelTheme
         if (IsPride(ThemePart.Borders)) border = Cycle(Rainbow);
         var prideAccent = IsPride(ThemePart.Accent);
         var check = prideAccent ? Rainbow[3] : p.Accent;
-        var slider = prideAccent ? Rainbow[1] : p.Accent;
+        var slider = prideAccent ? Rainbow[1] : p.Accent with { W = 0.6f };
         var plot = prideAccent ? Rainbow[2] : p.Accent;
         ReadOnlySpan<(ImGuiCol, Vector4)> colors =
         [
@@ -177,9 +196,9 @@ internal static class WorldTravelTheme
             (ImGuiCol.TitleBg, title), (ImGuiCol.TitleBgActive, title), (ImGuiCol.TitleBgCollapsed, title), (ImGuiCol.MenuBarBg, p.Bar),
             (ImGuiCol.ScrollbarBg, Vector4.Zero), (ImGuiCol.ScrollbarGrab, p.Line2), (ImGuiCol.ScrollbarGrabHovered, p.Text4),
             (ImGuiCol.ScrollbarGrabActive, p.Accent), (ImGuiCol.CheckMark, check), (ImGuiCol.SliderGrab, slider),
-            (ImGuiCol.SliderGrabActive, plot), (ImGuiCol.Button, p.Field), (ImGuiCol.ButtonHovered, p.FieldHovered),
+            (ImGuiCol.SliderGrabActive, prideAccent ? plot : p.Accent), (ImGuiCol.Button, p.Field), (ImGuiCol.ButtonHovered, p.FieldHovered),
             (ImGuiCol.ButtonActive, p.Line2), (ImGuiCol.Header, p.Accent with { W = 0.16f }),
-            (ImGuiCol.HeaderHovered, p.Field), (ImGuiCol.HeaderActive, p.Accent with { W = 0.24f }),
+            (ImGuiCol.HeaderHovered, p.Accent with { W = 0.10f }), (ImGuiCol.HeaderActive, p.Accent with { W = 0.24f }),
             (ImGuiCol.Separator, p.Line), (ImGuiCol.SeparatorHovered, p.Accent), (ImGuiCol.SeparatorActive, p.Accent),
             (ImGuiCol.ResizeGrip, Vector4.Zero), (ImGuiCol.ResizeGripHovered, p.Accent with { W = 0.5f }), (ImGuiCol.ResizeGripActive, p.Accent),
             (ImGuiCol.Tab, p.Bar), (ImGuiCol.TabHovered, p.Field), (ImGuiCol.TabActive, p.Window),
@@ -192,19 +211,20 @@ internal static class WorldTravelTheme
         ];
         foreach (var (slot, color) in colors)
             ImGui.PushStyleColor(slot, color);
+        var scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
         ReadOnlySpan<(ImGuiStyleVar, float)> sizes =
         [
-            (ImGuiStyleVar.WindowRounding, p.Rounding + 2), (ImGuiStyleVar.ChildRounding, p.Rounding),
-            (ImGuiStyleVar.FrameRounding, p.Rounding), (ImGuiStyleVar.PopupRounding, p.Rounding),
-            (ImGuiStyleVar.ScrollbarRounding, p.Rounding), (ImGuiStyleVar.GrabRounding, p.Rounding),
-            (ImGuiStyleVar.TabRounding, p.Rounding), (ImGuiStyleVar.WindowBorderSize, 1), (ImGuiStyleVar.ChildBorderSize, 0),
-            (ImGuiStyleVar.FrameBorderSize, 0), (ImGuiStyleVar.PopupBorderSize, 1), (ImGuiStyleVar.ScrollbarSize, 10),
+            (ImGuiStyleVar.WindowRounding, (p.Rounding + 2) * scale), (ImGuiStyleVar.ChildRounding, p.Rounding * scale),
+            (ImGuiStyleVar.FrameRounding, p.Rounding * scale), (ImGuiStyleVar.PopupRounding, p.Rounding * scale),
+            (ImGuiStyleVar.ScrollbarRounding, 12 * scale), (ImGuiStyleVar.GrabRounding, 12 * scale),
+            (ImGuiStyleVar.TabRounding, p.Rounding * scale), (ImGuiStyleVar.WindowBorderSize, 1), (ImGuiStyleVar.ChildBorderSize, 0),
+            (ImGuiStyleVar.FrameBorderSize, 0), (ImGuiStyleVar.PopupBorderSize, 1), (ImGuiStyleVar.ScrollbarSize, 9 * scale),
+            (ImGuiStyleVar.GrabMinSize, 14 * scale),
         ];
         foreach (var (slot, value) in sizes)
             ImGui.PushStyleVar(slot, value);
-        var scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
-        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(7, 3) * scale);
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6, 4) * scale);
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 4) * scale);
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(7, 5) * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemInnerSpacing, new Vector2(5, 4) * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(8, 3) * scale);
         return full ??= new Scope(colors.Length, sizes.Length + 4);
@@ -221,7 +241,8 @@ internal static class WorldTravelTheme
             UiThemeKind.Knight => Knight,
             UiThemeKind.Dalamud => style,
             UiThemeKind.Pride => Pride,
-            _ => Punish
+            UiThemeKind.Punish => Punish,
+            _ => Tireless
         };
         ThemeColor Part(Vector4 color) => new() { Color = color, Pride = kind == UiThemeKind.Pride };
         static ThemeColor Plain(Vector4 color) => new() { Color = color };

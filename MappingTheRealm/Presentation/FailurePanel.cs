@@ -21,7 +21,7 @@ internal sealed class FailurePanel(NavigationSession session, Action currents, A
         if (session.Travel.LatestReport is not {} report || report==dismissed ||
             report.Read() is not { Active:false,Status:"Route failed" } snapshot) return;
         using var id=ImRaii.PushId("failure");
-        ImGui.TextColored(new Vector4(1,0.65f,0.36f,1),"Travel stopped");
+        TravelUI.UiWidgets.BoldText("Travel stopped", TravelUI.WorldTravelTheme.Warning);
         ImGui.SameLine();
         if (ImGui.SmallButton("Dismiss")) { dismissed=report; return; }
         ImGui.SameLine();

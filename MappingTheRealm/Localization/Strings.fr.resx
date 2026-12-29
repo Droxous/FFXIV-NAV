@@ -42,6 +42,7 @@
   <data name="Not ready" xml:space="preserve"><value>En attente</value></data>
   <data name="None" xml:space="preserve"><value>Aucun</value></data>
   <data name="Stop" xml:space="preserve"><value>Arrêter</value></data>
+  <data name="No route yet" xml:space="preserve"><value>Aucun itinéraire pour l’instant</value></data>
   <data name="Language" xml:space="preserve"><value>Langue</value></data>
   <data name="Automatic" xml:space="preserve"><value>Automatique</value></data>
   <data name="Choose how MTR works. Changes are saved immediately." xml:space="preserve"><value>Configurez MTR. Les modifications sont enregistrées immédiatement.</value></data>

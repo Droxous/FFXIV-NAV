@@ -42,6 +42,7 @@
   <data name="Not ready" xml:space="preserve"><value>Not ready</value></data>
   <data name="None" xml:space="preserve"><value>None</value></data>
   <data name="Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="No route yet" xml:space="preserve"><value>No route yet</value></data>
   <data name="Language" xml:space="preserve"><value>Language</value></data>
   <data name="Automatic" xml:space="preserve"><value>Automatic</value></data>
   <data name="Choose how MTR works. Changes are saved immediately." xml:space="preserve"><value>Choose how MTR works. Changes are saved immediately.</value></data>

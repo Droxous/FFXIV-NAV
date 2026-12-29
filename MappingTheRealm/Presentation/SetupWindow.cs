@@ -83,12 +83,19 @@ internal sealed class SetupWindow : Window
         WorldTravelTheme.DrawWindowBackground();
         using var font = UiFonts.PushText();
         var page = pages[step];
-        ImGui.TextColored(WorldTravelTheme.Accent, $"{T(page.Section)}    /    {T(page.Title)}");
+        var draw = ImGui.GetWindowDrawList();
+        var top = ImGui.GetCursorScreenPos();
+        var logo = Px(44);
+        RouteLine.Logo(draw, top + new Vector2(logo / 2, Px(20)), logo, false);
+        ImGui.SetCursorScreenPos(top + new Vector2(logo + Px(12), 0));
+        ImGui.TextColored(WorldTravelTheme.Text4, T(page.Section));
         var counter = $"{T("Step")} {step + 1} / {pages.Length}";
         ImGui.SameLine(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(counter).X);
-        ImGui.TextUnformatted(counter);
-        using (ImRaii.PushColor(ImGuiCol.PlotHistogram, WorldTravelTheme.Accent))
-            ImGui.ProgressBar((step + 1f) / pages.Length, new Vector2(-1, Px(4)), "");
+        ImGui.TextColored(WorldTravelTheme.Text4, counter);
+        Headline(draw, top + new Vector2(logo + Px(12), Px(17)), T(page.Title));
+        RouteLine.Draw(draw, top + new Vector2(Px(5), Px(56)), ImGui.GetWindowContentRegionMax().X - ImGui.GetWindowContentRegionMin().X - Px(12),
+            pages.Length - 1, step, false);
+        ImGui.SetCursorScreenPos(top + new Vector2(0, Px(70)));
 
         var gap = ImGui.GetStyle().ItemSpacing;
         var height = ImGui.GetFrameHeight() + Px(8);

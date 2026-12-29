@@ -120,31 +120,22 @@ internal sealed partial class StatusHud
     private void DrawBuild(BuildRow row, string id)
     {
         var start = ImGui.GetCursorScreenPos();
-        var size = new Vector2(Px(400), Px(34));
-        var end = start + size;
+        var size = new Vector2(Px(BarWidth), Px(BarHeight));
         var draw = ImGui.GetWindowDrawList();
         var label = Detailed ? row.DetailedTitle : row.SimpleTitle;
         if (Detailed && row.Zone.Length > 0) label += $" · {row.Zone}";
         if (Detailed && row == queue) label = $"{row.Index}/{row.Total}  {label}";
-        var info = !Detailed ? string.Empty : row.Running && row.Fraction >= 0 ? $"{row.Fraction * 100:F0}%   {row.Time}" : row.Time;
-        var y = start.Y + (size.Y - ImGui.GetTextLineHeight()) / 2;
-        var right = end.X - Px(16) - ImGui.CalcTextSize(info).X;
-        draw.AddRectFilled(start, end, U32(Pane), size.Y / 2);
-        draw.AddRect(start, end, U32(Line2), size.Y / 2);
-        var center = start + new Vector2(size.Y / 2);
-        if (row.Running) Spinner(center, Px(8), Px(2));
-        else Glyph(center, FontAwesomeIcon.Clock, Text3, Px(14));
-        draw.PushClipRect(start, new Vector2(right - Px(8), end.Y), true);
-        Bold(draw, new Vector2(start.X + size.Y, y), Text, label);
-        draw.PopClipRect();
-        draw.AddText(new Vector2(right, y), U32(Accent), info);
-        if (Detailed && row.Running && row.Fraction > 0)
-        {
-            var left = new Vector2(center.X, end.Y - Px(3));
-            var filled = new Vector2(center.X + (size.X - size.Y) * row.Fraction, end.Y - Px(1));
-            if (IsPride(ThemePart.Accent)) RainbowFill(draw, left, filled);
-            else draw.AddRectFilled(left, filled, U32(Accent), Px(1));
-        }
+        var info = !Detailed ? string.Empty : row.Running && row.Fraction >= 0 ? $"{row.Fraction * 100:F0}% · {row.Time}" : row.Time;
+        Panel(draw, start, size, Line2);
+        Glyph(start + new Vector2(Px(26), size.Y / 2), row.Running ? FontAwesomeIcon.Map : FontAwesomeIcon.Check, row.Running ? Goal : Success, Px(15));
+        var left = start.X + Px(50);
+        var right = start.X + size.X - Px(16);
+        var infoWidth = CaptionWidth(info);
+        var y = start.Y + Px(6);
+        Fitted(draw, new Vector2(left, y), right - left - infoWidth - Px(8), Text, label, true);
+        Caption(draw, new Vector2(right - infoWidth, y + Px(1)), Text3, info);
+        RouteLine.Bar(draw, new Vector2(left, y + ImGui.GetTextLineHeight() + Px(9)), right - left,
+            !row.Running ? 1 : Detailed ? row.Fraction : -1);
 
         if (DragButton(id, size)) openZones(row == queue);
         if (ImGui.IsItemHovered())

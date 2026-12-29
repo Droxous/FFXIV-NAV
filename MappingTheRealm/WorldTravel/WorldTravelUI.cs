@@ -538,12 +538,14 @@ internal sealed partial class WorldTravelUI(
             ImGui.SetScrollHereY(1f);
     }
 
+    internal string StepGoal(CoreTravelStep step) => service.ShardName(step) ?? TravelTerritories.TerritoryName(step.ToTerritoryId);
+
     private void DrawRouteList(IReadOnlyList<CoreTravelStep> steps, int stepIndex)
     {
         var draw = ImGui.GetWindowDrawList();
         var width = ImGui.GetContentRegionAvail().X;
-        var row = Px(22);
-        var circle = Px(16);
+        var row = Px(25);
+        var circle = Px(17);
         var line = ImGui.GetTextLineHeight();
         for (var i = 0; i < steps.Count; ++i)
         {
@@ -559,12 +561,17 @@ internal sealed partial class WorldTravelUI(
             var hovered = ImGui.IsItemHovered();
             if (current) draw.AddRectFilled(start, start + new Vector2(width, row), WorldTravelTheme.U32(WorldTravelTheme.Field), WorldTravelTheme.Rounding);
             var center = start + new Vector2(Px(5) + circle / 2, row / 2);
+            var last = i == steps.Count - 1;
+            if (!last)
+                draw.AddLine(center + new Vector2(0, circle / 2 + Px(1)), center + new Vector2(0, row + ImGui.GetStyle().ItemSpacing.Y - circle / 2 - Px(1)),
+                    WorldTravelTheme.U32(done ? WorldTravelTheme.Success with { W = 0.5f } : WorldTravelTheme.Line2), Px(2));
             var number = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (done)
             {
                 draw.AddCircleFilled(center, circle / 2, WorldTravelTheme.U32(WorldTravelTheme.Success with { W = 0.14f }), 20);
                 UiWidgets.Glyph(center, FontAwesomeIcon.Check, WorldTravelTheme.Success, Px(8));
             }
+            else if (last && !current) RouteLine.Diamond(draw, center, circle / 2, pride ? accent : WorldTravelTheme.Goal, false);
             else
             {
                 if (current) draw.AddCircleFilled(center, circle / 2, WorldTravelTheme.U32(accent), 20);
@@ -574,7 +581,7 @@ internal sealed partial class WorldTravelUI(
                     WorldTravelTheme.U32(current ? WorldTravelTheme.Ink : WorldTravelTheme.Text3), number);
             }
 
-            var destination = service.ShardName(step) ?? TravelTerritories.TerritoryName(step.ToTerritoryId);
+            var destination = StepGoal(step);
             var label = $"{StepViaLabel(step)} to {destination}";
             var textX = start.X + Px(5) + circle + Px(7);
             var textY = start.Y + (row - line) / 2;

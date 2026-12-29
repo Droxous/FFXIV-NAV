@@ -104,17 +104,33 @@ internal sealed partial class StatusHud : Window
         return clicked;
     }
 
+    private const float BarWidth = 400, BarHeight = 46;
+
+    private static void Panel(ImDrawListPtr draw, Vector2 start, Vector2 size, Vector4 edge)
+    {
+        var round = Rounding > 0 ? Rounding + Px(3) : 0;
+        draw.AddRectFilled(start, start + size, U32(Pane with { W = 0.96f }), round);
+        draw.AddRect(start, start + size, U32(edge with { W = 0.45f }), round);
+    }
+
     private void DrawBubble(string title)
     {
-        var side = Px(34);
+        var side = Px(42);
         var start = ImGui.GetCursorScreenPos();
         var clicked = DragButton("##bubble", new Vector2(side));
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(start, start + new Vector2(side), U32(Bar), Rounding);
-        draw.AddRect(start, start + new Vector2(side), U32(Line2), Rounding);
-        Spinner(start + new Vector2(side / 2), Px(8), Px(2));
+        var center = start + new Vector2(side / 2);
+        var radius = side / 2 - Px(1.5f);
+        draw.AddCircleFilled(center, radius, U32(Pane with { W = 0.96f }), 40);
+        draw.AddCircle(center, radius - Px(1), U32(Line2), 40, Px(2));
+        if (activity.Progress > 0)
+        {
+            draw.PathArcTo(center, radius - Px(1), -MathF.PI / 2, -MathF.PI / 2 + MathF.Tau * MathF.Min(1, activity.Progress), 40);
+            draw.PathStroke(U32(Accent), ImDrawFlags.None, Px(2));
+        }
+        RouteLine.Logo(draw, center, Px(26), true);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip($"{title}\nClick to expand. Right-click opens MappingTheRealm.");
+            ImGui.SetTooltip($"{title}\nClick to expand. Right-click opens Tireless Navigation.");
         if (clicked) SetCollapsed(false);
         if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) openMain();
     }
@@ -137,56 +153,54 @@ internal sealed partial class StatusHud : Window
     {
         var running = activity.Running;
         var failed = activity.Outcome == NavigationActivity.Result.Failed;
-        var height = Px(34);
-        var width = Px(400);
+        var height = Px(BarHeight);
+        var width = Px(BarWidth);
         var start = ImGui.GetCursorScreenPos();
         var end = start + new Vector2(width, height);
         var draw = ImGui.GetWindowDrawList();
         var mark = running ? Accent : Mark(activity.Outcome);
-        draw.AddRectFilled(start, end, U32(Pane), height / 2);
-        draw.AddRect(start, end, U32(Line2), height / 2);
-        var fraction = simpleTitle != null ? 0 : running ? activity.Progress : 1;
-        var stripStart = start.X + height / 2;
-        var stripWidth = width - height;
-        if (fraction > 0)
-            draw.AddRectFilled(new Vector2(stripStart, end.Y - Px(3)), new Vector2(stripStart + stripWidth * fraction, end.Y - Px(1)), U32(mark), Px(1));
+        Panel(draw, start, new Vector2(width, height), running ? Line2 : mark);
 
-        var icon = start + new Vector2(height / 2);
-        if (running) Spinner(icon + new Vector2(Px(2), 0), Px(8), Px(2));
+        var icon = start + new Vector2(Px(26), height / 2);
+        if (running) RouteLine.Logo(draw, icon, Px(30), true);
         else
         {
-            draw.AddCircleFilled(icon, Px(9), U32(mark with { W = 0.18f }), 24);
-            Glyph(icon, Icon(activity.Outcome), mark, Px(10));
+            draw.AddCircleFilled(icon, Px(12), U32(mark with { W = 0.18f }), 24);
+            Glyph(icon, Icon(activity.Outcome), mark, Px(12));
         }
 
-        var buttonHeight = Px(24);
-        var buttons = running ? Px(56 + 4 + 24) : failed ? Px(52 + 4 + 66) : Px(66);
-        var slot = simpleTitle == null ? Px(80) : 0;
+        var buttonHeight = Px(26);
+        var buttons = running ? Px(56 + 4 + 26) : failed ? Px(52 + 4 + 66) : Px(66);
         var info = simpleTitle != null ? string.Empty : running
             ? activity.Count > 0 ? $"{activity.Step + 1}/{activity.Count} · {Clock(activity.Elapsed)}" : Clock(activity.Elapsed)
             : failed ? Clock(activity.Duration) : $"{Math.Max(0, activity.OutcomeSecondsLeft)} s";
         var lineHeight = ImGui.GetTextLineHeight();
-        var textY = start.Y + (height - lineHeight) / 2;
-        var textX = start.X + height + Px(2);
-        var slotX = end.X - Px(6) - buttons - Px(6) - slot;
-        draw.PushClipRect(new Vector2(textX, start.Y), new Vector2(slotX - Px(6), end.Y), true);
-        Bold(draw, new Vector2(textX, textY), Text, simpleTitle ?? (running ? activity.Title : activity.OutcomeTitle));
-        draw.PopClipRect();
-        draw.AddText(new Vector2(slotX + slot - ImGui.CalcTextSize(info).X, textY), U32(Text3), info);
+        var textX = start.X + Px(50);
+        var textEnd = end.X - Px(8) - buttons - Px(12);
+        var infoWidth = CaptionWidth(info);
+        var second = running || activity.OutcomeDetail.Length > 0;
+        var textY = second ? start.Y + Px(6) : start.Y + (height - lineHeight) / 2;
+        Fitted(draw, new Vector2(textX, textY), textEnd - textX - infoWidth - Px(8), Text,
+            simpleTitle ?? (running ? activity.Title : activity.OutcomeTitle), true);
+        Caption(draw, new Vector2(textEnd - infoWidth, textY + Px(1)), Text3, info);
+        var secondY = textY + lineHeight + Px(1);
+        if (!running) Caption(draw, new Vector2(textX, secondY), Text3, Shorten(activity.OutcomeDetail, textEnd - textX, CaptionWidth));
+        else if (simpleTitle != null || activity.Count == 0) RouteLine.Bar(draw, new Vector2(textX, secondY + Px(8)), textEnd - textX, -1);
+        else RouteLine.Draw(draw, new Vector2(textX + Px(4), secondY + Px(8)), textEnd - textX - Px(10), activity.Count, activity.Step, true);
 
         ImGui.Dummy(new Vector2(width - buttons - Px(4), height));
         if (ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) openMain();
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(running ? $"{activity.Title}\nRight-click opens MappingTheRealm."
-                : $"{activity.OutcomeTitle}\n{activity.OutcomeDetail}\nRight-click opens MappingTheRealm.");
+            ImGui.SetTooltip(running ? $"{activity.Title}\nRight-click opens Tireless Navigation."
+                : $"{activity.OutcomeTitle}\n{activity.OutcomeDetail}\nRight-click opens Tireless Navigation.");
 
-        ImGui.SetCursorScreenPos(new Vector2(end.X - buttons - Px(6), start.Y + (height - buttonHeight) / 2));
+        ImGui.SetCursorScreenPos(new Vector2(end.X - buttons - Px(8), start.Y + (height - buttonHeight) / 2));
         if (running)
         {
             if (Button("Stop##hud", ButtonKind.Danger, Px(56), buttonHeight)) stop();
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("Stop travel, local movement, guidance and route previews.  /mtr stop");
             ImGui.SameLine(0, Px(4));
-            if (IconButton("##collapse", FontAwesomeIcon.ChevronDown, "Shrink to a square", size: 24)) SetCollapsed(true);
+            if (IconButton("##collapse", FontAwesomeIcon.ChevronDown, "Shrink to a circle", size: 26)) SetCollapsed(true);
         }
         else
         {
@@ -197,6 +211,8 @@ internal sealed partial class StatusHud : Window
             }
             if (Button("Dismiss##hud", ButtonKind.Quiet, Px(66), buttonHeight)) activity.Dismiss();
         }
+        ImGui.SetCursorScreenPos(start);
+        ImGui.Dummy(new Vector2(width, height));
     }
 
     private void SetCollapsed(bool collapsed)

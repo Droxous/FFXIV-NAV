@@ -42,6 +42,7 @@
   <data name="Not ready" xml:space="preserve"><value>未就绪</value></data>
   <data name="None" xml:space="preserve"><value>无</value></data>
   <data name="Stop" xml:space="preserve"><value>停止</value></data>
+  <data name="No route yet" xml:space="preserve"><value>尚无路线</value></data>
   <data name="Language" xml:space="preserve"><value>语言</value></data>
   <data name="Automatic" xml:space="preserve"><value>自动</value></data>
   <data name="Choose how MTR works. Changes are saved immediately." xml:space="preserve"><value>自定义 MTR。更改会立即保存。</value></data>

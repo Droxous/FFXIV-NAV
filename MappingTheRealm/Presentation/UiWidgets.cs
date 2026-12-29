@@ -12,6 +12,8 @@ internal enum ButtonKind { Normal, Primary, Danger, Quiet }
 
 internal static class UiWidgets
 {
+    internal const float CardPadding = 12;
+
     internal static float Px(float value) => value * ImGuiHelpers.GlobalScale;
 
     internal static bool Button(string label, ButtonKind kind, float width = 0, float height = 0)
@@ -62,7 +64,7 @@ internal static class UiWidgets
     {
         var split = label.IndexOf("##", StringComparison.Ordinal);
         var shown = split < 0 ? label : label[..split];
-        var track = new Vector2(Px(28), Px(16));
+        var track = new Vector2(Px(28), Px(14));
         var height = MathF.Max(track.Y, ImGui.GetFrameHeight());
         var textWidth = shown.Length > 0 ? Px(6) + ImGui.CalcTextSize(shown).X : 0;
         var start = ImGui.GetCursorScreenPos();
@@ -72,13 +74,18 @@ internal static class UiWidgets
         var alpha = ImGui.GetStyle().Alpha;
         var top = start + new Vector2(0, (height - track.Y) / 2);
         var draw = ImGui.GetWindowDrawList();
-        var fill = value ? Accent : hovered ? FieldHovered : Line2;
-        if (value && IsPride(ThemePart.Accent)) RainbowFill(draw, top, top + track, track.Y / 2);
-        else draw.AddRectFilled(top, top + track, U32(fill with { W = fill.W * alpha }), track.Y / 2);
-        var knob = value ? Ink : Text3;
-        var radius = track.Y / 2 - Px(2.5f);
-        var x = value ? top.X + track.X - track.Y / 2 : top.X + track.Y / 2;
-        draw.AddCircleFilled(new Vector2(x, top.Y + track.Y / 2), radius, U32(knob with { W = knob.W * alpha }), 16);
+        var middle = top.Y + track.Y / 2;
+        var bar = Px(3);
+        var fill = value ? Accent with { W = 0.5f } : hovered ? Text4 : Line2;
+        var (barMin, barMax) = (new Vector2(top.X + Px(2), middle - bar), new Vector2(top.X + track.X - Px(2), middle + bar));
+        if (value && IsPride(ThemePart.Accent)) RainbowFill(draw, barMin, barMax, bar);
+        else draw.AddRectFilled(barMin, barMax, U32(fill with { W = fill.W * alpha }), bar);
+        var knob = value ? Accent : hovered ? Text2 : Text3;
+        var radius = track.Y / 2;
+        var center = new Vector2(value ? top.X + track.X - radius : top.X + radius, middle);
+        draw.AddCircleFilled(center, radius, U32(Pane with { W = alpha }), 20);
+        draw.AddCircleFilled(center, radius - Px(1), U32(knob with { W = knob.W * alpha }), 20);
+        if (value) draw.AddCircleFilled(center, Px(2), U32(Ink with { W = alpha }), 12);
         if (shown.Length > 0)
             draw.AddText(new Vector2(start.X + track.X + Px(6), start.Y + (height - ImGui.GetTextLineHeight()) / 2),
                 U32((hovered ? Text : Text2) with { W = alpha }), shown);
@@ -103,11 +110,16 @@ internal static class UiWidgets
         var size = new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetFrameHeight());
         var end = start + size;
         var split = new Vector2(start.X + size.X * fraction, end.Y);
-        var rounding = ImGui.GetStyle().FrameRounding;
+        var rounding = Rounding > 0 ? size.Y / 2 : 0;
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(start, end, U32(Field), rounding);
         if (IsPride(ThemePart.Accent)) RainbowFill(draw, start, split, rounding);
-        else if (fraction > 0) draw.AddRectFilled(start, split, U32(Accent), rounding);
+        else if (fraction > 0)
+        {
+            draw.PushClipRect(start, split, true);
+            draw.AddRectFilled(start, end, U32(Accent), rounding);
+            draw.PopClipRect();
+        }
         var textSize = ImGui.CalcTextSize(label);
         var text = start + (size - textSize) / 2;
         draw.PushClipRect(start, split, true);
@@ -123,8 +135,9 @@ internal static class UiWidgets
     {
         var col = U32(color);
         pos = Snap(pos);
+        using var strong = UiFonts.PushStrong();
         draw.AddText(pos, col, text);
-        draw.AddText(pos + new Vector2(MathF.Max(1, MathF.Round(Px(0.6f))), 0), col, text);
+        if (strong == null) draw.AddText(pos + new Vector2(MathF.Max(1, MathF.Round(Px(0.6f))), 0), col, text);
     }
 
     internal static Vector2 Snap(Vector2 pos) => new(MathF.Round(pos.X), MathF.Round(pos.Y));
@@ -132,12 +145,52 @@ internal static class UiWidgets
     internal static void BoldText(string text, Vector4? color = null)
     {
         var pos = ImGui.GetCursorScreenPos();
-        var size = ImGui.CalcTextSize(text);
         Bold(ImGui.GetWindowDrawList(), pos, color ?? Text, text);
-        ImGui.Dummy(size + new Vector2(1, 0));
+        ImGui.Dummy(new Vector2(BoldWidth(text), ImGui.GetTextLineHeight()));
     }
 
-    internal static float BoldWidth(string text) => ImGui.CalcTextSize(text).X + 1;
+    internal static float BoldWidth(string text)
+    {
+        using var strong = UiFonts.PushStrong();
+        return ImGui.CalcTextSize(text).X + 1;
+    }
+
+    /// <summary>Text that is cut off with an ellipsis when it doesn't fit.</summary>
+    internal static void Fitted(ImDrawListPtr draw, Vector2 pos, float width, Vector4 color, string text, bool bold = false)
+    {
+        if (width <= 0) return;
+        text = Shorten(text, width, bold ? BoldWidth : static part => ImGui.CalcTextSize(part).X);
+        if (bold) Bold(draw, pos, color, text);
+        else draw.AddText(Snap(pos), U32(color), text);
+    }
+
+    internal static string Shorten(string text, float width, Func<string, float> measure)
+    {
+        if (measure(text) <= width) return text;
+        var (low, high) = (0, text.Length);
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            if (measure(text[..middle] + "...") <= width) low = middle;
+            else high = middle - 1;
+        }
+        return text[..low].TrimEnd() + "...";
+    }
+
+    /// <summary>The largest text, for the name of a page.</summary>
+    internal static void Headline(ImDrawListPtr draw, Vector2 pos, string text)
+    {
+        using var title = UiFonts.PushTitle();
+        draw.AddText(ImGui.GetFont(), ImGui.GetFontSize() * (title == null ? 1.4f : 1), Snap(pos), U32(Text), text);
+    }
+
+    /// <summary>Small text for labels above a value.</summary>
+    internal static void Caption(ImDrawListPtr draw, Vector2 pos, Vector4 color, string text) =>
+        draw.AddText(ImGui.GetFont(), ImGui.GetFontSize() * CaptionScale, Snap(pos), U32(color), text);
+
+    internal static float CaptionWidth(string text) => ImGui.CalcTextSize(text).X * CaptionScale;
+
+    private const float CaptionScale = 0.86f;
 
     internal static float SegmentedWidth(ReadOnlySpan<string> labels)
     {
@@ -152,15 +205,18 @@ internal static class UiWidgets
         var pad = Px(2);
         var size = new Vector2(SegmentedWidth(labels), Px(height));
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(start, start + size, U32(Window), Rounding + pad);
+        var round = Rounding > 0 ? size.Y / 2 : 0;
+        draw.AddRectFilled(start, start + size, U32(Page with { W = 0.6f }), round);
         var x = start.X + pad;
         var changed = false;
         var alpha = ImGui.GetStyle().Alpha;
         ImGui.PushID(id);
         for (var i = 0; i < labels.Length; i++)
         {
+            var on = selected == i;
             var text = ImGui.CalcTextSize(labels[i]);
-            var button = new Vector2(text.X + Px(16), size.Y - 2 * pad);
+            if (on) text.X = BoldWidth(labels[i]);
+            var button = new Vector2(ImGui.CalcTextSize(labels[i]).X + Px(16), size.Y - 2 * pad);
             var min = new Vector2(x, start.Y + pad);
             ImGui.SetCursorScreenPos(min);
             if (ImGui.InvisibleButton(labels[i], button) && selected != i)
@@ -169,11 +225,11 @@ internal static class UiWidgets
                 changed = true;
             }
             var hovered = ImGui.IsItemHovered();
-            var on = selected == i;
-            if (on && IsPride(ThemePart.Accent)) RainbowFill(draw, min, min + button, Rounding);
-            else if (on) draw.AddRectFilled(min, min + button, U32(Field with { W = alpha }), Rounding);
+            if (on && IsPride(ThemePart.Accent)) RainbowFill(draw, min, min + button, MathF.Max(0, round - pad));
+            else if (on) draw.AddRectFilled(min, min + button, U32(Accent with { W = 0.2f * alpha }), MathF.Max(0, round - pad));
+            else if (hovered) draw.AddRectFilled(min, min + button, U32(Field with { W = 0.6f * alpha }), MathF.Max(0, round - pad));
             var pos = min + (button - text) / 2;
-            var color = (on && IsPride(ThemePart.Accent) ? Ink : on || hovered ? Text : Text3) with { W = alpha };
+            var color = (on ? IsPride(ThemePart.Accent) ? Ink : Accent : hovered ? Text : Text3) with { W = alpha };
             if (on) Bold(draw, pos, color, labels[i]);
             else draw.AddText(pos, U32(color), labels[i]);
             x += button.X + Px(1);
@@ -216,7 +272,7 @@ internal static class UiWidgets
         var width = ImGui.GetContentRegionAvail().X;
         var height = Px(26);
         var draw = ImGui.GetWindowDrawList();
-        draw.AddLine(start, start + new Vector2(width, 0), U32(Line));
+        draw.AddLine(start, start + new Vector2(width, 0), U32(Line with { W = 0.75f }));
         var textY = start.Y + (height - ImGui.GetTextLineHeight()) / 2;
         draw.AddText(new Vector2(start.X, textY), U32(Text), label);
         if (chip != null)
@@ -273,7 +329,7 @@ internal static class UiWidgets
         var width = MathF.Floor((total - gap * (count - 1)) / count);
         if (index > 0) ImGui.SameLine(0, gap);
         var padding = ImGui.GetStyle().WindowPadding;
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(Px(8), 0));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(Px(CardPadding), 0));
         var open = ImGui.BeginChild(id, new Vector2(index == count - 1 ? 0 : width, 0), false, ImGuiWindowFlags.AlwaysUseWindowPadding);
         ImGui.PopStyleVar();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, padding);
@@ -307,9 +363,8 @@ internal static class UiWidgets
 
     internal static void DrawPanel(ImDrawListPtr draw, Vector2 min, Vector2 max)
     {
-        var radius = Rounding + 1;
+        var radius = Rounding > 0 ? Rounding + Px(2) : 0;
         draw.AddRectFilled(min, max, U32(IsPride(ThemePart.Panels) ? Pane with { W = 0.38f } : Pane), radius);
-        draw.AddRect(min, max, U32(Line), radius);
         if (IsPride(ThemePart.Panels))
             RainbowFill(draw, min + new Vector2(radius, 0), new(max.X - radius, min.Y + Px(2)));
     }
@@ -325,13 +380,13 @@ internal static class UiWidgets
             draw.ChannelsSetCurrent(1);
             var start = ImGui.GetCursorScreenPos();
             top = start.Y;
-            header = start.Y + Px(8);
+            header = start.Y + Px(9);
             var row = Px(22);
             var textY = header + (row - ImGui.GetTextLineHeight()) / 2;
             Bold(draw, new Vector2(start.X, textY), Text, title);
             if (meta is { Length: > 0 })
                 draw.AddText(new Vector2(inline ? start.X + BoldWidth(title) + Px(6) : Right - ImGui.CalcTextSize(meta).X, textY), U32(Text4), meta);
-            ImGui.SetCursorScreenPos(new Vector2(start.X, header + row + Px(6)));
+            ImGui.SetCursorScreenPos(new Vector2(start.X, header + row + Px(7)));
         }
 
         private static float Right => ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X;
@@ -346,12 +401,16 @@ internal static class UiWidgets
         public void Dispose()
         {
             var draw = ImGui.GetWindowDrawList();
-            var bottom = ImGui.GetCursorScreenPos().Y - ImGui.GetStyle().ItemSpacing.Y + Px(8);
+            var bottom = ImGui.GetCursorScreenPos().Y - ImGui.GetStyle().ItemSpacing.Y + Px(10);
             var padding = ImGui.GetStyle().WindowPadding.X;
             var left = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMin().X - padding;
             var right = Right + padding;
             draw.ChannelsSetCurrent(0);
+            // The window cuts off half of its padding, which would take the corners away.
+            var window = ImGui.GetWindowPos().X;
+            draw.PushClipRect(new(window, draw.GetClipRectMin().Y), new(window + ImGui.GetWindowSize().X, draw.GetClipRectMax().Y), false);
             DrawPanel(draw, new(left, top), new(right, bottom));
+            draw.PopClipRect();
             draw.ChannelsMerge();
             ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, bottom + Px(8)));
             ImGui.Dummy(Vector2.Zero);
