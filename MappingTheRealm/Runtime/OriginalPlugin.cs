@@ -66,31 +66,4 @@ internal static class OriginalPlugin
             Svc.Chat.Print(new XivChatEntry { Type = XivChatType.Urgent, Message = message });
         }
     }
-
-    /// <summary>
-    /// On the first start, takes over the original's settings and saved addresses. The original's files are only read.
-    /// Returns the settings file to import, or null when there is nothing to take over.
-    /// </summary>
-    internal static string? CopySettings(string configParent, string ownSettings, DirectoryInfo ownNavigation)
-    {
-        var settings = Path.Combine(configParent, InternalName + ".json");
-        if (File.Exists(ownSettings) || !File.Exists(settings)) return null;
-        try
-        {
-            if (!RewriteSettings.HasSetupState(JObject.Parse(File.ReadAllText(settings)))) return null;
-            var navigation = new DirectoryInfo(Path.Combine(configParent, InternalName, "Navigation"));
-            if (navigation.Exists)
-                foreach (var file in navigation.GetFiles("world-travel-*.json").Concat(navigation.GetFiles("config.json")))
-                {
-                    var copy = Path.Combine(ownNavigation.FullName, file.Name);
-                    if (!File.Exists(copy)) file.CopyTo(copy);
-                }
-            return settings;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
-        {
-            Svc.Log.Warning(error, "Could not take over the MappingTheRealm settings.");
-            return null;
-        }
-    }
 }

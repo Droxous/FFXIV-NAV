@@ -21,17 +21,11 @@ internal static class RewriteSettings
         File.Move(temporary, backup);
     }
 
-    internal static bool ArchiveNavigation(DirectoryInfo directory)
+    internal static void ArchiveNavigation(DirectoryInfo directory)
     {
-        var archived = directory.GetFiles("config.json" + BackupSuffix).Length > 0 ||
-            directory.GetFiles("world-travel-*.json" + BackupSuffix).Length > 0;
         var files = directory.GetFiles("world-travel-*.json")
             .Concat(directory.GetFiles("config.json"));
         foreach (var file in files)
-        {
             file.MoveTo(file.FullName + BackupSuffix);
-            archived = true;
-        }
-        return archived;
     }
 }

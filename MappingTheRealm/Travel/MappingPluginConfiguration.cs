@@ -47,63 +47,19 @@ public sealed class MappingPluginConfiguration : MappingTheRealm.Navigation.Sett
     {
         var current = pluginInterface.ConfigFile.FullName;
         using var migrationLock = new MeshFileLock(current, CancellationToken.None);
-        var parent = pluginInterface.ConfigDirectory.Parent?.FullName ?? "";
-        var previous = Navigation.OriginalPlugin.CopySettings(parent, current, navigationDirectory)
-            ?? Path.Combine(parent, "MappingTheRealm_Native.json");
-        var source = File.Exists(current) ? current : File.Exists(previous) ? previous : null;
-        if (source != null)
+        if (File.Exists(current))
         {
-            var json = JObject.Parse(File.ReadAllText(source));
-            if (RewriteSettings.HasSetupState(json))
-            {
-                if (source == current)
-                    return pluginInterface.GetPluginConfig() as MappingPluginConfiguration
-                        ?? throw new InvalidDataException("Cannot load MappingTheRealm settings. The existing file was left intact.");
+            if (RewriteSettings.HasSetupState(JObject.Parse(File.ReadAllText(current))))
+                return pluginInterface.GetPluginConfig() as MappingPluginConfiguration
+                    ?? throw new InvalidDataException("Cannot load the Tireless Navigation settings. The existing file was left intact.");
 
-                var imported = json.ToObject<MappingPluginConfiguration>()
-                    ?? throw new InvalidDataException("Invalid legacy MappingTheRealm configuration.");
-                pluginInterface.SavePluginConfig(imported);
-                return imported;
-            }
-
-            RewriteSettings.BackUp(source);
+            RewriteSettings.BackUp(current);
         }
 
-        var reset = RewriteSettings.ArchiveNavigation(navigationDirectory);
+        RewriteSettings.ArchiveNavigation(navigationDirectory);
         var configuration = new MappingPluginConfiguration();
-        var legacy = Path.Combine(parent, "Knightshopper.json");
-        if (source == null && !reset && File.Exists(legacy))
-        {
-            try { configuration = FromLegacyJson(File.ReadAllText(legacy)); }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
-            {
-                Svc.Log.Warning(exception, "Could not import legacy Knightshopper movement settings.");
-            }
-        }
-
         configuration.SetupPending = true;
         pluginInterface.SavePluginConfig(configuration);
         return configuration;
     }
-
-    private static MappingPluginConfiguration FromLegacyJson(string json)
-    {
-        using var document = JsonDocument.Parse(json);
-        var root = document.RootElement;
-        if (root.ValueKind != JsonValueKind.Object)
-            throw new JsonException("Legacy Knightshopper configuration is not an object.");
-        var configuration = new MappingPluginConfiguration();
-        if (root.TryGetProperty(nameof(UseMount), out var useMount) &&
-            useMount.ValueKind is JsonValueKind.True or JsonValueKind.False)
-            configuration.UseMount = useMount.GetBoolean();
-        if (root.TryGetProperty(nameof(MountId), out var mountId) &&
-            mountId.ValueKind == JsonValueKind.Number &&
-            mountId.TryGetUInt32(out var id))
-            configuration.MountId = id;
-        if (root.TryGetProperty(nameof(UseMountRoulette), out var roulette) &&
-            roulette.ValueKind is JsonValueKind.True or JsonValueKind.False)
-            configuration.UseMountRoulette = roulette.GetBoolean();
-        return configuration;
-    }
-
 }
