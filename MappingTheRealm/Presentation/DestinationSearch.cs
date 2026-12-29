@@ -23,6 +23,7 @@ internal sealed class DestinationSearch(NavigationSession session) : Window("Fin
     private bool lastExtendedArr;
     private int selected;
     private Task? trip;
+    private IDisposable? theme;
     private readonly Dictionary<uint,string> zones = [];
 
     internal void Open(string text)
@@ -36,6 +37,7 @@ internal sealed class DestinationSearch(NavigationSession session) : Window("Fin
 
     public override void PreDraw()
     {
+        theme = TravelUI.WorldTravelTheme.Push();
         if (focus) ImGui.SetNextWindowFocus();
         var viewport = ImGui.GetMainViewport();
         var scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
@@ -45,6 +47,8 @@ internal sealed class DestinationSearch(NavigationSession session) : Window("Fin
         ImGui.SetNextWindowPos(viewport.WorkPos + new Vector2(viewport.WorkSize.X / 2, 36),
             ImGuiCond.FirstUseEver, new Vector2(.5f, 0));
     }
+
+    public override void PostDraw() => theme?.Dispose();
 
     private async Task<Result[]> Build()
     {
@@ -105,6 +109,7 @@ internal sealed class DestinationSearch(NavigationSession session) : Window("Fin
 
     public override void Draw()
     {
+        using var font = UiFonts.PushText();
         if (focus)
         {
             ImGui.SetKeyboardFocusHere();

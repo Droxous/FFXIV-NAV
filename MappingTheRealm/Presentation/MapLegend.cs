@@ -64,9 +64,9 @@ internal sealed class MapLegend
         min = new(topLeft.X + 0.6f * font, bottomRight.Y - 1.8f * font - size.Y * scale);
         max = min + size * scale;
         var unit = font * scale;
-        draw.AddRectFilled(min, max, 0xe11c1816, unit * 0.4f);
-        draw.AddRect(min, max, 0x807d9aba, unit * 0.4f);
-        draw.AddText(ImGui.GetFont(), unit, min + new Vector2(0.55f, 0.4f) * unit, 0xff99ceff, "MTR   LEGEND");
+        draw.AddRectFilled(min, max, TravelUI.WorldTravelTheme.U32(TravelUI.WorldTravelTheme.Pane with { W = 0.9f }), unit * 0.6f);
+        draw.AddRect(min, max, TravelUI.WorldTravelTheme.U32(TravelUI.WorldTravelTheme.Line2), unit * 0.6f);
+        draw.AddText(ImGui.GetFont(), unit, min + new Vector2(0.55f, 0.4f) * unit, TravelUI.WorldTravelTheme.U32(TravelUI.WorldTravelTheme.Accent), "Legend");
         var center = min + new Vector2(1.15f, 2.15f) * unit;
         foreach (var (key, shape, label) in Entries)
         {

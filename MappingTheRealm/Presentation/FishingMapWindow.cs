@@ -15,6 +15,7 @@ internal sealed class FishingMapWindow : Window
     private string fishingMapTitle = "";
     private readonly ZoneMapView view = new();
     private FishingFile.Stand? pressedStand;
+    private IDisposable? theme;
 
     internal uint Territory { get; private set; }
 
@@ -49,8 +50,13 @@ internal sealed class FishingMapWindow : Window
             IsOpen = false;
     }
 
+    public override void PreDraw() => theme = TravelUI.WorldTravelTheme.Push();
+
+    public override void PostDraw() => theme?.Dispose();
+
     public override void Draw()
     {
+        using var font = UiFonts.PushText();
         ImGui.TextUnformatted(fishingMapTitle);
         var stands = ground.GetFishingPreview();
         if (stands is { IsCompletedSuccessfully: true })
