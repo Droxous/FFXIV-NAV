@@ -2,6 +2,17 @@
 
 The release takes its text from the section of its version.
 
+## 2.6.0.0
+
+A new look. How the character moves is the same as in 2.5.0.0. It was checked in pictures, but not in the game yet.
+
+- Window: Every page is in one list on the left, one click away. Its sections fold up, and the list can shrink to icons.
+- Window: The top shows your route as a line with its stops, where you are on it and the destination, with arrival, cost, the state of the zone's map and a Stop button on every page.
+- Status bar: Shows the same line with every stop. Folded up, it is a small ring that fills on the way.
+- Theme: A new theme, "Tireless", with its own colours, font and logo. If you had Punish or Knight, it switches to the new one once. Dalamud, Pride and your own colours stay, and all the others can still be chosen.
+- Setup, the search bar, the fishing map, the map legend and the messages about failed trips have the new look too.
+- The plugin has its own icon.
+
 ## 2.5.0.0
 
 These were tested in simulation, but not in the game yet, so stay nearby at first.

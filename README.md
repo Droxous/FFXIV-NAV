@@ -19,6 +19,7 @@ Please report problems with this fork here, not to Knightmore or Puni.sh.
 - `/mtr testdrive` sends the character to random places in the zone and writes a report about what went wrong.
 - It has its own name and settings. On the first start it takes over your MappingTheRealm settings and saved addresses.
 - It warns you if the original is running too.
+- It has its own look: every page in one list on the left, and your route as a line with its stops at the top of the window and in the status bar. The other themes and your own colours are still there.
 
 Everything else works as in MappingTheRealm: local navigation on foot, mounted and flying, world travel, housing, map tools, exploration, fishing and quest guidance. The commands and every `MappingTheRealm.*` IPC name, signature and failure code are unchanged.
 
@@ -113,6 +114,8 @@ Open **Travel > Overview** and choose **Save diagnostic report**. The plugin sav
 ## Credits
 
 Tireless Navigation is based on [MappingTheRealm](https://github.com/PunishXIV/MappingTheRealm) by Knightmore, who wrote nearly all of this code. MappingTheRealm began as a fork of [vnavmesh](https://github.com/awgil/ffxiv_navmesh) by Andrew Gilewsky (awgil) and its contributors. It has since been mostly rewritten, with many additional features. Thanks to Andrew for laying the foundation of navigation in this game.
+
+The window uses the font [Barlow](https://github.com/jpt/barlow) by The Barlow Project Authors, under the [SIL Open Font License](MappingTheRealm/Fonts/Barlow-OFL.txt).
 
 ## License
 
