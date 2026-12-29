@@ -41,7 +41,7 @@ internal sealed class LegacyNavigationIpc(NavigationSession session) : IDisposab
         }
         else if (args.Length != 1)
         {
-            Svc.Chat.Print("Usage: /mtr vnavipc [on|off]");
+            Svc.Chat.Print("Usage: /tln vnavipc [on|off]");
             return;
         }
 

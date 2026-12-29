@@ -362,7 +362,7 @@ public sealed partial class GroundMeshManager : IDisposable
 
     internal bool CacheMiss => session?.CacheMiss == true;
 
-    public string Status => CacheMiss ? "No matching ground cache. Use /mtr reload to build it." : Progress switch
+    public string Status => CacheMiss ? "No matching ground cache. Use /tln reload to build it." : Progress switch
     {
         { Phase: MeshPhase.Idle } => "Idle",
         { Phase: MeshPhase.Ready } p => $"Ready, {p.NonEmpty} of {p.Total} tiles non-empty, {Fmt(p.Seconds, "F1")} s; walking ready after {Fmt(p.WalkReadySeconds, "F1")} s" +
@@ -569,11 +569,11 @@ public sealed partial class GroundMeshManager : IDisposable
         s.Loading = true;
         var workers = s.Workers = NavigationPreferences.Current.Ground.WorkerCount;
         var priority = s.BuildPriority = prebuild || NavigationPreferences.Current.Ground.LowestPriority ? ThreadPriority.Lowest : ThreadPriority.BelowNormal;
-        s.Threads.Add(NewThread(() => LoadAndStart(s), "MappingTheRealm ground loader"));
+        s.Threads.Add(NewThread(() => LoadAndStart(s), "Tireless Navigation ground loader"));
         for (var i = 0; i < workers; i++)
-            s.Threads.Add(NewThread(() => Work(s), $"MappingTheRealm ground worker {i}"));
-        s.Threads.Add(NewThread(() => Publish(s), "MappingTheRealm ground publisher"));
-        s.Coordinator = new Thread(Coordinate) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "MappingTheRealm ground waves" };
+            s.Threads.Add(NewThread(() => Work(s), $"Tireless Navigation ground worker {i}"));
+        s.Threads.Add(NewThread(() => Publish(s), "Tireless Navigation ground publisher"));
+        s.Coordinator = new Thread(Coordinate) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Tireless Navigation ground waves" };
         s.Threads.Add(s.Coordinator);
         foreach (var thread in s.Threads)
             thread.Priority = priority;

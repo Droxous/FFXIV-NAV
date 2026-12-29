@@ -35,7 +35,7 @@ internal sealed partial class RouteExecutor
         }).WaitAsync(token).ConfigureAwait(false);
         if (surface is not { } water || water.Y - goal.Y < 2f)
         {
-            Svc.Log.Verbose("MappingTheRealm skipped a dive approach to {Goal}: {Reason:l}", goal,
+            Svc.Log.Verbose("Tireless Navigation skipped a dive approach to {Goal}: {Reason:l}", goal,
                 blocked ?? "no verified water surface at least 2 yalms above the goal");
             return false;
         }
@@ -70,7 +70,7 @@ internal sealed partial class RouteExecutor
 
         localDiveApproach = approach;
         await ResetExecutionStateAsync(true, token).ConfigureAwait(false);
-        Svc.Log.Information("MappingTheRealm planned a dive via water surface {Surface} to {Goal}", approach.Surface, goal);
+        Svc.Log.Information("Tireless Navigation planned a dive via water surface {Surface} to {Goal}", approach.Surface, goal);
         return true;
     }
 
@@ -94,7 +94,7 @@ internal sealed partial class RouteExecutor
                 return (approach, entry.Surface.Y - entry.Underwater.Y + RouteLength.Measure(underwater, entry.Underwater, goal) +
                     (walk is null ? 0f : RouteLength.Measure(walk, start, entry.Surface)));
         }
-        Svc.Log.Debug("MappingTheRealm found no connected dive entry for {Goal} after checking {Count} candidates", goal, entries.Length);
+        Svc.Log.Debug("Tireless Navigation found no connected dive entry for {Goal} after checking {Count} candidates", goal, entries.Length);
         return null;
     }
 
@@ -165,7 +165,7 @@ internal sealed partial class RouteExecutor
                 {
                     commandPhase = 1;
                     commandStarted = now;
-                    Svc.Log.Information("MappingTheRealm started diving at {Position}", player.Position);
+                    Svc.Log.Information("Tireless Navigation started diving at {Position}", player.Position);
                     return false;
                 }
                 if (now - diveEntryReachedAt > TimeSpan.FromSeconds(30))
@@ -282,7 +282,7 @@ internal sealed partial class RouteExecutor
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            Svc.Log.Debug(exception, "MappingTheRealm underwater path query failed");
+            Svc.Log.Debug(exception, "Tireless Navigation underwater path query failed");
         }
         return [];
     }

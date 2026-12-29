@@ -51,10 +51,10 @@ internal sealed partial class MapTools(NavigationSession session, WorldTravelUI 
                 }
                 using (UiWidgets.BeginCard("Menus"))
                 {
-                    if (Option("Travel with MTR in game menus and ChatTwo", Config.MenuTravel) is { } menuTravel) { Config.MenuTravel = menuTravel; Save(); }
+                    if (Option("Travel with TLN in game menus and ChatTwo", Config.MenuTravel) is { } menuTravel) { Config.MenuTravel = menuTravel; Save(); }
                     if (Config.MenuTravel)
                     {
-                        UiWidgets.Note("ChatTwo: right-click a map link, then Integrations, then Travel with MTR or Inspect with MTR. This uses the linked position directly.");
+                        UiWidgets.Note("ChatTwo: right-click a map link, then Integrations, then Travel with TLN or Inspect with TLN. This uses the linked position directly.");
                         UiWidgets.Note("Game menus: right-click a nearby target, an aetheryte in Teleport or a selected journal quest. Native chat and map menus use the current flag when available.");
                     }
                 }
@@ -123,7 +123,7 @@ internal sealed partial class MapTools(NavigationSession session, WorldTravelUI 
         var journal=AgentQuestJournal.Instance();
         if (args.AddonName is "Journal" or "JournalDetail" && journal!=null && journal->SelectedQuestId!=0)
         {
-            args.AddMenuItem(new MenuItem { Name="Guide to selected quest with MTR",OnClicked=_=>guide.GuideSelected() });
+            args.AddMenuItem(new MenuItem { Name="Guide to selected quest with TLN",OnClicked=_=>guide.GuideSelected() });
             return;
         }
         if (args.AddonName=="Teleport")
@@ -133,7 +133,7 @@ internal sealed partial class MapTools(NavigationSession session, WorldTravelUI 
                 tp->ContextMenuAetheryteIndex>=tp->AetheryteList->Count) return;
             var entry=(*tp->AetheryteList)[tp->ContextMenuAetheryteIndex];
             if (entry.AetheryteId!=0 && !entry.IsApartment && !entry.IsSharedHouse)
-                args.AddMenuItem(new MenuItem { Name="Travel to aetheryte with MTR",OnClicked=_=>Run(ToCrystal(entry.AetheryteId)) });
+                args.AddMenuItem(new MenuItem { Name="Travel to aetheryte with TLN",OnClicked=_=>Run(ToCrystal(entry.AetheryteId)) });
             return;
         }
         var context = AgentContext.Instance();
@@ -142,14 +142,14 @@ internal sealed partial class MapTools(NavigationSession session, WorldTravelUI 
             var house=context->HouseId;
             if (house.Id!=0 && house.WorldId==player.CurrentWorld.RowId && TravelTerritories.IsHousing(house.TerritoryTypeId) &&
                 !house.IsApartment && house.WardIndex is >=0 and <30 && house.PlotIndex is >=0 and <60)
-                args.AddMenuItem(new MenuItem { Name=$"MTR to ward {house.WardIndex+1}, plot {house.PlotIndex+1}",
+                args.AddMenuItem(new MenuItem { Name=$"TLN to ward {house.WardIndex+1}, plot {house.PlotIndex+1}",
                     OnClicked=_=>Run(travel.TravelAsync(house.TerritoryTypeId,null,house.WardIndex+1,house.PlotIndex+1))});
         }
         if (target.TargetObject is { } obj && obj.GameObjectId!=player.GameObjectId && obj.IsTargetable)
         {
             var objectId=obj.GameObjectId;
             var t=(uint)Svc.ClientState.TerritoryType;
-            args.AddMenuItem(new MenuItem { Name="Travel with MTR",OnClicked=_=>
+            args.AddMenuItem(new MenuItem { Name="Travel with TLN",OnClicked=_=>
             {
                 if (Svc.ClientState.TerritoryType==t && Svc.Objects.SearchById(objectId) is {} live)
                     Run(session.Travel.ApproachAsync(t,live.Position,3));
@@ -157,7 +157,7 @@ internal sealed partial class MapTools(NavigationSession session, WorldTravelUI 
         }
         else if (args.AddonName is "AreaMap" or "ChatLog" && MapUtils.ReadMapFlag() is {} marker)
         {
-            args.AddMenuItem(new MenuItem { Name=$"MTR to current flag ({TravelTerritories.TerritoryName(marker.Territory)})",OnClicked=_=>
+            args.AddMenuItem(new MenuItem { Name=$"TLN to current flag ({TravelTerritories.TerritoryName(marker.Territory)})",OnClicked=_=>
                 Select(marker.Territory,Svc.Data.GetExcelSheet<TerritoryType>().GetRow(marker.Territory).Map.RowId,new(marker.Position.X,marker.Position.Z),MapAction.Travel)});
         }
     }
@@ -176,7 +176,7 @@ internal sealed partial class MapTools(NavigationSession session, WorldTravelUI 
         trip=action;
         try { await action; }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Svc.Chat.Print($"[MTR] {ex.GetBaseException().Message}"); }
+        catch (Exception ex) { Svc.Chat.Print($"[Tireless Navigation] {ex.GetBaseException().Message}"); }
     }
 
     private bool receivedInput, escapeDown, escapePressed;
@@ -253,7 +253,7 @@ internal sealed partial class MapTools(NavigationSession session, WorldTravelUI 
         if (action is MapAction.Travel or MapAction.Preview or MapAction.Save)
         {
             var hint = ActionLabel(action);
-            ImGui.SetTooltip($"MTR   {hint}   {DestinationTable.Location(mapId,view.World)}\nLeft-click to select this position");
+            ImGui.SetTooltip($"{hint}   {DestinationTable.Location(mapId,view.World)}\nLeft-click to select this position");
         }
         if (pressed && action!=MapAction.None) down=(mapId,view.Mouse,action);
         if (down is not {} start) return false;

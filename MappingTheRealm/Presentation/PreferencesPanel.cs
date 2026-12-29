@@ -19,7 +19,7 @@ internal sealed class PreferencesPanel(NavigationSession session, DestinationSea
     private const int Find = -1, Stop = -2, Toggle = -3, Flag = -4, AddressBook = -5, Pick = -16;
     private static readonly Dictionary<int, string> Actions = new()
     {
-        [Find] = "Quick search", [Stop] = "Stop", [Toggle] = "Toggle MTR", [Flag] = "Travel to map flag",
+        [Find] = "Quick search", [Stop] = "Stop", [Toggle] = "Toggle Tireless Navigation", [Flag] = "Travel to map flag",
         [Pick] = "Pick destination and go",
         [AddressBook] = "Travel/Address book", [-6] = "Navigation/Route planner", [-7] = "Navigation/Zone management",
         [-8] = "Travel/Fishing", [-9] = "Travel/Sightseeing", [-10] = "Travel/Aether currents",

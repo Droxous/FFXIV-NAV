@@ -198,7 +198,7 @@ internal sealed partial class WorldTravelUI
             catch (Exception exception)
             {
                 placeError = exception.Message;
-                Svc.Log.Error(exception, "MappingTheRealm place database failed to load.");
+                Svc.Log.Error(exception, "Tireless Navigation place database failed to load.");
             }
         }
         if (places is null)

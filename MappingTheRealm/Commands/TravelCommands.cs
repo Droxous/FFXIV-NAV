@@ -13,7 +13,7 @@ internal sealed class TravelCommands(WorldTravelUI travel)
             !int.TryParse(args[2], out var ward) ||
             args.Length == 4 && !int.TryParse(args[3], out _))
         {
-            Svc.Chat.Print("Usage: /mtr travelward <territory> <ward> [plot 1-60]");
+            Svc.Chat.Print("Usage: /tln travelward <territory> <ward> [plot 1-60]");
             return;
         }
         int? plot = args.Length == 4 ? int.Parse(args[3], CultureInfo.InvariantCulture) : null;
@@ -29,13 +29,13 @@ internal sealed class TravelCommands(WorldTravelUI travel)
               !float.TryParse(args[3], NumberStyles.Float, CultureInfo.InvariantCulture, out y) ||
               !float.TryParse(args[4], NumberStyles.Float, CultureInfo.InvariantCulture, out z))))
         {
-            Svc.Chat.Print($"Usage: /mtr {(execute ? "travel" : "travelplan")} <territory> [<X> <Y> <Z>]");
+            Svc.Chat.Print($"Usage: /tln {(execute ? "travel" : "travelplan")} <territory> [<X> <Y> <Z>]");
             return;
         }
 
         if (TravelTerritories.IsHousing(territory))
         {
-            Svc.Chat.Print("WorldTravel: housing destinations need a ward. Use the World Travel UI or /mtr travelward.");
+            Svc.Chat.Print("WorldTravel: housing destinations need a ward. Use the World Travel UI or /tln travelward.");
             return;
         }
 

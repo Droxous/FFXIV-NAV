@@ -161,9 +161,9 @@ internal sealed partial class ZonePage(NavigationSession session, Action inspect
         ImGui.TextUnformatted($"{name}   /   T{id}");
         var loadLabel = L.T("Load or build zone data");
         if (!NavigationPreferences.Current.AutoLoad && nav.CurrentKey.Length == 0)
-            ImGui.TextWrapped($"Automatic loading is off. Select “{loadLabel}” or use /mtr reload.");
+            ImGui.TextWrapped($"Automatic loading is off. Select “{loadLabel}” or use /tln reload.");
         else if (nav.CacheMiss)
-            ImGui.TextWrapped($"Zone data is missing or outdated. Select “{loadLabel}” or use /mtr reload.");
+            ImGui.TextWrapped($"Zone data is missing or outdated. Select “{loadLabel}” or use /tln reload.");
         ImGui.TextDisabled($"Ground builder {BuilderHash.Version}    Flight format {TerritoryMap.Version}");
         if (ImGui.CollapsingHeader("Layout and cache keys"))
         {

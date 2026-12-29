@@ -216,7 +216,7 @@ internal sealed partial class RouteExecutor
             best = candidate;
             bestCost = cost;
         }
-        Svc.Log.Debug("MappingTheRealm selected housing entrance T{TerritoryId} {BaseId} at {Position} for ward {Ward} (estimated {Cost:F1}s to the entrance)",
+        Svc.Log.Debug("Tireless Navigation selected housing entrance T{TerritoryId} {BaseId} at {Position} for ward {Ward} (estimated {Cost:F1}s to the entrance)",
             best.TerritoryId, best.BaseId, best.Position, ward, bestCost);
         return best;
     }
@@ -251,7 +251,7 @@ internal sealed partial class RouteExecutor
                 localNavigation.StopMovement();
                 commandPhase = 3;
                 commandLastAttempt = now;
-                Svc.Log.Information("MappingTheRealm selected Leave residential district in {Territory:l}", TerritoryLabels.ForLog(territoryId));
+                Svc.Log.Information("Tireless Navigation selected Leave residential district in {Territory:l}", TerritoryLabels.ForLog(territoryId));
                 return true;
             }
 

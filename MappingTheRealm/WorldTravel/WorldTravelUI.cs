@@ -157,7 +157,7 @@ internal sealed partial class WorldTravelUI(
 
     private async Task RunAsync(Func<Task> run, uint territory, Vector3? position = null, int? ward = null)
     {
-        if (_active) { Svc.Chat.Print("Movement is already in progress. Use /mtr stop first."); return; }
+        if (_active) { Svc.Chat.Print("Movement is already in progress. Use /tln stop first."); return; }
         SetRoute([], territory, position, ward);
         _message = "Planning route...";
         try

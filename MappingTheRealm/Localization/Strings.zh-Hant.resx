@@ -45,7 +45,7 @@
   <data name="No route yet" xml:space="preserve"><value>尚無路線</value></data>
   <data name="Language" xml:space="preserve"><value>語言</value></data>
   <data name="Automatic" xml:space="preserve"><value>自動</value></data>
-  <data name="Choose how MTR works. Changes are saved immediately." xml:space="preserve"><value>自訂 MTR。變更會立即儲存。</value></data>
+  <data name="Choose how Tireless Navigation works. Changes are saved immediately." xml:space="preserve"><value>自訂 Tireless Navigation。變更會立即儲存。</value></data>
   <data name="Build on arrival" xml:space="preserve"><value>進入區域時產生</value></data>
   <data name="Load or build zone data when you enter. Off requires manual loading." xml:space="preserve"><value>進入時載入或產生資料。關閉後需手動載入。</value></data>
   <data name="Jumps and drops" xml:space="preserve"><value>跳躍和下落</value></data>
@@ -191,7 +191,7 @@
   <data name="Instances only" xml:space="preserve"><value>僅副本</value></data>
   <data name="Layout" xml:space="preserve"><value>佈局</value></data>
   <data name="No flight volume. Layout and collision files are still used on the ground." xml:space="preserve"><value>無飛行空間。地面仍需佈局和碰撞檔案。</value></data>
-  <data name="Toggle MTR" xml:space="preserve"><value>切換 MTR 顯示</value></data>
+  <data name="Toggle Tireless Navigation" xml:space="preserve"><value>切換 Tireless Navigation 顯示</value></data>
   <data name="Travel to map flag" xml:space="preserve"><value>前往地圖旗標</value></data>
   <data name="Pick destination and go" xml:space="preserve"><value>點選目的地並前往</value></data>
   <data name="Add destinations in the address book to assign them shortcuts." xml:space="preserve"><value>在通訊錄新增目的地後即可指定快捷鍵。</value></data>
@@ -208,14 +208,14 @@
   <data name="Setup.TransportModes" xml:space="preserve"><value>衝刺可加快步行。上坐騎需要時間，建議將騎乘的最短距離設得更長，避免快到目的地才召喚。低於各自門檻時會略過該動作。關閉坐騎就步行，只關飛行則在地面騎乘。&#10;&#10;飛行還需要解鎖當地風脈。登入後可選擇已解鎖的坐騎或使用隨機坐騎。標題畫面修改預設值，登入後修改目前角色的設定。</value></data>
   <data name="Setup.Transfers" xml:space="preserve"><value>大水晶用於遠端傳送，都市傳送網連接小水晶。區域轉移包括 NPC 和門，陸行鳥運輸走固定路線。關閉某項服務可能導致無法抵達孤島。&#10;&#10;提高最短距離可避免區域內短途傳送。</value></data>
   <data name="Setup.Fares" xml:space="preserve"><value>持有 1200 金幣並預留 1000 時，300 的費用就超出預算。設為零可用全部餘額。&#10;&#10;開啟時間條件後，只有至少節省指定秒數才優先付費，否則優先免費路線。關閉後少量提速也可付費，預留金額仍生效。</value></data>
-  <data name="Setup.Profiles" xml:space="preserve"><value>保留 Current settings 即可讓從 MTR 發起的旅行使用前面的選擇。無需建立設定檔。&#10;&#10;例如提高預算前，可將省錢方案命名儲存。選取的設定檔可能覆蓋之後的修改，切回 Current settings 即可使用新設定。</value></data>
+  <data name="Setup.Profiles" xml:space="preserve"><value>保留 Current settings 即可讓從 Tireless Navigation 發起的旅行使用前面的選擇。無需建立設定檔。&#10;&#10;例如提高預算前，可將省錢方案命名儲存。選取的設定檔可能覆蓋之後的修改，切回 Current settings 即可使用新設定。</value></data>
   <data name="Setup.Storage" xml:space="preserve"><value>這裡儲存尋路地形。單一用戶端建議保留預設值，同一電腦的多個用戶端可選擇同一個可寫入的本機資料夾以節省空間。&#10;&#10;進度不同可能改變建築，相關地面區塊可儲存多個版本。原檔案不會搬移，選擇空資料夾後重新載入外掛會需要重新產生。</value></data>
-  <data name="Setup.Generation" xml:space="preserve"><value>自動載入會在切換區域時檢查快取。關閉自動產生後只使用相符的檔案。若同時關閉自動載入，請在每個區域使用 /mtr reload 手動載入或產生資料。關閉目前區域的地面網格後無法規劃步行路線。&#10;&#10;釣魚會額外搜尋站位和朝向。不常釣魚可關閉以縮短產生時間，按需產生後再單獨設定顯示。</value></data>
+  <data name="Setup.Generation" xml:space="preserve"><value>自動載入會在切換區域時檢查快取。關閉自動產生後只使用相符的檔案。若同時關閉自動載入，請在每個區域使用 /tln reload 手動載入或產生資料。關閉目前區域的地面網格後無法規劃步行路線。&#10;&#10;釣魚會額外搜尋站位和朝向。不常釣魚可關閉以縮短產生時間，按需產生後再單獨設定顯示。</value></data>
   <data name="Setup.Jumps" xml:space="preserve"><value>跳躍和落下能連接步行無法抵達的平台，但仍屬實驗功能，可能失誤。某區首次使用 11 個工作執行緒時僅步行約 21 秒，含跳躍共約 68 秒。實際取決於地形和硬體。&#10;&#10;戰鬥中最多下落 9 公尺。非戰鬥時，自動模式對已驗證的落差不設高度上限，即使體力未滿也一樣。下落後體力可能只剩 1 點。關閉自動模式可設定最大落差。</value></data>
   <data name="Setup.Resources" xml:space="preserve"><value>地面產生、飛行地圖產生與並行飛行搜尋各自最多使用此核心數。預設使用一半的邏輯處理器，無條件捨去小數。設為 0 時僅保留一個邏輯處理器，其餘全部使用。兩種情況都至少使用一個。掉幀時可調低為較小正數或降低地面產生優先權。&#10;&#10;點擊浮動進度條開啟區域管理。在全部區域中可提前排隊產生。減少核心數能為遊戲保留更多處理時間，但可能延長等待。</value></data>
   <data name="Setup.Flight" xml:space="preserve"><value>隨機性會影響飛行路徑評分。0 的結果更穩定，提高也不保證每次路線都不同。</value></data>
   <data name="Setup.Style" xml:space="preserve"><value>Direct 緊跟轉折。Balanced 和 Gentle 會在空間足夠時平滑地面與飛行轉彎，並在地面抵達前減速。窄路、起跳和精確抵達可能沒有差別。&#10;&#10;相機對齊會跟隨移動方向，高度調整俯仰角。關閉後可自由觀察。</value></data>
-  <data name="Setup.Recovery" xml:space="preserve"><value>開啟「手動移動時取消」後，手動移動角色會取消路線。關閉後，路線保持有效，你可以在途中接手操控。放開移動按鍵或搖桿後，MTR 會嘗試回到原路線。如果無法回到原路線，且該路線支援重新規劃，MTR 會從目前位置重新尋路。&#10;&#10;速度持續低於門檻並達到逾時時間就會停止。短暫停頓造成誤判時可延長時間。開啟重試會重新尋路，否則保持停止。</value></data>
+  <data name="Setup.Recovery" xml:space="preserve"><value>開啟「手動移動時取消」後，手動移動角色會取消路線。關閉後，路線保持有效，你可以在途中接手操控。放開移動按鍵或搖桿後，Tireless Navigation 會嘗試回到原路線。如果無法回到原路線，且該路線支援重新規劃，Tireless Navigation 會從目前位置重新尋路。&#10;&#10;速度持續低於門檻並達到逾時時間就會停止。短暫停頓造成誤判時可延長時間。開啟重試會重新尋路，否則保持停止。</value></data>
   <data name="Setup.Map" xml:space="preserve"><value>遊戲地圖可分別顯示行進路線和出發前預覽。釣點需已產生的資料，未探索區域可協助補全探索。&#10;&#10;綠色為步行，橙色為轉移，紅色為地面不連通，青色為潛水。停留在樓層上按住 Shift 可檢查路線。隱藏圖層不影響規劃。</value></data>
   <data name="Setup.World" xml:space="preserve"><value>路徑點讓你無需開啟地圖就能看見轉彎。釣魚資料可顯示站位和朝向。這些開關獨立於地圖。&#10;&#10;碰撞面會遮擋視線。平常建議關閉，檢查階梯或隱形牆時開啟。</value></data>
   <data name="Setup.Overlays" xml:space="preserve"><value>這兩項僅在本次執行有效。場景遮擋會隱藏牆後圖形，關閉可透過障礙查看。&#10;&#10;介面遮擋讓選單保持清晰。遊戲與介面解析度不同時不可用。兩項均不影響碰撞或路線選擇。</value></data>
@@ -232,11 +232,11 @@
   <data name="Updating {0}" xml:space="preserve"><value>正在更新{0}</value></data>
   <data name="Status display" xml:space="preserve"><value>狀態顯示</value></data>
   <data name="Replace status bar with DTR entry" xml:space="preserve"><value>以 DTR 項目取代狀態列</value></data>
-  <data name="Dtr.Tooltip" xml:space="preserve"><value>左鍵停止導航，右鍵開啟 MTR。</value></data>
-  <data name="MTR: Idle" xml:space="preserve"><value>MTR: 閒置</value></data>
-  <data name="MTR: Planning" xml:space="preserve"><value>MTR: 規劃中</value></data>
-  <data name="MTR: Navigating" xml:space="preserve"><value>MTR: 導航中</value></data>
-  <data name="MTR: Error" xml:space="preserve"><value>MTR: 錯誤</value></data>
+  <data name="Dtr.Tooltip" xml:space="preserve"><value>左鍵停止導航，右鍵開啟 Tireless Navigation。</value></data>
+  <data name="TLN: Idle" xml:space="preserve"><value>TLN: 閒置</value></data>
+  <data name="TLN: Planning" xml:space="preserve"><value>TLN: 規劃中</value></data>
+  <data name="TLN: Navigating" xml:space="preserve"><value>TLN: 導航中</value></data>
+  <data name="TLN: Error" xml:space="preserve"><value>TLN: 錯誤</value></data>
   <data name="Theme" xml:space="preserve"><value>主題</value></data>
   <data name="Custom" xml:space="preserve"><value>自訂</value></data>
   <data name="Custom theme" xml:space="preserve"><value>自訂主題</value></data>

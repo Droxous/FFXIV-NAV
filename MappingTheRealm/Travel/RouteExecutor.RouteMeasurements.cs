@@ -92,7 +92,7 @@ internal sealed partial class RouteExecutor
             if (blocked is not null)
             {
                 ActiveReport?.Record("Direct flight skipped", $"{TerritoryLabels.ForLog(territoryId)} to {to}: {blocked}.", updateStatus: false);
-                Svc.Log.Debug("MappingTheRealm skipped direct flight in T{Territory}: {Reason:l}", territoryId, blocked);
+                Svc.Log.Debug("Tireless Navigation skipped direct flight in T{Territory}: {Reason:l}", territoryId, blocked);
                 return null;
             }
 
@@ -102,7 +102,7 @@ internal sealed partial class RouteExecutor
                 if (checks != null && recordFailure && measuredPath == null && !IsTerminalInteractable(territoryId, to))
                     checks.FailedDirect = (new(territoryId, from, to), walkLength);
                 ActiveReport?.Record("Direct flight rejected", $"No complete flight path to {to} in {TerritoryLabels.ForLog(territoryId)}.", updateStatus: false);
-                Svc.Log.Debug("MappingTheRealm rejected incomplete direct flight in T{Territory} to {Goal}", territoryId, to);
+                Svc.Log.Debug("Tireless Navigation rejected incomplete direct flight in T{Territory} to {Goal}", territoryId, to);
             }
             return length;
         }
@@ -147,7 +147,7 @@ internal sealed partial class RouteExecutor
         if (volumes.Length != 0 &&
             MovementRestrictionVolume.FindFirst(volumes, MovementRestriction.Flight, from, path) is { } crossing)
         {
-            Svc.Log.Information("MappingTheRealm flight in T{Territory} crosses a restricted subarea {SubAreaId} at {Position}",
+            Svc.Log.Information("Tireless Navigation flight in T{Territory} crosses a restricted subarea {SubAreaId} at {Position}",
                 territory, crossing.SubAreaId, crossing.Entry);
             if (checks is null || await FindRestrictedFlightLandingAsync(territory, from, to, crossing.From, crossing.Entry, volumes, token)
                     .ConfigureAwait(false) is not { } landing)
@@ -322,7 +322,7 @@ internal sealed partial class RouteExecutor
             if (QueryOptions.Value == null) ActiveReport?.Record("Nearby teleport skipped",
                 $"Aetheryte {teleport.MetadataId}. {reason} Walk {walk.Length:F1} m, flight {flightLength:F1} m, minimum {minimumDistance} m.",
                 updateStatus: false);
-            Svc.Log.Debug("MappingTheRealm skipped nearby teleport to aetheryte {AetheryteId}; walk {Walk:F1}, flight {Flight:F1}, minimum {Minimum}",
+            Svc.Log.Debug("Tireless Navigation skipped nearby teleport to aetheryte {AetheryteId}; walk {Walk:F1}, flight {Flight:F1}, minimum {Minimum}",
                 teleport.MetadataId, walk.Length, flightLength, minimumDistance);
         }
         return skipTeleport;
@@ -368,7 +368,7 @@ internal sealed partial class RouteExecutor
             ActiveReport?.Record("Planned flight rejected",
                 $"No complete eligible flight from {leg.From} to {leg.To}. Walking alternative length {ground.Length:F1} m.",
                 updateStatus: false);
-            Svc.Log.Debug("MappingTheRealm rejected incomplete flight in T{Territory} from {Start} to {Goal}",
+            Svc.Log.Debug("Tireless Navigation rejected incomplete flight in T{Territory} from {Start} to {Goal}",
                 territory, leg.From, leg.To);
             return true;
         }

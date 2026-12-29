@@ -187,9 +187,9 @@ internal sealed partial class NavigationSession : IDisposable
             if (territory != Svc.ClientState.TerritoryType || Svc.Objects.LocalPlayer == null || TerritoryNavigation.InCutscene)
                 return;
             if (Travel.IsPathing || Movement.TaskInProgress || Follower.Waypoints.Count != 0)
-                Svc.Chat.Print("[MappingTheRealm] Stop the current route before choosing a fishing stand.");
+                Svc.Chat.Print("[Tireless Navigation] Stop the current route before choosing a fishing stand.");
             else if (Territory.Query == null || Ground.Current == null)
-                Svc.Chat.Print("[MappingTheRealm] The ground mesh is still loading.");
+                Svc.Chat.Print("[Tireless Navigation] The ground mesh is still loading.");
             else
             {
                 Svc.Log.Information("Fishing marker selected in territory {Territory}: {Position}, facing {Yaw}", territory, stand.Position, stand.Yaw);
@@ -201,7 +201,7 @@ internal sealed partial class NavigationSession : IDisposable
                 catch (OperationCanceledException) { }
                 catch (Exception ex)
                 {
-                    await Svc.Framework.RunOnFrameworkThread(() => Svc.Chat.Print($"[MappingTheRealm] {ex.Message}"));
+                    await Svc.Framework.RunOnFrameworkThread(() => Svc.Chat.Print($"[Tireless Navigation] {ex.Message}"));
                 }
             }
         });

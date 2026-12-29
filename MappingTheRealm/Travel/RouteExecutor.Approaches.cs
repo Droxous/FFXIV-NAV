@@ -36,7 +36,7 @@ internal sealed partial class RouteExecutor
         moveProgressAt = commandLastAttempt;
         interactionLandingHandoff = default;
         interactionDescentAttemptAt = default;
-        Svc.Log.Information("MappingTheRealm submitted {MovementMode} move from {Start} to {Position}, fallback={Fallback}, range correction={RangeCorrection}",
+        Svc.Log.Information("Tireless Navigation submitted {MovementMode} move from {Start} to {Position}, fallback={Fallback}, range correction={RangeCorrection}",
             movementMode, Svc.Objects.LocalPlayer?.Position, destination, fallback, rangeCorrection);
         if (ActiveReport is { } report)
         {
@@ -70,7 +70,7 @@ internal sealed partial class RouteExecutor
                 ReferenceEquals(cached.Ground, localNavigation.Ground?.Current) &&
                 MovementRestrictionVolume.FindFirst(volumes, MovementRestriction.Flight, start, cached.Path) is null)
             {
-                Svc.Log.Debug("MappingTheRealm reused the verified first flight to {Destination}", destination);
+                Svc.Log.Debug("Tireless Navigation reused the verified first flight to {Destination}", destination);
                 return (start, destination, cached.Path);
             }
             var path = await localNavigation.Pathfind(start, destination, fly: true, linked.Token, exitRangeId).ConfigureAwait(false);
@@ -91,7 +91,7 @@ internal sealed partial class RouteExecutor
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            Svc.Log.Debug(exception, "MappingTheRealm could not verify flight to {Position}", destination);
+            Svc.Log.Debug(exception, "Tireless Navigation could not verify flight to {Position}", destination);
         }
         return null;
     }
@@ -128,7 +128,7 @@ internal sealed partial class RouteExecutor
 
         triedLiveApproach = true;
         triedPlannedApproach |= Vector3.DistanceSquared(ground, command.Position) <= 0.25f * 0.25f;
-        Svc.Log.Information("MappingTheRealm approaching live object {BaseId} (object ID {ObjectId}) at {Position}, planned waypoint {Waypoint}",
+        Svc.Log.Information("Tireless Navigation approaching live object {BaseId} (object ID {ObjectId}) at {Position}, planned waypoint {Waypoint}",
             target.BaseId, target.GameObjectId, position, command.Position);
         return true;
     }
@@ -155,7 +155,7 @@ internal sealed partial class RouteExecutor
                 return false;
 
             attemptedApproachPoints.Add(floor);
-            Svc.Log.Information("MappingTheRealm approaching landable ground {Floor} near live object {BaseId} at {Position}",
+            Svc.Log.Information("Tireless Navigation approaching landable ground {Floor} near live object {BaseId} at {Position}",
                 floor, target.BaseId, position);
             return true;
         }

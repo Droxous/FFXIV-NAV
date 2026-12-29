@@ -14,7 +14,7 @@ namespace MappingTheRealm.Navigation;
 
 public class MainWindow : Window, IDisposable
 {
-	private const string StopHint = "Stop travel, local movement, guidance and route previews.  /mtr stop";
+	private const string StopHint = "Stop travel, local movement, guidance and route previews.  /tln stop";
 	private readonly NavigationSession session;
 	private readonly NavigationActivity activity;
 	private readonly WorldDiagnostics diagnostics;

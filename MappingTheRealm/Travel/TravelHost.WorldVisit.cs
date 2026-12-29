@@ -45,7 +45,7 @@ internal sealed partial class TravelHost
         if (destination.RowId == current.RowId)
         {
             if (caller == UiOwner)
-                await Svc.Framework.RunOnFrameworkThread(() => Svc.Chat.Print($"[MappingTheRealm] You are already on {worldName}."));
+                await Svc.Framework.RunOnFrameworkThread(() => Svc.Chat.Print($"[Tireless Navigation] You are already on {worldName}."));
             return;
         }
 
@@ -98,7 +98,7 @@ internal sealed partial class TravelHost
             {
                 if (!disposed)
                     await Svc.Framework.RunOnFrameworkThread(() =>
-                        Svc.Chat.Print("[MappingTheRealm] The game is still handling the World Visit transfer."));
+                        Svc.Chat.Print("[Tireless Navigation] The game is still handling the World Visit transfer."));
                 throw;
             }
             finally { Volatile.Write(ref worldVisitStatus, null); }

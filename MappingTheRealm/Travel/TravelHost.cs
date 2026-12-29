@@ -47,7 +47,7 @@ internal sealed partial class TravelHost : IDisposable
         }
         catch (Exception exception)
         {
-            Svc.Log.Warning(exception, "MappingTheRealm could not save the failed route report");
+            Svc.Log.Warning(exception, "Tireless Navigation could not save the failed route report");
         }
     }
     private static MappingTheRealm.Navigation.Settings.WorldTravelSettings Settings => MappingTheRealm.Navigation.Settings.WorldTravelConfig.Settings;
@@ -69,7 +69,7 @@ internal sealed partial class TravelHost : IDisposable
             try { return new RealmNavigator(localNavigation, initialConfiguration); }
             catch (Exception exception)
             {
-                Svc.Log.Error(exception, "MappingTheRealm background navigation initialization failed.");
+                Svc.Log.Error(exception, "Tireless Navigation background navigation initialization failed.");
                 throw;
             }
         }, lifetime.Token);
@@ -101,7 +101,7 @@ internal sealed partial class TravelHost : IDisposable
     private void StopOnLogout(int type, int code)
     {
         if (!IsPathing || WorldVisitStatus != null) return;
-        Svc.Log.Information("MappingTheRealm cancels the trip because the character logged out");
+        Svc.Log.Information("Tireless Navigation cancels the trip because the character logged out");
         StopActiveRoute();
     }
 
@@ -162,18 +162,18 @@ internal sealed partial class TravelHost : IDisposable
             await routeQueue.Enqueue(active, movementOptions?.ReplaceOwnRoute == true, movementOptions?.QueueIfBusy == true);
             route.Token.ThrowIfCancellationRequested();
             origin = await RequestOriginAsync(route.Token);
-            Svc.Log.Information("MappingTheRealm {Request} requested by {Caller}: from {Origin} to {Destination}",
+            Svc.Log.Information("Tireless Navigation {Request} requested by {Caller}: from {Origin} to {Destination}",
                 request, caller, origin, destination);
             report = new TravelReport(request, caller, origin, destination);
             var result = await active.RunAsync(PauseAutomationAsync,
                 () => ExecuteRouteAsync(owner, run, report, movementOptions, route));
-            Svc.Log.Information("MappingTheRealm {Request} completed for {Caller} in {ElapsedMs} ms: from {Origin} to {Destination}",
+            Svc.Log.Information("Tireless Navigation {Request} completed for {Caller} in {ElapsedMs} ms: from {Origin} to {Destination}",
                 request, caller, (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds, origin, destination);
             return result;
         }
         catch (OperationCanceledException)
         {
-            Svc.Log.Information("MappingTheRealm {Request} cancelled for {Caller} after {ElapsedMs} ms: from {Origin} to {Destination}",
+            Svc.Log.Information("Tireless Navigation {Request} cancelled for {Caller} after {ElapsedMs} ms: from {Origin} to {Destination}",
                 request, caller, (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds, origin, destination);
             throw;
         }
@@ -183,7 +183,7 @@ internal sealed partial class TravelHost : IDisposable
                 exception is ArgumentException ? "InvalidRequest" : "Failed";
             exception.Data["MappingTheRealm.Code"] = code;
             failures[owner] = (code, exception.Message, report?.Format() ?? string.Empty);
-            Svc.Log.Error(exception, "MappingTheRealm {Request} failed for {Caller} after {ElapsedMs} ms: from {Origin} to {Destination}. {Reason}",
+            Svc.Log.Error(exception, "Tireless Navigation {Request} failed for {Caller} after {ElapsedMs} ms: from {Origin} to {Destination}. {Reason}",
                 request, caller, (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds, origin, destination, exception.Message);
             throw;
         }
@@ -241,19 +241,19 @@ internal sealed partial class TravelHost : IDisposable
         token = request.Token;
         var origin = await RequestOriginAsync(token);
         var destination = TerritoryLabels.ForLog(territory);
-        Svc.Log.Debug("MappingTheRealm CanReach requested by {Caller}: from {Origin} to {Territory:l} {Position}",
+        Svc.Log.Debug("Tireless Navigation CanReach requested by {Caller}: from {Origin} to {Territory:l} {Position}",
             caller, origin, destination, position);
         try
         {
             var reachable = await QueryAsync(caller, (nav, ct) => nav.CanReachAsync(territory, position, ct), token,
                 movementOptions: movementOptions);
-            Svc.Log.Debug("MappingTheRealm CanReach result for {Caller}: from {Origin} to {Territory:l} {Position}, reachable={Reachable}",
+            Svc.Log.Debug("Tireless Navigation CanReach result for {Caller}: from {Origin} to {Territory:l} {Position}, reachable={Reachable}",
                 caller, origin, destination, position, reachable);
             return reachable;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            Svc.Log.Warning(exception, "MappingTheRealm CanReach failed for {Caller}: from {Origin} to {Territory:l} {Position}",
+            Svc.Log.Warning(exception, "Tireless Navigation CanReach failed for {Caller}: from {Origin} to {Territory:l} {Position}",
                 caller, origin, destination, position);
             throw;
         }
@@ -277,7 +277,7 @@ internal sealed partial class TravelHost : IDisposable
             if (!ready)
             {
                 report.Record("Waiting for the local mesh");
-                Svc.Log.Information("MappingTheRealm is waiting for the local mesh before starting the route for {Caller}", owner);
+                Svc.Log.Information("Tireless Navigation is waiting for the local mesh before starting the route for {Caller}", owner);
             }
             var result = await WithNavigatorAsync(owner, async (nav, token) =>
             {
@@ -318,11 +318,11 @@ internal sealed partial class TravelHost : IDisposable
             if (!route.IsCancellationRequested)
             {
                 report.Finish("Route failed", "Navigation was interrupted while the route was still active.");
-                throw new InvalidOperationException("Navigation was interrupted while the MappingTheRealm route was still active.", exception);
+                throw new InvalidOperationException("Navigation was interrupted while the Tireless Navigation route was still active.", exception);
             }
 
             report.Finish("Route cancelled");
-            Svc.Log.Information("MappingTheRealm route for {Caller} stopped because {Reason}", owner,
+            Svc.Log.Information("Tireless Navigation route for {Caller} stopped because {Reason}", owner,
                 lifetime.IsCancellationRequested ? "the plugin is shutting down" : "a route stop was requested");
             throw;
         }
@@ -563,7 +563,7 @@ internal sealed partial class TravelHost : IDisposable
         }
         catch (Exception exception)
         {
-            Svc.Log.Error(exception, "MappingTheRealm navigator shutdown failed.");
+            Svc.Log.Error(exception, "Tireless Navigation navigator shutdown failed.");
         }
         finally { queryGate.Release(); gate.Release(); }
     }

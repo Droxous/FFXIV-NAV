@@ -9,14 +9,14 @@ internal sealed class MovementCommands(NavigationSession navigation)
     {
         if (navigation.Travel.IsPathing)
         {
-            Svc.Chat.Print("World Travel is active. Use /mtr stop before starting a local move.");
+            Svc.Chat.Print("World Travel is active. Use /tln stop before starting a local move.");
             return;
         }
 
         var verb = args[0];
         if (verb == "jumpto" && !NavigationPreferences.Current.Ground.AllowJumps)
         {
-            Svc.Chat.Print("/mtr jumpto requires ground jumps to be on");
+            Svc.Chat.Print("/tln jumpto requires ground jumps to be on");
             return;
         }
 
@@ -40,7 +40,7 @@ internal sealed class MovementCommands(NavigationSession navigation)
         if (args.Length < 4 || (args[0] == "jumpto" && args.Length != 4) ||
             !Read(args[1], out var x) || !Read(args[2], out var y) || !Read(args[3], out var z))
         {
-            Svc.Chat.Print($"Usage: /mtr {args[0]} <X> <Y> <Z>");
+            Svc.Chat.Print($"Usage: /tln {args[0]} <X> <Y> <Z>");
             return null;
         }
         var point = new Vector3(x, y, z);

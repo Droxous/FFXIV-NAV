@@ -38,7 +38,7 @@ internal sealed partial class RouteExecutor
         if (!TrySubmitMove(ground, movementMode, rangeCorrection: true))
             return false;
 
-        Svc.Log.Information("MappingTheRealm correcting interaction approach to live object {BaseId} at {Position}",
+        Svc.Log.Information("Tireless Navigation correcting interaction approach to live object {BaseId} at {Position}",
             target.BaseId, targetPosition);
         return true;
     }
@@ -97,7 +97,7 @@ internal sealed partial class RouteExecutor
 
         var obj = (NativeGameObject*)target.Address;
         Svc.Log.Information(
-            "MappingTheRealm untargetable move target: base ID {BaseId}, object ID {ObjectId}, kind {Kind}, " +
+            "Tireless Navigation untargetable move target: base ID {BaseId}, object ID {ObjectId}, kind {Kind}, " +
             "event ID 0x{EventId:X8}, targetable flags {TargetableFlags} (0x{RawTargetableFlags:X2}), " +
             "current/next target status 0x{CurrentTargetStatus:X2}/0x{NextTargetStatus:X2}, " +
             "render flags {RenderFlags} (0x{RawRenderFlags:X}), visibility 0x{Visibility:X2}, " +
@@ -202,7 +202,7 @@ internal sealed partial class RouteExecutor
                 live.ObjectKind != Dalamud.Game.ClientState.Objects.Enums.ObjectKind.EventNpc ||
                 Svc.Objects.Any(obj => obj.BaseId == live.BaseId && obj.GameObjectId != live.GameObjectId))
                 return null;
-            Svc.Log.Information("MappingTheRealm found the only live NPC {BaseId} at {Position}, away from indexed placement {IndexedPosition}",
+            Svc.Log.Information("Tireless Navigation found the only live NPC {BaseId} at {Position}, away from indexed placement {IndexedPosition}",
                 live.BaseId, live.Position, terminalInteractablePosition);
         }
 
@@ -217,7 +217,7 @@ internal sealed partial class RouteExecutor
         {
             if (decision is not null && logRejected)
                 Svc.Log.Information(
-                    "MappingTheRealm interaction range ({Decision}): {Territory:l}, requested base ID {BaseId}, indexed goal {Goal}, player {Player}. No matching targetable live object.",
+                    "Tireless Navigation interaction range ({Decision}): {Territory:l}, requested base ID {BaseId}, indexed goal {Goal}, player {Player}. No matching targetable live object.",
                     decision, TerritoryLabels.ForLog(Svc.ClientState.TerritoryType), terminalInteractableBaseId, terminalInteractablePosition, playerPosition);
             return false;
         }
@@ -236,7 +236,7 @@ internal sealed partial class RouteExecutor
             var (objectRadius, gimmickId) = ReadInteractionGeometry(target);
             var horizontal = MathF.Sqrt(delta.X * delta.X + delta.Z * delta.Z);
             Svc.Log.Information(
-                "MappingTheRealm interaction range ({Decision}): {Territory:l}, requested base ID {BaseId}, indexed goal {Goal}, " +
+                "Tireless Navigation interaction range ({Decision}): {Territory:l}, requested base ID {BaseId}, indexed goal {Goal}, " +
                 "live base ID {LiveBaseId}, object ID {ObjectId}, kind {ObjectKind}, GimmickId {GimmickId}. " +
                 "Player {Player}, object {Object}, XZ {Horizontal:F2}, delta Y {DeltaY:F2}, " +
                 "radii player {PlayerRadius:F2} and object {ObjectRadius:F2}. " +

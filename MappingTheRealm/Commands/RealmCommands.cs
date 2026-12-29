@@ -27,7 +27,7 @@ internal sealed class RealmCommands : IDisposable
         {
             handlers.Add(verb, handler);
             if (showInPublicHelp)
-                help.Add($"/mtr {verb} {description}");
+                help.Add($"/tln {verb} {description}");
         }
 
         Add("moveto", "<X> <Y> <Z> Walk to coordinates", movement.Execute);
@@ -45,7 +45,7 @@ internal sealed class RealmCommands : IDisposable
             if (args is [_, "stop"]) session.Drive.Stop("it was stopped");
             else if (args.Length == 1 || args.Length == 2 && int.TryParse(args[1], out _))
                 Svc.Chat.Print($"[Tireless Navigation] {session.Drive.Start(args.Length == 2 ? int.Parse(args[1]) : TestDriver.UsualMinutes)}");
-            else Svc.Chat.Print("Usage: /mtr testdrive [minutes|stop]");
+            else Svc.Chat.Print("Usage: /tln testdrive [minutes|stop]");
         }, showInPublicHelp: true);
         Add("reload", "Load or build zone data for the current zone", _ => session.Territory.Reload(true));
         Add("rebuild", "[all|flight|ground|jumps|changed|status|stop] Rebuild current zone data", args =>
@@ -61,7 +61,7 @@ internal sealed class RealmCommands : IDisposable
                 "jumps" => generation.Start(RebuildScope.Jumps),
                 "stop" => generation.Cancel(),
                 "status" => $"{generation.Status} ({generation.Seconds:F1} s). Ground: {session.Ground.Status}",
-                _ => "Usage: /mtr rebuild [all|flight|ground|jumps|changed|status|stop]"
+                _ => "Usage: /tln rebuild [all|flight|ground|jumps|changed|status|stop]"
             };
             Svc.Chat.Print(result);
         });
@@ -90,14 +90,14 @@ internal sealed class RealmCommands : IDisposable
         try
         {
             legacyIpc.Start();
-            Register("/mappingtherealm", new CommandInfo((_, _) => window.Toggle()) { HelpMessage = "Open Tireless Navigation." });
-            Register("/mtr", new CommandInfo(HandleRealmCommand)
+            Register("/tirelessnavigation", new CommandInfo(HandleRealmCommand) { HelpMessage = "The same as /tln." });
+            Register("/tln", new CommandInfo(HandleRealmCommand)
             {
                 HelpMessage = """
-                    /mtr — Open the main window.
-                    /mtr find [text] - Search destinations.
-                    /mtr flag — Travel to the current map flag.
-                    /mtr address <number> — Travel to a saved address.
+                    /tln — Open the main window.
+                    /tln find [text] - Search destinations.
+                    /tln flag — Travel to the current map flag.
+                    /tln address <number> — Travel to a saved address.
                     """ + "\n" + string.Join("\n", help),
             });
         }
@@ -113,7 +113,7 @@ internal sealed class RealmCommands : IDisposable
         if (Svc.Commands.AddHandler(name, info))
             registered.Append(() => Svc.Commands.RemoveHandler(name));
         else
-            Svc.Log.Warning($"MappingTheRealm could not register {name} because the command is already in use.");
+            Svc.Log.Warning($"Tireless Navigation could not register {name} because another plugin uses it. /tln and /tirelessnavigation do the same.");
     }
 
     public void Dispose() => registered.Dispose();

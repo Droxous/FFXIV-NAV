@@ -159,7 +159,7 @@ internal sealed partial class RouteExecutor
                 interactionLandingStarted = now;
                 interactionLandingFloor = floor;
                 RecordRouteActivity("Landing", $"Verified ground at {floor}");
-                Svc.Log.Debug("MappingTheRealm started landing before a ground-only move at {Position}, controller mode {PreviousMode} -> {Mode}",
+                Svc.Log.Debug("Tireless Navigation started landing before a ground-only move at {Position}, controller mode {PreviousMode} -> {Mode}",
                     player.Position, previousMode, interactionDescent.ControllerMode);
             }
             else if (result == InteractionDescent.StartResult.BindingsUnavailable)

@@ -9,7 +9,7 @@ namespace MappingTheRealm;
 
 internal sealed partial class TravelHost
 {
-    private const string TravelCommandUsage = "/mtr flag, /mtr <district> <ward> [plot], /mtr address <number>, or /mtr <world>";
+    private const string TravelCommandUsage = "/tln flag, /tln <district> <ward> [plot], /tln address <number>, or /tln <world>";
 
     internal void RunTravelCommand(string args) =>
         _ = RunUserTravelAsync(() => HandleTravelCommand(args));
@@ -19,7 +19,7 @@ internal sealed partial class TravelHost
         var words = args.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (words[0].Equals("inn", StringComparison.OrdinalIgnoreCase))
         {
-            if (words.Length != 1) throw new InvalidOperationException("Use /mtr inn.");
+            if (words.Length != 1) throw new InvalidOperationException("Use /tln inn.");
             return RunRouteAsync(UiOwner, "Inn", "nearest innkeeper", async (nav, token) =>
             {
                 var inns = nav.TravelData.GetInnkeepers();
@@ -32,7 +32,7 @@ internal sealed partial class TravelHost
 
         if (words[0].Equals("gc", StringComparison.OrdinalIgnoreCase))
         {
-            if (words.Length != 1) throw new InvalidOperationException("Use /mtr gc.");
+            if (words.Length != 1) throw new InvalidOperationException("Use /tln gc.");
             var (territoryId, officerId) = WorldTravel.MappingNavigator.GetPersonnelOfficer(Svc.PlayerState.GrandCompany.RowId);
             return RunRouteAsync(UiOwner, "GrandCompany", "Grand Company personnel officer",
                 (nav, token) => nav.PathToInteractableAsync(territoryId, officerId, token));
@@ -52,14 +52,14 @@ internal sealed partial class TravelHost
         if (words[0].Equals("address", StringComparison.OrdinalIgnoreCase))
         {
             if (words.Length != 2 || !int.TryParse(words[1], out var id) || id < 1)
-                throw new InvalidOperationException("Use /mtr address <number>.");
+                throw new InvalidOperationException("Use /tln address <number>.");
             return GoToAddressAsync(id);
         }
 
         if (words[0].Equals("flag", StringComparison.OrdinalIgnoreCase))
         {
             if (words.Length != 1)
-                throw new InvalidOperationException("Use /mtr flag.");
+                throw new InvalidOperationException("Use /tln flag.");
             return GoToFlagAsync(UiOwner);
         }
 
@@ -132,7 +132,7 @@ internal sealed partial class TravelHost
         catch (Exception exception)
         {
             if (!disposed)
-                await Svc.Framework.RunOnFrameworkThread(() => Svc.Chat.PrintError($"[MappingTheRealm] {exception.Message}"));
+                await Svc.Framework.RunOnFrameworkThread(() => Svc.Chat.PrintError($"[Tireless Navigation] {exception.Message}"));
         }
     }
 }

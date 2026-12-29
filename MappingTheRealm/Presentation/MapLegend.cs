@@ -54,7 +54,7 @@ internal sealed class MapLegend
         min = max = default;
         if (visible.Count == 0) return;
         var font = ImGui.GetFontSize();
-        var width = ImGui.CalcTextSize("MTR   LEGEND").X;
+        var width = ImGui.CalcTextSize("Legend").X;
         foreach (var entry in Entries)
             if (visible.Contains(entry.Key)) width = Math.Max(width, ImGui.CalcTextSize(entry.Label).X);
         var size = new Vector2(width + 2.8f * font, (2.1f + visible.Count * 1.18f) * font);

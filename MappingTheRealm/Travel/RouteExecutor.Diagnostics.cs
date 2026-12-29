@@ -82,7 +82,7 @@ internal sealed partial class RouteExecutor
         }
         catch (Exception error)
         {
-            Svc.Log.Debug(error, "MappingTheRealm could not schedule the route snapshot");
+            Svc.Log.Debug(error, "Tireless Navigation could not schedule the route snapshot");
         }
     }
 
@@ -123,12 +123,12 @@ internal sealed partial class RouteExecutor
                 return;
             if (stage != "preview")
                 lastRouteDiagnostics = detail;
-            Svc.Log.Debug("MappingTheRealm route snapshot ({Stage:l}) at {Position}: {State:l}",
+            Svc.Log.Debug("Tireless Navigation route snapshot ({Stage:l}) at {Position}: {State:l}",
                 stage, player.Position, detail);
         }
         catch (Exception error)
         {
-            Svc.Log.Debug(error, "MappingTheRealm could not capture the route snapshot for T{Territory}", territory);
+            Svc.Log.Debug(error, "Tireless Navigation could not capture the route snapshot for T{Territory}", territory);
         }
     }
 }

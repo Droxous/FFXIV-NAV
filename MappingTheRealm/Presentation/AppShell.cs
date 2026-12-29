@@ -222,7 +222,7 @@ internal sealed class AppShell(NavCategory[] categories, UiLayout layout, Action
             right -= width + Px(8);
             ImGui.SetCursorScreenPos(new Vector2(right, start.Y + (size.Y - Px(30)) / 2));
             stopped = Button(L.T("Stop") + "##journey", ButtonKind.Danger, width, Px(30));
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Stop travel, local movement, guidance and route previews.  /mtr stop");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Stop travel, local movement, guidance and route previews.  /tln stop");
         }
 
         var left = start.X + Px(2 * CardPadding);

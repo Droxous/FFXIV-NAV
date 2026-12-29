@@ -81,7 +81,7 @@ internal sealed class TravelReport(string request, string owner, string origin, 
     }
 
     private const string Replay = """
-        <!doctype html><meta charset="utf-8"><title>MTR route replay</title>
+        <!doctype html><meta charset="utf-8"><title>Tireless Navigation route replay</title>
         <style>body{background:#121c27;color:#edf6ff;font:16px system-ui;max-width:920px;margin:auto}canvas,input{width:100%}canvas{background:#172737}pre{white-space:pre-wrap}b{color:#61e5ca}</style>
         <h2>Mapping the Realm · route replay</h2><p><b>Actual movement</b> · Gold shows the plan · Top view</p>
         <canvas id="view" width="920" height="460"></canvas>
@@ -260,7 +260,7 @@ internal sealed class TravelReport(string request, string owner, string origin, 
     private string Format(Snapshot state)
     {
         var report = new StringBuilder()
-            .AppendLine(CultureInfo.InvariantCulture, $"MappingTheRealm {typeof(TravelReport).Assembly.GetName().Version} route report")
+            .AppendLine(CultureInfo.InvariantCulture, $"Tireless Navigation {typeof(TravelReport).Assembly.GetName().Version} route report")
             .AppendLine(CultureInfo.InvariantCulture, $"Started {startedAt:O}")
             .Append("Request: ").AppendLine(request)
             .Append("Caller: ").AppendLine(owner)

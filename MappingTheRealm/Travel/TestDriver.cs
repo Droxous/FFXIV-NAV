@@ -75,7 +75,7 @@ internal sealed class TestDriver : IDisposable
         trips.Clear();
         Status = "Starting";
         _ = DriveAsync(TimeSpan.FromMinutes(minutes), running.Token);
-        return $"Test drive for {minutes} minutes. Move the character or use /mtr stop to end it.";
+        return $"Test drive for {minutes} minutes. Move the character or use /tln stop to end it.";
     }
 
     internal void Stop(string reason)

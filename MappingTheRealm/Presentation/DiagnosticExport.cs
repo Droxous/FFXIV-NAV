@@ -27,7 +27,7 @@ internal sealed class DiagnosticExport(NavigationSession session, FileDialogMana
             if (ImGui.SmallButton(title))
             {
                 var report = Capture();
-                dialogs.SaveFileDialog(title, ".json", $"MTR-{DateTime.UtcNow:yyyyMMdd-HHmmss}", ".json",
+                dialogs.SaveFileDialog(title, ".json", $"TirelessNavigation-{DateTime.UtcNow:yyyyMMdd-HHmmss}", ".json",
                     (ok, path) =>
                     {
                         if (ok) saving = Save(path, report);
@@ -52,7 +52,7 @@ internal sealed class DiagnosticExport(NavigationSession session, FileDialogMana
         }
         catch (Exception ex)
         {
-            Svc.Log.Warning(ex, "Unable to save MTR diagnostics");
+            Svc.Log.Warning(ex, "Unable to save Tireless Navigation diagnostics");
             return false;
         }
     }

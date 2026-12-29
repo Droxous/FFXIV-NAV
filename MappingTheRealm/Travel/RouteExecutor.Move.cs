@@ -139,7 +139,7 @@ internal sealed partial class RouteExecutor
             commandIssued = triedLiveApproach = triedPlannedApproach = false;
             commandLastAttempt = default;
             commandStarted = DateTime.UtcNow;
-            Svc.Log.Information("MappingTheRealm switched to ground movement {Movement} in a restricted subarea", groundMovement);
+            Svc.Log.Information("Tireless Navigation switched to ground movement {Movement} in a restricted subarea", groundMovement);
             RecordRouteActivity($"Switching to {TravelReport.MovementLabel((GroundMovementMode)groundMovement).ToLowerInvariant()}",
                 restrictions.MountsDisabled ? "Mounts are restricted in this subarea." : "Flight is restricted in this subarea.");
             return;
@@ -230,7 +230,7 @@ internal sealed partial class RouteExecutor
                 {
                     outcome.LandingFailed = outcome.Failed = true;
                     ActiveReport?.Record("Descent rejected", $"Player {position}, floor {interactionLandingFloor}, swimming={!dry}, diving={diving}.", updateStatus: false);
-                    Svc.Log.Debug("MappingTheRealm rejected descent over floor {Floor} at player position {Position}, swimming={Swimming}, diving={Diving}, controller mode={Mode}",
+                    Svc.Log.Debug("Tireless Navigation rejected descent over floor {Floor} at player position {Position}, swimming={Swimming}, diving={Diving}, controller mode={Mode}",
                         interactionLandingFloor, Svc.Objects.LocalPlayer?.Position, Svc.Condition[ConditionFlag.Swimming],
                         diving, interactionDescent.ControllerMode);
                     outcome.FailureReason = "The character left the verified interaction landing area.";
@@ -284,7 +284,7 @@ internal sealed partial class RouteExecutor
                     interactionLandingStarted = now;
                     interactionLandingOrigin = interactionLandingFloor = landing.Floor;
                     interactionGroundingStarted = default;
-                    Svc.Log.Information("MappingTheRealm native descent for object {BaseId} from {Position} over floor {Floor}: {Result}, controller mode {PreviousMode} -> {Mode}",
+                    Svc.Log.Information("Tireless Navigation native descent for object {BaseId} from {Position} over floor {Floor}: {Result}, controller mode {PreviousMode} -> {Mode}",
                         interactionRangeBaseId, approachingPlayer.Position, landing.Floor, descent, previousMode, interactionDescent.ControllerMode);
                 }
                 else if (descent == InteractionDescent.StartResult.BindingsUnavailable ||
@@ -304,7 +304,7 @@ internal sealed partial class RouteExecutor
                 {
                     interactionLandingApproach = hover;
                     commandIssued = true;
-                    Svc.Log.Information("MappingTheRealm flying to {Hover} above the interaction floor {Floor} for object {BaseId}",
+                    Svc.Log.Information("Tireless Navigation flying to {Hover} above the interaction floor {Floor} for object {BaseId}",
                         hover, landing.Floor, interactionRangeBaseId);
                     return;
                 }
@@ -355,7 +355,7 @@ internal sealed partial class RouteExecutor
                 if (walkReason is null)
                     return;
 
-                Svc.Log.Information("MappingTheRealm continuing on foot to {Position}: {Reason}", command.Position, walkReason);
+                Svc.Log.Information("Tireless Navigation continuing on foot to {Position}: {Reason}", command.Position, walkReason);
                 RecordRouteActivity("Continuing on foot", walkReason);
                 groundMovement = 0;
                 command = command.WithGroundMovement(groundMovement);
@@ -392,7 +392,7 @@ internal sealed partial class RouteExecutor
                     CancelGroundExitPath();
                     groundExitTrigger = route.Trigger;
                     commandIssued = true;
-                    Svc.Log.Information("MappingTheRealm walking to exit {ExitId} at floor point {Floor}",
+                    Svc.Log.Information("Tireless Navigation walking to exit {ExitId} at floor point {Floor}",
                         exitId, route.Destination);
                 }
                 else if (DateTime.UtcNow - commandStarted > TimeSpan.FromSeconds(30))
@@ -459,7 +459,7 @@ internal sealed partial class RouteExecutor
                     triedPlannedApproach = true;
                     if (swimExitId == 0 && flightMove.Destination != destination) commandPhase = 1;
                     if (npcFlight)
-                        Svc.Log.Information("MappingTheRealm flying to a landing spot beside NPC {BaseId} at {Position}",
+                        Svc.Log.Information("Tireless Navigation flying to a landing spot beside NPC {BaseId} at {Position}",
                             interactionRangeBaseId, flightMove.Destination);
                 }
                 else if (DateTime.UtcNow - commandStarted > TimeSpan.FromSeconds(30))
@@ -617,7 +617,7 @@ internal sealed partial class RouteExecutor
                     commandLastAttempt = default;
                     triedLiveApproach = false;
                     triedPlannedApproach = false;
-                    Svc.Log.Information("MappingTheRealm landed at {Position} near object {BaseId}; continuing on the ground",
+                    Svc.Log.Information("Tireless Navigation landed at {Position} near object {BaseId}; continuing on the ground",
                         player.Position, interactionRangeBaseId);
                     RecordRouteActivity("Landed near interaction target", $"Object {interactionRangeBaseId} at {player.Position}");
                     return;
@@ -639,7 +639,7 @@ internal sealed partial class RouteExecutor
                 commandPhase = 1;
                 commandStarted = DateTime.UtcNow;
                 commandIssued = TrySubmitMove(fallback, groundMovement, fallback: true);
-                Svc.Log.Debug("MappingTheRealm interaction move before fallback: {Reason}", primaryFailure);
+                Svc.Log.Debug("Tireless Navigation interaction move before fallback: {Reason}", primaryFailure);
                 outcome.Failed = !commandIssued;
                 if (outcome.Failed)
                     outcome.FailureReason = $"{primaryFailure} local navigation rejected the fallback move to {fallback}.";
@@ -703,7 +703,7 @@ internal sealed partial class RouteExecutor
         triedGroundStallJump = true;
         moveProgressAt = DateTime.UtcNow;
         var jumped = Navigation.Movement.MotionDriver.UseAction(JumpActionId);
-        Svc.Log.Information("MappingTheRealm tried a jump after ground movement stalled at {Position}, accepted={Accepted}",
+        Svc.Log.Information("Tireless Navigation tried a jump after ground movement stalled at {Position}, accepted={Accepted}",
             position, jumped);
         return true;
     }
@@ -721,7 +721,7 @@ internal sealed partial class RouteExecutor
             !localNavigation.IsSimplePathfindInProgress && CanMountHere();
         if (legMount.Lost(Svc.Condition[ConditionFlag.Mounted], inCombat) && far && groundMovement is (1 or 2))
         {
-            Svc.Log.Information("MappingTheRealm lost the mount in combat on the way to {Position}", command.Position);
+            Svc.Log.Information("Tireless Navigation lost the mount in combat on the way to {Position}", command.Position);
             RecordRouteActivity("Lost the mount in combat");
             // The rest of a flight cannot be walked, so it starts again and waits for the fight to end.
             if (groundMovement == 2 && legMount.TryAgain()) return Restart(groundMovement);

@@ -38,7 +38,7 @@ internal sealed class GroundCommands(NavigationSession navigation, MainWindow wi
             Svc.Chat.Print(text);
             System.IO.File.WriteAllText(System.IO.Path.Combine(Svc.PluginInterface.GetPluginConfigDirectory(), "floor-check.txt"), text);
         }
-        else Svc.Chat.Print("Usage: /mtr groundroute [floor]");
+        else Svc.Chat.Print("Usage: /tln groundroute [floor]");
     }
 
     internal static void SetJumps(string[] args)
@@ -49,7 +49,7 @@ internal sealed class GroundCommands(NavigationSession navigation, MainWindow wi
             NavigationPreferences.Current.NotifyModified();
             Svc.Chat.Print($"Ground jumps: {args[1]} (requires ground routes).");
         }
-        else Svc.Chat.Print("Usage: /mtr groundjumps on|off");
+        else Svc.Chat.Print("Usage: /tln groundjumps on|off");
     }
 
     internal static void MaxDrop(string[] args)
@@ -71,7 +71,7 @@ internal sealed class GroundCommands(NavigationSession navigation, MainWindow wi
         }
         else
         {
-            Svc.Chat.Print("Usage: /mtr groundmaxdrop [auto|1-30]");
+            Svc.Chat.Print("Usage: /tln groundmaxdrop [auto|1-30]");
             return;
         }
         NavigationPreferences.Current.NotifyModified();
@@ -116,7 +116,7 @@ internal sealed class GroundCommands(NavigationSession navigation, MainWindow wi
             if (!uint.TryParse(args[i], NumberStyles.None, CultureInfo.InvariantCulture, out var territory) ||
                 EnglishData.Row<Lumina.Excel.Sheets.TerritoryType>(territory) == null)
             {
-                Svc.Chat.Print("Usage: /mtr groundprebuild [all|stop|<territory>...]");
+                Svc.Chat.Print("Usage: /tln groundprebuild [all|stop|<territory>...]");
                 return;
             }
             territories.Add(territory);
@@ -142,13 +142,13 @@ internal sealed class GroundCommands(NavigationSession navigation, MainWindow wi
         {
             NavigationPreferences.Current.Ground.BuildThreads = threads;
             NavigationPreferences.Current.NotifyModified();
-            Svc.Chat.Print($"Used CPU core amount: {threads}{(threads == 0 ? " (automatic)" : "")}. Applies to the next session; use /mtr groundmesh rebuild.");
+            Svc.Chat.Print($"Used CPU core amount: {threads}{(threads == 0 ? " (automatic)" : "")}. Applies to the next session; use /tln groundmesh rebuild.");
         }
         else if (args.Length == 3 && args[1] == "lowest" && args[2] is "on" or "off")
         {
             NavigationPreferences.Current.Ground.LowestPriority = args[2] == "on";
             NavigationPreferences.Current.NotifyModified();
-            Svc.Chat.Print($"Ground build lowest priority: {args[2]}. Applies to the next session; use /mtr groundmesh rebuild.");
+            Svc.Chat.Print($"Ground build lowest priority: {args[2]}. Applies to the next session; use /tln groundmesh rebuild.");
         }
         else if (args.Length == 1)
         {
@@ -156,7 +156,7 @@ internal sealed class GroundCommands(NavigationSession navigation, MainWindow wi
             Svc.Chat.Print($"Ground mesh: {navigation.Ground.Status}" +
                 (progress.Phase == MeshPhase.Ready ? $"; {progress.NonEmpty} tiles, {progress.Polygons} polygons, {progress.Seconds:F1} s" : ""));
         }
-        else Svc.Chat.Print($"Usage: /mtr groundmesh [on|off|rebuild|threads <0..{Environment.ProcessorCount}>|lowest on|off]");
+        else Svc.Chat.Print($"Usage: /tln groundmesh [on|off|rebuild|threads <0..{Environment.ProcessorCount}>|lowest on|off]");
     }
 
     internal static async Task CaptureAsync(string[] args)
@@ -168,7 +168,7 @@ internal sealed class GroundCommands(NavigationSession navigation, MainWindow wi
                                   !float.TryParse(args[3], NumberStyles.Float, CultureInfo.InvariantCulture, out _) ||
                                   !float.TryParse(args[4], NumberStyles.Float, CultureInfo.InvariantCulture, out _))))
         {
-            Svc.Chat.Print("Usage: /mtr groundcapture <radius (0, 500]> [X Y Z]");
+            Svc.Chat.Print("Usage: /tln groundcapture <radius (0, 500]> [X Y Z]");
             return;
         }
         try
@@ -221,7 +221,7 @@ internal sealed class GroundCommands(NavigationSession navigation, MainWindow wi
             !float.TryParse(args[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var z) ||
             !float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z))
         {
-            Svc.Chat.Print("Usage: /mtr groundjumproute <X> <Y> <Z>");
+            Svc.Chat.Print("Usage: /tln groundjumproute <X> <Y> <Z>");
             return;
         }
         if (Svc.Objects.LocalPlayer is not { } player)

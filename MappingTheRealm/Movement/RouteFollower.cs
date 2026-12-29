@@ -93,7 +93,7 @@ public sealed partial class RouteFollower : IDisposable
         if (waypoints.Count>0 && Svc.Objects.LocalPlayer is { } origin && territory.Blocked(origin.Position,waypoints,!ignoreDeltaY))
         {
             StopFailed("an avoidance area is in the way");
-            Svc.Chat.Print("[MTR] Path blocked by an avoidance area.");
+            Svc.Chat.Print("[Tireless Navigation] Path blocked by an avoidance area.");
             return;
         }
         FinishedFacingRoute = null;

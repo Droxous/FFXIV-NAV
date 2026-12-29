@@ -74,7 +74,7 @@ internal sealed partial class RouteExecutor
                      !Svc.Condition[ConditionFlag.OccupiedInEvent])
             {
                 Svc.Log.Information(
-                    "MappingTheRealm WKS shard {ShardId} attunement completed; interacting again",
+                    "Tireless Navigation WKS shard {ShardId} attunement completed; interacting again",
                     command.PrimaryId);
                 observedWksAttunement = false;
                 commandPhase = 0;
@@ -240,7 +240,7 @@ internal sealed partial class RouteExecutor
             {
                 commandPhase = 2;
                 commandStarted = now;
-                Svc.Log.Information("MappingTheRealm correcting approach to Aethernet crystal {Source} from {Start} to {Position}; last game error: {Toast}",
+                Svc.Log.Information("Tireless Navigation correcting approach to Aethernet crystal {Source} from {Start} to {Position}; last game error: {Toast}",
                     command.PrimaryId, player.Position, moveDestination, aethernetErrorToast);
                 return false;
             }
@@ -296,7 +296,7 @@ internal sealed partial class RouteExecutor
         catch (OperationCanceledException) { }
         catch (Exception error)
         {
-            Svc.Log.Debug(error, "MappingTheRealm could not verify an Aethernet crystal approach.");
+            Svc.Log.Debug(error, "Tireless Navigation could not verify an Aethernet crystal approach.");
         }
         return null;
     }

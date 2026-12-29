@@ -183,7 +183,7 @@ internal sealed partial class RouteExecutor : IDisposable
                         (result, token) => ValidateExecutionStartAsync(startTerritoryId, result, token)).ConfigureAwait(false);
                     await ResetExecutionStateAsync(startedLanding, queryCancellation.Token).ConfigureAwait(false);
                     if (startedLanding)
-                        Svc.Log.Information("MappingTheRealm planned to land in place within interaction range of object {BaseId}",
+                        Svc.Log.Information("Tireless Navigation planned to land in place within interaction range of object {BaseId}",
                             terminalInteractableBaseId);
                     return startedLanding;
                 }
@@ -244,7 +244,7 @@ internal sealed partial class RouteExecutor : IDisposable
                     if (approach.UsesPlacement || crystalApproach.HasValue)
                     {
                         localInteractionApproach = approach.Position;
-                        Svc.Log.Information("MappingTheRealm planning to reachable ground {Approach} near interactable {BaseId} at {Goal}",
+                        Svc.Log.Information("Tireless Navigation planning to reachable ground {Approach} near interactable {BaseId} at {Goal}",
                             approach.Position, terminalInteractableBaseId, goal);
                         goal = approach.Position;
                         checkedFlight = false;
@@ -264,7 +264,7 @@ internal sealed partial class RouteExecutor : IDisposable
                         if (startedApproach)
                         {
                             localInteractionApproach = approach.Position;
-                            Svc.Log.Information("MappingTheRealm selected reachable ground {Approach} near interactable {BaseId} at {Goal}",
+                            Svc.Log.Information("Tireless Navigation selected reachable ground {Approach} near interactable {BaseId} at {Goal}",
                                 approach.Position, terminalInteractableBaseId, goal);
                         }
                         await ResetExecutionStateAsync(startedApproach, queryCancellation.Token).ConfigureAwait(false);
@@ -305,7 +305,7 @@ internal sealed partial class RouteExecutor : IDisposable
                         RecordRouteActivity("Selected direct local route",
                             $"Walking path is {length:F1} m within the {localWalkThreshold:F1} m local route threshold.");
                         Svc.Log.Information(
-                            "MappingTheRealm selected direct local route: {Length:F1} <= {Threshold:F1}",
+                            "Tireless Navigation selected direct local route: {Length:F1} <= {Threshold:F1}",
                             length, localWalkThreshold);
                     }
                     await ResetExecutionStateAsync(startedLocal, queryCancellation.Token).ConfigureAwait(false);
@@ -317,7 +317,7 @@ internal sealed partial class RouteExecutor : IDisposable
             var wksDiagnostics = await Svc.Framework.RunOnFrameworkThread(() =>
                 disposed ? string.Empty : core.GetWksRuntimeDiagnostics(startTerritoryId));
             if (!string.IsNullOrEmpty(wksDiagnostics))
-                Svc.Log.Information("MappingTheRealm WKS runtime: {Diagnostics}", wksDiagnostics);
+                Svc.Log.Information("Tireless Navigation WKS runtime: {Diagnostics}", wksDiagnostics);
 
             var started = await BeginRouteWithLiveChecksAsync(
                 startTerritoryId, start, goalTerritoryId, goal, directGoalReachable,
@@ -326,7 +326,7 @@ internal sealed partial class RouteExecutor : IDisposable
                     reachable, goalReachable, directReachable, directFlightLength, directWalkLength, excludedWarps),
                 queryCancellation.Token).ConfigureAwait(false);
             if (!started)
-                Svc.Log.Information("MappingTheRealm no-route checks: direct walk={Walk}, partial endpoint={PartialEnd}, direct flight length={FlightLength}, flight enabled={FlightEnabled}, interactable={BaseId}, local approach={Approach}",
+                Svc.Log.Information("Tireless Navigation no-route checks: direct walk={Walk}, partial endpoint={PartialEnd}, direct flight length={FlightLength}, flight enabled={FlightEnabled}, interactable={BaseId}, local approach={Approach}",
                     directGoalReachable, directWalkPartialEnd, directFlightLength, useFlight, terminalInteractableBaseId, localInteractionApproach);
             await ResetExecutionStateAsync(started, queryCancellation.Token).ConfigureAwait(false);
             return started;

@@ -325,7 +325,7 @@ internal sealed partial class RouteExecutor
 
         if (!(goal is null && core.OccultCrescentReturn is { } departure && TerritoryAccess.AreEquivalent(destination, departure.TerritoryId)) &&
             (await FindOccultCrescentOnwardRouteAsync(destination, goal, token).ConfigureAwait(false)).Length == 0)
-            throw new RouteNotFoundException($"No MappingTheRealm route was found from Phantom Village to {TerritoryLabels.ForLog(destination)}.");
+            throw new RouteNotFoundException($"No route was found from Phantom Village to {TerritoryLabels.ForLog(destination)}.");
 
         var timeout = System.Diagnostics.Stopwatch.StartNew();
         var requested = false;
@@ -371,7 +371,7 @@ internal sealed partial class RouteExecutor
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            Svc.Log.Debug(exception, "MappingTheRealm could not resolve the walking exit approach");
+            Svc.Log.Debug(exception, "Tireless Navigation could not resolve the walking exit approach");
         }
         return null;
     }

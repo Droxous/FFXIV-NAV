@@ -41,7 +41,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
     /// <param name="leaving">The map that failed is the one of the zone being left, so only the time counts.</param>
     internal Exception? MeshWaitFailure(ref DateTime started, DateTime now, string? destination = null, bool leaving = false) =>
         leaving ? TeleportTiming.MeshWaitFailure(ref started, now, false, false) :
-        manager.CacheMiss ? new InvalidOperationException("No matching zone cache. Use /mtr reload to build it or enable automatic building.") :
+        manager.CacheMiss ? new InvalidOperationException("No matching zone cache. Use /tln reload to build it or enable automatic building.") :
         TeleportTiming.MeshWaitFailure(ref started, now, manager.LoadState == BuildState.Failed && !MapRetriesSoon,
             MapRetriesSoon || manager.LoadState == BuildState.Busy || manager.Ground?.GenerationState == BuildState.Busy, destination,
             !NavigationPreferences.Current.AutoLoad && manager.CurrentKey.Length == 0 && !manager.LayoutDeferred, manager.BuildStalled);

@@ -62,7 +62,7 @@ internal sealed partial class StatusHud
             failedAt = Stopwatch.GetTimestamp();
         }
         if (flightState == BuildState.Failed || groundState == BuildState.Failed)
-            return L.T("MTR: Error");
+            return L.T("TLN: Error");
 
         var prefs = NavigationPreferences.Current;
         if (flightState == BuildState.Busy || groundState == BuildState.Busy || ground.PreparingGround || nav.RefreshingLayout)
@@ -74,15 +74,15 @@ internal sealed partial class StatusHud
 
         if (session.Movement.TaskInProgress || nav.PathfindInProgress ||
             session.Travel.IsPathing && session.Travel.UiCurrentCommand == null && session.Follower.Waypoints.Count == 0)
-            return L.T("MTR: Planning");
+            return L.T("TLN: Planning");
         if (activity.Running || session.Guide.Path.Count > 0)
         {
             failedAt = 0;
-            return L.T("MTR: Navigating");
+            return L.T("TLN: Navigating");
         }
         if (activity.Outcome == NavigationActivity.Result.Failed ||
             failedAt != 0 && Stopwatch.GetElapsedTime(failedAt).TotalSeconds < 10)
-            return L.T("MTR: Error");
+            return L.T("TLN: Error");
 
         if (ground.BackgroundTerritory.HasValue)
         {
@@ -96,14 +96,14 @@ internal sealed partial class StatusHud
             return Percent(flight, tiles, true, ground.BatchProcessed, ground.QueuedZones);
         }
         if (ground.QueuedZones > 0)
-            return $"MTR: {MeshActivity.BuildPercent(0, ground.BatchProcessed, ground.QueuedZones - 1)}%";
-        return L.T("MTR: Idle");
+            return $"TLN: {MeshActivity.BuildPercent(0, ground.BatchProcessed, ground.QueuedZones - 1)}%";
+        return L.T("TLN: Idle");
 
         string Percent(float flight, MeshProgress? tiles, bool includeGround, int completed = 0, int queued = 0)
         {
             var progress = MeshActivity.ZoneProgress(flight, tiles?.Meshed ?? 0, tiles?.TransferFraction ?? 0, tiles?.Total ?? 0,
                 includeGround, prefs.Ground.AllowJumps);
-            return $"MTR: {MeshActivity.BuildPercent(progress, completed, queued)}%";
+            return $"TLN: {MeshActivity.BuildPercent(progress, completed, queued)}%";
         }
     }
 }

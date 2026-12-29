@@ -116,9 +116,9 @@ internal readonly struct NavigationSettingsPanel(NavigationPreferences prefs)
 
     private void ZoneLoading()
     {
-        Row(L.T("Automatically load cached zone data"), ref prefs.AutoLoad, "Load saved navigation data when changing zones. Turn off to load manually with /mtr reload.");
+        Row(L.T("Automatically load cached zone data"), ref prefs.AutoLoad, "Load saved navigation data when changing zones. Turn off to load manually with /tln reload.");
         using (ImRaii.Disabled(!prefs.AutoLoad))
-            Row(L.T("Automatically build missing zone data"), ref prefs.AutoBuild, "Build missing or outdated data on zone entry. When off, use /mtr reload to build it manually.");
+            Row(L.T("Automatically build missing zone data"), ref prefs.AutoBuild, "Build missing or outdated data on zone entry. When off, use /tln reload to build it manually.");
     }
 
     internal void Generation(uint territory)
@@ -139,7 +139,7 @@ internal readonly struct NavigationSettingsPanel(NavigationPreferences prefs)
     internal void Jumps()
     {
         Row(L.T("Jumps and drops"), ref prefs.Ground.AllowJumps,
-            "Off builds walking geometry only. Jump routes, drops, jump recovery and /mtr jumpto are then unavailable.", "Experimental");
+            "Off builds walking geometry only. Jump routes, drops, jump recovery and /tln jumpto are then unavailable.", "Experimental");
         Row(L.T("Automatic drop limit"), ref prefs.Ground.AutomaticDropLimit,
             "Verified drops have no depth cap outside combat and may leave you at 1 HP. Combat limits drops to 9 m. Off sets a manual cap.");
         if (!prefs.Ground.AutomaticDropLimit)

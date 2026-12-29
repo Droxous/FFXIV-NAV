@@ -288,7 +288,7 @@ internal sealed partial class RouteExecutor : IDisposable
             }
             catch (OperationCanceledException) when (timeout.IsCancellationRequested && !token.IsCancellationRequested)
             {
-                Svc.Log.Debug("MappingTheRealm timed out checking an area flight to {Point}", point);
+                Svc.Log.Debug("Tireless Navigation timed out checking an area flight to {Point}", point);
                 return null;
             }
         }
@@ -339,7 +339,7 @@ internal sealed partial class RouteExecutor : IDisposable
                         var (current, position) = await ReadRouteOriginAsync(token).ConfigureAwait(false);
                         if (current != territoryId || position == null) throw;
                         start = position.Value;
-                        Svc.Log.Warning("MappingTheRealm could not land at {Floor}, checking alternate vista approaches: {Reason}", floor, error.Message);
+                        Svc.Log.Warning("Tireless Navigation could not land at {Floor}, checking alternate vista approaches: {Reason}", floor, error.Message);
                         continue;
                     }
                     if (inside) return;
@@ -354,7 +354,7 @@ internal sealed partial class RouteExecutor : IDisposable
                     const string reason = "Mounts cannot land at this vista. ";
                     throw new InvalidOperationException(reason + (landings.Length == 0
                         ? "No nearby landing connects to the vista on the ground mesh."
-                        : "MTR could not verify both the flight to a nearby landing and the ground route from there.") +
+                        : "Tireless Navigation could not verify both the flight to a nearby landing and the ground route from there.") +
                         (settings.AllowJumps ? "" : " Jumps are disabled."));
                 }
             }
@@ -390,7 +390,7 @@ internal sealed partial class RouteExecutor : IDisposable
             catch (RouteStepFailedException error)
             {
                 attempts++;
-                Svc.Log.Warning("MappingTheRealm area approach to {Position} failed: {Reason}", point, error.Message);
+                Svc.Log.Warning("Tireless Navigation area approach to {Position} failed: {Reason}", point, error.Message);
             }
 
             var (currentTerritory, currentPosition) = await ReadRouteOriginAsync(token).ConfigureAwait(false);
@@ -486,7 +486,7 @@ internal sealed partial class RouteExecutor : IDisposable
             }).WaitAsync(token).ConfigureAwait(false);
             if (floor is { } point)
             {
-                Svc.Log.Information("MappingTheRealm resolved map flag in {Territory:l} to {Position}",
+                Svc.Log.Information("Tireless Navigation resolved map flag in {Territory:l} to {Position}",
                     TerritoryLabels.ForLog(territoryId), point);
                 return point;
             }
@@ -513,7 +513,7 @@ internal sealed partial class RouteExecutor : IDisposable
         var (from, origin) = await ReadRouteOriginAsync(cancellationToken).ConfigureAwait(false);
         if (from == territoryId) return;
         if (IsExecuting || routeCompletion is not null)
-            throw new InvalidOperationException("MappingTheRealm is already executing a route.");
+            throw new InvalidOperationException("Tireless Navigation is already executing a route.");
 
         Vector3? goal = approachArea?.Center;
         CheckTerritory(from, territoryId);
@@ -521,7 +521,7 @@ internal sealed partial class RouteExecutor : IDisposable
         if (from == territoryId) return;
 
         var start = origin ?? throw new InvalidOperationException("The local player is not available.");
-        Svc.Log.Information("MappingTheRealm planning from {From:l} {Start} to {Destination:l}",
+        Svc.Log.Information("Tireless Navigation planning from {From:l} {Start} to {Destination:l}",
             TerritoryLabels.ForLog(from), start, TerritoryLabels.ForLog(territoryId));
         await ExecuteWithWarpRetryAsync(from, start,
             (source, position, excluded) => BeginPathToTerritoryAsync(source, position, territoryId, cancellationToken, excluded, approachArea),
@@ -571,7 +571,7 @@ internal sealed partial class RouteExecutor : IDisposable
             FindLiveInteractionTarget([baseId], Svc.Objects.LocalPlayer?.Position) is { IsTargetable: true } live
                 ? (Vector3?)live.Position : null).WaitAsync(cancellationToken).ConfigureAwait(false) : location.Position;
         if (position is null)
-            throw new RouteFailure("UnknownLocation", $"MappingTheRealm has no indexed location for base ID {baseId} in {TerritoryLabels.ForLog(territoryId)}.");
+            throw new RouteFailure("UnknownLocation", $"Tireless Navigation has no indexed location for base ID {baseId} in {TerritoryLabels.ForLog(territoryId)}.");
 
         await PathToSingleInteractableAsync(territoryId, position.Value, baseId, cancellationToken, range,
             followUniqueLiveNpc: locations.Length == 1).ConfigureAwait(false);
@@ -628,7 +628,7 @@ internal sealed partial class RouteExecutor : IDisposable
         if (ActiveReport is { } report) report.Goal=(territoryId,position);
         var (from, origin) = await ReadRouteOriginAsync(cancellationToken).ConfigureAwait(false);
         if (IsExecuting || routeCompletion is not null)
-            throw new InvalidOperationException("MappingTheRealm is already executing a route.");
+            throw new InvalidOperationException("Tireless Navigation is already executing a route.");
 
         CheckTerritory(from, territoryId);
         (from, origin) = await LeaveOccultCrescentAsync(from, origin, territoryId, position, cancellationToken).ConfigureAwait(false);
@@ -639,7 +639,7 @@ internal sealed partial class RouteExecutor : IDisposable
             (from, origin) = await ReadRouteOriginAsync(cancellationToken).ConfigureAwait(false);
             if (from != territoryId)
                 throw new InvalidOperationException($"The player left {TerritoryLabels.ForLog(territoryId)} before local planning could start.");
-            Svc.Log.Information("MappingTheRealm planning the remaining route in {Territory:l} with live Cosmic Exploration state",
+            Svc.Log.Information("Tireless Navigation planning the remaining route in {Territory:l} with live Cosmic Exploration state",
                 TerritoryLabels.ForLog(territoryId));
         }
 
@@ -653,7 +653,7 @@ internal sealed partial class RouteExecutor : IDisposable
         try
         {
             Svc.Log.Information(
-                "MappingTheRealm planning from {From:l} {Start} to {Destination:l} {Goal}, base ID={BaseId}, range={Range}",
+                "Tireless Navigation planning from {From:l} {Start} to {Destination:l} {Goal}, base ID={BaseId}, range={Range}",
                 TerritoryLabels.ForLog(from), start, TerritoryLabels.ForLog(territoryId), position,
                 terminalInteractableBaseId == 0 ? (uint?)null : terminalInteractableBaseId,
                 terminalInteractableRange);
@@ -702,7 +702,7 @@ internal sealed partial class RouteExecutor : IDisposable
             {
                 token.ThrowIfCancellationRequested();
                 if (stopVersion != Volatile.Read(ref routeStopVersion))
-                    throw new OperationCanceledException("MappingTheRealm route was stopped.", token);
+                    throw new OperationCanceledException("Tireless Navigation route was stopped.", token);
                 completion = new TaskCompletionSource<uint>(TaskCreationOptions.RunContinuationsAsynchronously);
                 routeCompletion = completion;
                 try
@@ -719,12 +719,12 @@ internal sealed partial class RouteExecutor : IDisposable
                     var (source, origin) = (from, start);
                     var planned = await SprintWaitFilter.PlanAsync(routeFlightChecks, () => begin(source, origin, excluded))
                         .ConfigureAwait(false);
-                    Svc.Log.Information("MappingTheRealm {Planning:l} took {PlanningMs:F1} ms from {From:l} to {Destination:l}: {Outcome:l}",
+                    Svc.Log.Information("Tireless Navigation {Planning:l} took {PlanningMs:F1} ms from {From:l} to {Destination:l}: {Outcome:l}",
                         excluded.Length == 0 && failedArrival is null ? "planning" : "replanning", planning.Elapsed.TotalMilliseconds,
                         TerritoryLabels.ForLog(from), destination, planned ? "route found" : "no route");
                     if (!planned)
                         throw (unavailable ?? failedArrival) is not { } previousFailure
-                            ? new RouteNotFoundException($"No MappingTheRealm route was found to {destination}.")
+                            ? new RouteNotFoundException($"No route was found to {destination}.")
                             : new RouteStepFailedException($"{previousFailure.Message} No alternative route was found to {destination}.");
                     var arrival = await completion.Task.WaitAsync(token).ConfigureAwait(false);
                     if (arrival == 0) return;
@@ -733,33 +733,33 @@ internal sealed partial class RouteExecutor : IDisposable
                     diveArrival = arrival;
                     exclusions.AddArrival((ulong)arrival << 32);
                     RecordRouteActivity("Replanning after underwater exit", $"Arrival {arrival}");
-                    Svc.Log.Information("MappingTheRealm replanning on dry ground after underwater exit arrival {ArrivalId}", arrival);
+                    Svc.Log.Information("Tireless Navigation replanning on dry ground after underwater exit arrival {ArrivalId}", arrival);
                 }
                 catch (RouteStepFailedException error) when (error.ReplanAfter is { } command && !replannedArrivals.Contains(command))
                 {
                     replannedArrivals.Add(command);
                     failedArrival = error;
                     RecordRouteActivity("Replanning from the live arrival position", error.Message);
-                    Svc.Log.Information("MappingTheRealm replanning from the live arrival position: {Reason}", error.Message);
+                    Svc.Log.Information("Tireless Navigation replanning from the live arrival position: {Reason}", error.Message);
                 }
                 catch (RouteStepFailedException error) when (error.RejectedFlight)
                 {
                     failedArrival = error;
                     RecordRouteActivity("Replanning around an incomplete flight", error.Message);
-                    Svc.Log.Information("MappingTheRealm replanning around an incomplete flight: {Reason}", error.Message);
+                    Svc.Log.Information("Tireless Navigation replanning around an incomplete flight: {Reason}", error.Message);
                 }
                 catch (RouteStepFailedException error) when (error.RestrictionCleared)
                 {
                     replannedAfterRestriction = true;
                     failedArrival = error;
                     RecordRouteActivity("Replanning after leaving a restricted subarea", error.Message);
-                    Svc.Log.Information("MappingTheRealm replanning after leaving a restricted subarea");
+                    Svc.Log.Information("Tireless Navigation replanning after leaving a restricted subarea");
                 }
                 catch (RouteStepFailedException error) when (mayExclude && exclusions.Add(error.UnavailableWarp))
                 {
                     unavailable = error;
                     RecordRouteActivity("Replanning around a failed transition", error.Message);
-                    Svc.Log.Information("MappingTheRealm replanning around a failed transition: {Reason}", error.Message);
+                    Svc.Log.Information("Tireless Navigation replanning around a failed transition: {Reason}", error.Message);
                 }
                 var (territory, position) = await ReadRouteOriginAsync(token).ConfigureAwait(false);
                 from = territory;
@@ -796,7 +796,7 @@ internal sealed partial class RouteExecutor : IDisposable
             location = locations.FirstOrDefault(x => IsAutomaticDestination(x.TerritoryId, currentTerritory, territories));
         }
         if (location == default)
-            throw new RouteFailure("UnknownLocation", $"MappingTheRealm has no eligible location for ENPC {enpcId}.");
+            throw new RouteFailure("UnknownLocation", $"Tireless Navigation has no eligible location for ENPC {enpcId}.");
         return PathToInteractableAsync(location.TerritoryId, location.Position, enpcId, cancellationToken);
     }
 
@@ -826,7 +826,7 @@ internal sealed partial class RouteExecutor : IDisposable
         var destinations = candidates.Select(candidate => (candidate.Location.TerritoryId, candidate.Location.Position)).ToArray();
         var index = await FindClosestDestinationFromOriginAsync(territory, start, destinations, cancellationToken).ConfigureAwait(false);
         if (index < 0)
-            throw new RouteFailure("NoRoute", $"No reachable {kind} was found by MappingTheRealm.");
+            throw new RouteFailure("NoRoute", $"No reachable {kind} was found by Tireless Navigation.");
 
         var destination = candidates[index];
         await PathToInteractableAsync(destination.Location.TerritoryId, destination.Location.Position, destination.Id, cancellationToken)
@@ -843,7 +843,7 @@ internal sealed partial class RouteExecutor : IDisposable
         var destinations = candidates.Select(mender => (mender.TerritoryId, mender.ApproachPosition)).ToArray();
         var index = await FindClosestDestinationFromOriginAsync(territory, start, destinations, token).ConfigureAwait(false);
         if (index < 0)
-            throw new RouteFailure("NoRoute", "No reachable mender was found by MappingTheRealm.");
+            throw new RouteFailure("NoRoute", "No reachable mender was found by Tireless Navigation.");
 
         var destination = candidates[index];
         await PathToInteractableAsync(destination.TerritoryId, destination.Position, destination.BaseId, token)
@@ -901,7 +901,7 @@ internal sealed partial class RouteExecutor : IDisposable
         }
         finally
         {
-            Svc.Log.Debug("MappingTheRealm closest destination: {Candidates} candidates, {Checked} checked, result {Winner}, " +
+            Svc.Log.Debug("Tireless Navigation closest destination: {Candidates} candidates, {Checked} checked, result {Winner}, " +
                 "scoring {ScoreMs:F1} ms, reachability {ReachMs:F1} ms",
                 destinations.Length, rejected.Count + (winner >= 0 ? 1 : 0), winner,
                 (System.Diagnostics.Stopwatch.GetElapsedTime(started) - reachTime).TotalMilliseconds, reachTime.TotalMilliseconds);

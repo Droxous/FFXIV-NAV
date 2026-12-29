@@ -54,7 +54,7 @@ internal sealed class MappingAddressBookUI(MappingPluginConfiguration configurat
         if (status is not null) ImGui.TextWrapped(status);
 
         if (configuration.Addresses.Count == 0) return;
-        ImGui.TextWrapped("Use /mtr address <number> to travel to a saved address.");
+        ImGui.TextWrapped("Use /tln address <number> to travel to a saved address.");
         int? remove = null;
         ImGui.TextWrapped(Navigation.L.T("Select an action, then press Ctrl, Shift or Alt with a letter or digit. Escape cancels."));
         if (ImGui.BeginTable("##addresses", 5, ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.RowBg))
@@ -121,7 +121,7 @@ internal sealed class MappingAddressBookUI(MappingPluginConfiguration configurat
     {
         if (string.IsNullOrWhiteSpace(json))
         {
-            status = "Copy an MTR address export before importing.";
+            status = "Copy a Tireless Navigation address export before importing.";
             return;
         }
 
@@ -139,7 +139,7 @@ internal sealed class MappingAddressBookUI(MappingPluginConfiguration configurat
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
         {
-            status = "The clipboard does not contain a valid MTR address export.";
+            status = "The clipboard does not contain a valid Tireless Navigation address export.";
             return;
         }
 

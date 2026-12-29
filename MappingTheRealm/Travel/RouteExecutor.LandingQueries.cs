@@ -107,7 +107,7 @@ internal sealed partial class RouteExecutor
         catch (OperationCanceledException) { return null; }
         catch (Exception exception)
         {
-            Svc.Log.Debug(exception, "MappingTheRealm could not verify a landing spot beside the NPC");
+            Svc.Log.Debug(exception, "Tireless Navigation could not verify a landing spot beside the NPC");
         }
 
         return best;
@@ -188,7 +188,7 @@ internal sealed partial class RouteExecutor
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            Svc.Log.Debug(exception, "MappingTheRealm could not verify an alternate landing spot");
+            Svc.Log.Debug(exception, "Tireless Navigation could not verify an alternate landing spot");
         }
         return null;
     }
@@ -246,7 +246,7 @@ internal sealed partial class RouteExecutor
         if (approach is not { Flying: false, UsesPlacement: false, Length: <= 12f } close)
             return;
         if (stopVersion != Volatile.Read(ref routeStopVersion))
-            throw new OperationCanceledException("MappingTheRealm route was stopped.", token);
+            throw new OperationCanceledException("Tireless Navigation route was stopped.", token);
 
         optionalCloseApproach = true;
         terminalInteractableRange = WalkingPathValidation.CloseInteractionRange;
@@ -392,7 +392,7 @@ internal sealed partial class RouteExecutor
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            Svc.Log.Warning(exception, "MappingTheRealm could not check approach points near interactable {BaseId}",
+            Svc.Log.Warning(exception, "Tireless Navigation could not check approach points near interactable {BaseId}",
                 terminalInteractableBaseId);
         }
 

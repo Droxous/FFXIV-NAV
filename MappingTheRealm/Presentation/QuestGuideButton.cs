@@ -112,7 +112,7 @@ internal sealed class QuestGuideButton(GuidedTravel guide, WorldTravelUI travel)
             manualOnly = guideOnly;
             openPicker = true;
         }
-        else Svc.Chat.Print("MappingTheRealm could not find a current objective marker for this quest.");
+        else Svc.Chat.Print("Tireless Navigation could not find a current objective marker for this quest.");
 
         void ReadMarkers(ref MarkerInfo info)
         {

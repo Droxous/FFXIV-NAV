@@ -45,7 +45,7 @@
   <data name="No route yet" xml:space="preserve"><value>尚无路线</value></data>
   <data name="Language" xml:space="preserve"><value>语言</value></data>
   <data name="Automatic" xml:space="preserve"><value>自动</value></data>
-  <data name="Choose how MTR works. Changes are saved immediately." xml:space="preserve"><value>自定义 MTR。更改会立即保存。</value></data>
+  <data name="Choose how Tireless Navigation works. Changes are saved immediately." xml:space="preserve"><value>自定义 Tireless Navigation。更改会立即保存。</value></data>
   <data name="Build on arrival" xml:space="preserve"><value>进入区域时生成</value></data>
   <data name="Load or build zone data when you enter. Off requires manual loading." xml:space="preserve"><value>进入时加载或生成数据。关闭后需手动加载。</value></data>
   <data name="Jumps and drops" xml:space="preserve"><value>跳跃和下落</value></data>
@@ -191,7 +191,7 @@
   <data name="Instances only" xml:space="preserve"><value>仅副本</value></data>
   <data name="Layout" xml:space="preserve"><value>布局</value></data>
   <data name="No flight volume. Layout and collision files are still used on the ground." xml:space="preserve"><value>无飞行空间。地面仍需布局和碰撞文件。</value></data>
-  <data name="Toggle MTR" xml:space="preserve"><value>切换 MTR 显示</value></data>
+  <data name="Toggle Tireless Navigation" xml:space="preserve"><value>切换 Tireless Navigation 显示</value></data>
   <data name="Travel to map flag" xml:space="preserve"><value>前往地图旗标</value></data>
   <data name="Pick destination and go" xml:space="preserve"><value>点选目的地并前往</value></data>
   <data name="Add destinations in the address book to assign them shortcuts." xml:space="preserve"><value>在地址簿中添加目的地后即可分配快捷键。</value></data>
@@ -208,14 +208,14 @@
   <data name="Setup.TransportModes" xml:space="preserve"><value>冲刺可加快步行。上坐骑需要时间，建议将骑乘的最短距离设得更长，避免快到目的地才召唤。低于各自门槛时会跳过该动作。关闭坐骑就步行，只关飞行则在地面骑行。&#10;&#10;飞行还需要解锁当地风脉。登录后可选择已解锁的坐骑或使用随机坐骑。标题画面修改默认值，登录后修改当前角色的设置。</value></data>
   <data name="Setup.Transfers" xml:space="preserve"><value>大水晶用于远程传送，都市传送网连接小水晶。区域转移包括 NPC 和门，陆行鸟运输走固定路线。关闭某项服务可能导致无法到达孤岛。&#10;&#10;提高最短距离可避免区域内短途传送。</value></data>
   <data name="Setup.Fares" xml:space="preserve"><value>持有 1200 金币并预留 1000 时，300 的费用就超出预算。设为零可用全部余额。&#10;&#10;开启时间条件后，只有至少节省指定秒数才优先付费，否则优先免费路线。关闭后少量提速也可付费，预留金额仍生效。</value></data>
-  <data name="Setup.Profiles" xml:space="preserve"><value>保留 Current settings 即可让从 MTR 发起的旅行使用前面的选择。无需创建配置。&#10;&#10;例如提高预算前，可将省钱方案命名保存。选中的方案可能覆盖之后的修改，切回 Current settings 即可使用新设置。</value></data>
+  <data name="Setup.Profiles" xml:space="preserve"><value>保留 Current settings 即可让从 Tireless Navigation 发起的旅行使用前面的选择。无需创建配置。&#10;&#10;例如提高预算前，可将省钱方案命名保存。选中的方案可能覆盖之后的修改，切回 Current settings 即可使用新设置。</value></data>
   <data name="Setup.Storage" xml:space="preserve"><value>这里保存寻路地形。单客户端建议保留默认值，同一电脑的多个客户端可选择同一个可写本地文件夹以节省空间。&#10;&#10;进度不同可能改变建筑，相关地面区块可保存多个版本。原文件不会搬移，选择空目录后重新加载插件会需要重新生成。</value></data>
-  <data name="Setup.Generation" xml:space="preserve"><value>自动加载会在切换区域时检查缓存。关闭自动生成后只使用匹配的文件。若同时关闭自动加载，请在每个区域使用 /mtr reload 手动加载或生成数据。关闭当前区域的地面网格后无法规划步行路线。&#10;&#10;钓鱼会额外搜索站位和朝向。不常钓鱼可关闭以缩短生成时间，按需生成后再单独设置显示。</value></data>
+  <data name="Setup.Generation" xml:space="preserve"><value>自动加载会在切换区域时检查缓存。关闭自动生成后只使用匹配的文件。若同时关闭自动加载，请在每个区域使用 /tln reload 手动加载或生成数据。关闭当前区域的地面网格后无法规划步行路线。&#10;&#10;钓鱼会额外搜索站位和朝向。不常钓鱼可关闭以缩短生成时间，按需生成后再单独设置显示。</value></data>
   <data name="Setup.Jumps" xml:space="preserve"><value>跳跃和落下能连接步行无法到达的平台，但仍属实验功能，可能失误。某区首次使用 11 个工作线程时仅步行约 21 秒，含跳跃共约 68 秒。实际取决于地形和硬件。&#10;&#10;战斗中最多下落 9 米。非战斗时，自动模式对已验证的落差不设高度上限，即使体力未满也一样。下落后体力可能只剩 1 点。关闭自动模式可设置最大落差。</value></data>
   <data name="Setup.Resources" xml:space="preserve"><value>地面生成、飞行地图生成与并行飞行搜索各自最多使用这一核心数。默认使用一半的逻辑处理器，向下取整。设为 0 时仅保留一个逻辑处理器，其余全部使用。两种情况下都至少使用一个。掉帧时可调低为较小正数或降低地面生成优先级。&#10;&#10;点击浮动进度条打开区域管理。在全部区域中可提前排队生成。减少核心数能为游戏留出更多处理时间，但可能延长等待。</value></data>
   <data name="Setup.Flight" xml:space="preserve"><value>随机性会影响飞行路径评分。0 的结果更稳定，提高也不保证每次路线都不同。</value></data>
   <data name="Setup.Style" xml:space="preserve"><value>Direct 紧跟转折。Balanced 和 Gentle 会在空间足够时平滑地面与飞行转弯，并在地面到达前减速。窄路、起跳和精确到达可能没有差别。&#10;&#10;相机对齐会跟随移动方向，高度调整俯仰角。关闭后可自由观察。</value></data>
-  <data name="Setup.Recovery" xml:space="preserve"><value>开启“手动移动时取消”后，手动移动角色会取消路线。关闭后，路线保持有效，你可以在途中接手操控。松开移动按键或摇杆后，MTR 会尝试回到原路线。如果无法回到原路线，且该路线支持重新规划，MTR 会从当前位置重新寻路。&#10;&#10;速度持续低于阈值并达到超时时间就会停止。短暂停顿造成误判时可延长时间。开启重试会重新寻路，否则保持停止。</value></data>
+  <data name="Setup.Recovery" xml:space="preserve"><value>开启“手动移动时取消”后，手动移动角色会取消路线。关闭后，路线保持有效，你可以在途中接手操控。松开移动按键或摇杆后，Tireless Navigation 会尝试回到原路线。如果无法回到原路线，且该路线支持重新规划，Tireless Navigation 会从当前位置重新寻路。&#10;&#10;速度持续低于阈值并达到超时时间就会停止。短暂停顿造成误判时可延长时间。开启重试会重新寻路，否则保持停止。</value></data>
   <data name="Setup.Map" xml:space="preserve"><value>游戏地图上可分别显示行进路线和出发前预览。钓点需已生成的数据，未探索区域可帮助补全探索。&#10;&#10;绿色为步行，橙色为转移，红色为地面不连通，青色为潜水。悬停在楼层上按住 Shift 可检查路线。隐藏图层不影响规划。</value></data>
   <data name="Setup.World" xml:space="preserve"><value>路径点让你无需打开地图就能看见转弯。钓鱼数据可显示站位和朝向。这些开关独立于地图。&#10;&#10;碰撞面会遮挡视线。平常建议关闭，检查台阶或隐形墙时开启。</value></data>
   <data name="Setup.Overlays" xml:space="preserve"><value>这两项仅在本次运行有效。场景遮挡会隐藏墙后图形，关闭可透过障碍查看。&#10;&#10;界面遮挡让菜单保持清晰。游戏与界面分辨率不同时不可用。两项均不影响碰撞或路线选择。</value></data>
@@ -232,11 +232,11 @@
   <data name="Updating {0}" xml:space="preserve"><value>正在更新{0}</value></data>
   <data name="Status display" xml:space="preserve"><value>状态显示</value></data>
   <data name="Replace status bar with DTR entry" xml:space="preserve"><value>用 DTR 条目替换状态栏</value></data>
-  <data name="Dtr.Tooltip" xml:space="preserve"><value>左键停止导航，右键打开 MTR。</value></data>
-  <data name="MTR: Idle" xml:space="preserve"><value>MTR: 空闲</value></data>
-  <data name="MTR: Planning" xml:space="preserve"><value>MTR: 规划中</value></data>
-  <data name="MTR: Navigating" xml:space="preserve"><value>MTR: 导航中</value></data>
-  <data name="MTR: Error" xml:space="preserve"><value>MTR: 错误</value></data>
+  <data name="Dtr.Tooltip" xml:space="preserve"><value>左键停止导航，右键打开 Tireless Navigation。</value></data>
+  <data name="TLN: Idle" xml:space="preserve"><value>TLN: 空闲</value></data>
+  <data name="TLN: Planning" xml:space="preserve"><value>TLN: 规划中</value></data>
+  <data name="TLN: Navigating" xml:space="preserve"><value>TLN: 导航中</value></data>
+  <data name="TLN: Error" xml:space="preserve"><value>TLN: 错误</value></data>
   <data name="Theme" xml:space="preserve"><value>主题</value></data>
   <data name="Custom" xml:space="preserve"><value>自定义</value></data>
   <data name="Custom theme" xml:space="preserve"><value>自定义主题</value></data>

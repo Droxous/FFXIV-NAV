@@ -24,7 +24,7 @@ internal sealed class RouteQueue
         {
             next.Cancellation.Token.ThrowIfCancellationRequested();
             if (routes.Count > 0 && !wait && !(replace && routes.All(r => r.Owner == next.Owner)))
-                throw new RouteFailure("Busy", "MappingTheRealm is already executing a route.");
+                throw new RouteFailure("Busy", "Tireless Navigation is already executing a route.");
             replaced = replace ? routes.Where(r => r.Owner == next.Owner).Reverse().ToArray() : [];
             routes.Add(next);
             if (routes.Count == 1) next.Ready.TrySetResult();

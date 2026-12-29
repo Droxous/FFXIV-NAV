@@ -179,7 +179,7 @@ internal sealed partial class RouteExecutor
                 reusable = null;
                 if (dependencies is null)
                 {
-                    Svc.Log.Information("MappingTheRealm no-route reachability after {Passes} graph searches and {Checks} distinct probes: possible start anchors {RemainingStarts}/{Starts}, possible goal anchors {RemainingGoals}/{Goals}, direct={Direct}",
+                    Svc.Log.Information("Tireless Navigation no-route reachability after {Passes} graph searches and {Checks} distinct probes: possible start anchors {RemainingStarts}/{Starts}, possible goal anchors {RemainingGoals}/{Goals}, direct={Direct}",
                         pass + 1, probeResults.Count, allowedStarts.Count, starts.Count, allowedGoals?.Count, goals?.Count, directReachable);
                     return false;
                 }
@@ -258,14 +258,14 @@ internal sealed partial class RouteExecutor
                 token.ThrowIfCancellationRequested();
                 keepPlan = preview || await ValidateExecutionStartAsync(startTerritory, true, token).ConfigureAwait(false);
                 if (keepPlan)
-                    Svc.Log.Debug("MappingTheRealm verified route after {Passes} graph searches and {Checks} live connection checks, reused snapshot for shard pricing: {Reused}",
+                    Svc.Log.Debug("Tireless Navigation verified route after {Passes} graph searches and {Checks} live connection checks, reused snapshot for shard pricing: {Reused}",
                         pass + 1, checkedCandidates, reusedForReprice);
                 return keepPlan;
             }
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Svc.Log.Debug(error, "MappingTheRealm could not verify the candidate route incrementally.");
+            Svc.Log.Debug(error, "Tireless Navigation could not verify the candidate route incrementally.");
         }
         finally
         {
@@ -276,7 +276,7 @@ internal sealed partial class RouteExecutor
             startTerritory, start, goalTerritory, goal, directReachable, token, CheckProbeAsync).ConfigureAwait(false);
         var started = await BeginAsync(eagerStarts, eagerGoals, eagerDirect).ConfigureAwait(false);
         if (!started)
-            Svc.Log.Information("MappingTheRealm no-route reachability: {Checks} distinct probes, start anchors {ReachableStarts}/{Starts}, goal anchors {ReachableGoals}/{Goals}, direct={Direct}",
+            Svc.Log.Information("Tireless Navigation no-route reachability: {Checks} distinct probes, start anchors {ReachableStarts}/{Starts}, goal anchors {ReachableGoals}/{Goals}, direct={Direct}",
                 probeResults.Count, eagerStarts?.Length, starts.Count, eagerGoals?.Length, goals?.Count, eagerDirect);
         return started;
     }
@@ -499,7 +499,7 @@ internal sealed partial class RouteExecutor
         var last = WalkingPathValidation.LastMeasuredIndex(path, to);
         if (last >= 0)
             recordPartialEnd?.Invoke(path, last);
-        Svc.Log.Debug("MappingTheRealm rejected incomplete walking path from {Start} to {Goal}, " +
+        Svc.Log.Debug("Tireless Navigation rejected incomplete walking path from {Start} to {Goal}, " +
                       "{Waypoints} waypoints, final two {Previous} and {Last}",
             from, to, path.Count, path.Count > 1 ? path[^2] : from, path[^1]);
         return [];

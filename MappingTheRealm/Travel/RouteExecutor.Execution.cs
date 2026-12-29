@@ -191,7 +191,7 @@ internal sealed partial class RouteExecutor : IDisposable
                 if (next.Type == MappingCommandType.Completed)
                     routeCompletion?.TrySetResult(0);
                 else
-                    routeCompletion?.TrySetException(new InvalidOperationException("MappingTheRealm route execution failed."));
+                    routeCompletion?.TrySetException(new InvalidOperationException("Tireless Navigation route execution failed."));
                 return;
             }
             if (movementConfiguration.StayInZone && next.TargetTerritoryId != 0 &&
@@ -260,7 +260,7 @@ internal sealed partial class RouteExecutor : IDisposable
             observedWksAttunement = false;
             RecordCommandStart(next);
                 Svc.Log.Information(
-                "MappingTheRealm step {Step}/{Total}: {Action}, {From:l} -> {To:l}, position {Position}, fallback {Fallback}, IDs {Primary}/{Secondary}/{Tertiary}, flags {Flags}",
+                "Tireless Navigation step {Step}/{Total}: {Action}, {From:l} -> {To:l}, position {Position}, fallback {Fallback}, IDs {Primary}/{Secondary}/{Tertiary}, flags {Flags}",
                 CurrentRouteStepIndex + 1, CurrentRouteSteps.Length, next.ActionLabel,
                 TerritoryLabels.ForLog(next.FromTerritoryId), TerritoryLabels.ForLog(next.TargetTerritoryId),
                 next.Position, next.FallbackPosition, next.PrimaryId, next.SecondaryId, next.TertiaryId, next.Flags);
@@ -347,7 +347,7 @@ internal sealed partial class RouteExecutor : IDisposable
                 break;
 
             default:
-                Svc.Log.Warning("MappingTheRealm execution command {Command} is not wired yet", command.ActionLabel);
+                Svc.Log.Warning("Tireless Navigation execution command {Command} is not wired yet", command.ActionLabel);
                 outcome.Failed = true;
                 break;
         }
@@ -364,7 +364,7 @@ internal sealed partial class RouteExecutor : IDisposable
         {
             triedLandingRecovery = true;
             landingRecoveryPath = FindAlternateLandingPathAsync(command, stalledTarget, stalledPlayer.Position);
-            Svc.Log.Information("MappingTheRealm checking alternate landing spots after descent stalled at {Position} for object {BaseId}",
+            Svc.Log.Information("Tireless Navigation checking alternate landing spots after descent stalled at {Position} for object {BaseId}",
                 stalledPlayer.Position, stalledTargetId);
             return;
         }
@@ -384,7 +384,7 @@ internal sealed partial class RouteExecutor : IDisposable
                     commandIssued = true;
                     interactionLandingApproach = hover;
                 }
-                Svc.Log.Information("MappingTheRealm retrying landing for object {BaseId} over verified floor {Floor}: {Reason}",
+                Svc.Log.Information("Tireless Navigation retrying landing for object {BaseId} over verified floor {Floor}: {Reason}",
                     landingTarget, retryFloor.Floor, outcome.FailureReason);
                 return;
             }
@@ -397,7 +397,7 @@ internal sealed partial class RouteExecutor : IDisposable
             CurrentRouteSteps = core.GetExecutionSteps(out _);
             var replacement = CurrentRouteSteps[CurrentRouteStepIndex + 1].MetadataId;
             RecordRouteActivity("Using the active warp NPC", $"Replaced {command.PrimaryId} with {replacement} at the same stop.");
-            Svc.Log.Information("MappingTheRealm switched unavailable warp owner {Owner} to {Replacement}", command.PrimaryId, replacement);
+            Svc.Log.Information("Tireless Navigation switched unavailable warp owner {Owner} to {Replacement}", command.PrimaryId, replacement);
             outcome.Failed = false;
             outcome.Complete = true;
         }
@@ -430,7 +430,7 @@ internal sealed partial class RouteExecutor : IDisposable
             failureMessage = $"Step {CurrentRouteStepIndex + 1}/{CurrentRouteSteps.Length} ({command.ActionLabel}, " +
                 $"{TerritoryLabels.ForLog(command.FromTerritoryId)} -> {TerritoryLabels.ForLog(command.TargetTerritoryId)}): {reason}";
             Svc.Log.Debug(
-                "MappingTheRealm step failure state: territory {Territory:l}, player {Position}, phase {Phase}, issued={Issued}, saw transition={Transition}",
+                "Tireless Navigation step failure state: territory {Territory:l}, player {Position}, phase {Phase}, issued={Issued}, saw transition={Transition}",
                 TerritoryLabels.ForLog(Svc.ClientState.TerritoryType), Svc.Objects.LocalPlayer?.Position, commandPhase, commandIssued, observedTransition);
         }
 

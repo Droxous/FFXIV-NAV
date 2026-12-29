@@ -198,7 +198,7 @@ internal sealed partial class StatusHud : Window
         if (running)
         {
             if (Button("Stop##hud", ButtonKind.Danger, Px(56), buttonHeight)) stop();
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Stop travel, local movement, guidance and route previews.  /mtr stop");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Stop travel, local movement, guidance and route previews.  /tln stop");
             ImGui.SameLine(0, Px(4));
             if (IconButton("##collapse", FontAwesomeIcon.ChevronDown, "Shrink to a circle", size: 26)) SetCollapsed(true);
         }

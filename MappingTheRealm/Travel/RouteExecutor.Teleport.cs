@@ -98,7 +98,7 @@ internal sealed partial class RouteExecutor
                 if (commandPhase == 0)
                 {
                     teleportCastPosition = Svc.Objects.LocalPlayer?.Position;
-                    Svc.Log.Information("MappingTheRealm observed the teleport cast to aetheryte {AetheryteId}", command.PrimaryId);
+                    Svc.Log.Information("Tireless Navigation observed the teleport cast to aetheryte {AetheryteId}", command.PrimaryId);
                 }
                 commandPhase = 1;
             }
@@ -109,7 +109,7 @@ internal sealed partial class RouteExecutor
                     ? Vector3.Distance(castPosition, player.Position)
                     : (float?)null;
                 Svc.Log.Information(
-                    "MappingTheRealm teleport cast ended for aetheryte {AetheryteId} after {Elapsed:F2}s since request, cast progress {Current:F2}/{Total:F2}s, matching action effect observed {Acknowledged}, displacement {Displacement:F2}, in combat {InCombat}, local navigation moving {Moving}, zoning {Zoning}",
+                    "Tireless Navigation teleport cast ended for aetheryte {AetheryteId} after {Elapsed:F2}s since request, cast progress {Current:F2}/{Total:F2}s, matching action effect observed {Acknowledged}, displacement {Displacement:F2}, in combat {InCombat}, local navigation moving {Moving}, zoning {Zoning}",
                     command.PrimaryId, (now - commandStarted).TotalSeconds,
                     teleportCastProgress?.Current, teleportCastProgress?.Total, teleportCastAcknowledged, displacement,
                     Svc.Condition[ConditionFlag.InCombat], localNavigation.IsPathRunning, zoningStarted);
@@ -160,7 +160,7 @@ internal sealed partial class RouteExecutor
                 teleportBlockedSince = default;
                 var retryReason = silentRequest ? "no cast or transition started"
                     : rejectedWhileOccupied ? "the occupied rejection" : "an early cast interruption";
-                Svc.Log.Information("MappingTheRealm retrying teleport to aetheryte {AetheryteId} after {Reason:l}",
+                Svc.Log.Information("Tireless Navigation retrying teleport to aetheryte {AetheryteId} after {Reason:l}",
                     command.PrimaryId, retryReason);
                 return;
             }
@@ -186,7 +186,7 @@ internal sealed partial class RouteExecutor
             }
             if (outcome.Failed)
                 Svc.Log.Information(
-                    "MappingTheRealm teleport failure evidence for aetheryte {AetheryteId}: matching action effect observed {Acknowledged}, last game error during attempt {Toast}, game error age {ToastAge:F2}s",
+                    "Tireless Navigation teleport failure evidence for aetheryte {AetheryteId}: matching action effect observed {Acknowledged}, last game error during attempt {Toast}, game error age {ToastAge:F2}s",
                     command.PrimaryId, teleportCastAcknowledged, teleportErrorToast,
                     teleportErrorToast is null ? (double?)null : (now - teleportErrorToastAt).TotalSeconds);
         }
