@@ -2,6 +2,15 @@
 
 The release takes its text from the section of its version.
 
+## 2.7.0.0
+
+Not tested in the game yet. How the character moves is the same as before.
+
+- Commands: `/tln` replaces `/mtr`, for example `/tln stop` or `/tln flag`. `/tirelessnavigation` does the same. `/mtr` and `/mappingtherealm` are gone, so change macros that use them.
+- Names: Menus and the server info bar say TLN, and messages say Tireless Navigation, instead of MTR.
+- Settings: A new installation starts with its own settings and no longer copies those of MappingTheRealm. Your settings and saved addresses in Tireless Navigation stay as they are.
+- For other plugins: The `MappingTheRealm.*` calls are unchanged. Tireless needs version 17.23.0.0 or newer to find the new command.
+
 ## 2.6.0.0
 
 A new look. How the character moves is the same as in 2.5.0.0. It was checked in pictures, but not in the game yet.

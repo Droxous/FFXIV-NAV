@@ -4,7 +4,7 @@
 
 # Tireless Navigation
 
-Tireless Navigation is a [Dalamud](https://github.com/goatcorp/Dalamud) plugin for Final Fantasy XIV. It is a fork of [MappingTheRealm](https://github.com/PunishXIV/MappingTheRealm) (MTR), made by [Knightmore](https://github.com/Knightmore) for [Puni.sh](https://puni.sh/). It exists so that the quest plugin [Tireless](https://github.com/Droxous/FFXIV-ADDON) can run for hours without the character staying stuck.
+Tireless Navigation is a [Dalamud](https://github.com/goatcorp/Dalamud) plugin for Final Fantasy XIV. It is based on [MappingTheRealm](https://github.com/PunishXIV/MappingTheRealm), made by [Knightmore](https://github.com/Knightmore) for [Puni.sh](https://puni.sh/). It exists so that the quest plugin [Tireless](https://github.com/Droxous/FFXIV-ADDON) can run for hours without the character staying stuck.
 
 Please report problems with this fork here, not to Knightmore or Puni.sh.
 
@@ -16,12 +16,12 @@ Please report problems with this fork here, not to Knightmore or Puni.sh.
 - It records the last 50 times that the character got stuck or a jump failed, with the planned and the walked path and what was tried. Copy them as text under Settings > Navigation > Movement. The text has no character or account data.
 - It keeps away from enemies that attacked the character on their own before, while the detour is short.
 - It measures how long teleports, the aethernet and zone changes take, and prefers jumps that worked before.
-- `/mtr testdrive` sends the character to random places in the zone and writes a report about what went wrong.
-- It has its own name and settings. On the first start it takes over your MappingTheRealm settings and saved addresses.
+- `/tln testdrive` sends the character to random places in the zone and writes a report about what went wrong.
+- It has its own name, commands and settings. It does not read or change the settings of MappingTheRealm.
 - It warns you if the original is running too.
 - It has its own look: every page in one list on the left, and your route as a line with its stops at the top of the window and in the status bar. The other themes and your own colours are still there.
 
-Everything else works as in MappingTheRealm: local navigation on foot, mounted and flying, world travel, housing, map tools, exploration, fishing and quest guidance. The commands and every `MappingTheRealm.*` IPC name, signature and failure code are unchanged.
+Everything else works as in MappingTheRealm: local navigation on foot, mounted and flying, world travel, housing, map tools, exploration, fishing and quest guidance. Every `MappingTheRealm.*` IPC name, signature and failure code is unchanged, because other plugins depend on them.
 
 ## Installation
 
@@ -38,25 +38,25 @@ Zone data is built again on the first visit. To skip that, copy `pluginConfigs/M
 
 ## Quick start
 
-1. Enter `/mtr` to open the main window. The setup wizard opens on first installation.
+1. Enter `/tln` to open the main window. The setup wizard opens on first installation.
 2. Let it build navigation data for the current zone. The first build of a zone can take a while. Later visits use the cache.
-3. Place a map flag and enter `/mtr flag` to travel there.
-4. Enter `/mtr stop` to cancel at any time.
+3. Place a map flag and enter `/tln flag` to travel there.
+4. Enter `/tln stop` to cancel at any time.
 
 ## Commands
 
 | Command | Action |
 | --- | --- |
-| `/mtr` | Open or close the main window |
-| `/mtr find [text]` | Search destinations and saved addresses |
-| `/mtr flag` | Travel to the map flag |
-| `/mtr address <number>` | Travel to a saved address |
-| `/mtr <district> <ward> [plot]` | Travel to a housing ward or plot |
-| `/mtr <world>` | Request a World Visit |
-| `/mtr travelplan <territory> [X Y Z]` | Preview a route without moving |
-| `/mtr movetarget`, `/mtr flytarget` | Walk or fly to the current target |
-| `/mtr moveflag`, `/mtr flyflag` | Walk or fly to the map flag in the current zone |
-| `/mtr stop` | Stop travel and local movement |
+| `/tln`, `/tirelessnavigation` | Open or close the main window |
+| `/tln find [text]` | Search destinations and saved addresses |
+| `/tln flag` | Travel to the map flag |
+| `/tln address <number>` | Travel to a saved address |
+| `/tln <district> <ward> [plot]` | Travel to a housing ward or plot |
+| `/tln <world>` | Request a World Visit |
+| `/tln travelplan <territory> [X Y Z]` | Preview a route without moving |
+| `/tln movetarget`, `/tln flytarget` | Walk or fly to the current target |
+| `/tln moveflag`, `/tln flyflag` | Walk or fly to the map flag in the current zone |
+| `/tln stop` | Stop travel and local movement |
 
 ## For plugin developers
 
