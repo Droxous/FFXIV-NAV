@@ -2,6 +2,20 @@
 
 The release takes its text from the section of its version.
 
+## 2.9.0.0
+
+These were tested in simulation or not at all, but not in the game yet, so stay nearby at first.
+
+- Getting unstuck: When a whole trip gets nowhere for three minutes, it teleports to the nearest aetheryte that helps and starts over, at most twice for one destination. This costs the usual gil. It does not happen when teleports are turned off for the trip.
+- Getting unstuck: It feels its way along an obstacle that the map does not know, and remembers its outline, so the next route goes around all of it at once.
+- Getting unstuck: Places that problem reports showed to be bad come with the plugin. Once your character gets through one of them, it is forgotten for good.
+- Flying: Landing places are searched several at a time, and closed areas that no flight can get into are recognised and remembered, so it stops searching there early.
+- Flying: Mounting, flying past a place and landing are now decided in code with its own tests.
+- Summary: A new page shows the last 12 hours, 24 hours or 7 days: trips, times stuck, time lost, the worst places and the trips that failed and why. It can be copied as text.
+- Planning: When planning takes a moment, the window and the status bar say what it is doing.
+- Problem report: Has the shape of the ground around the three worst places, so they can be rebuilt in tests. It still has no names in it.
+- Saving: What is still waiting to be saved is written when the plugin closes.
+
 ## 2.8.0.0
 
 These were tested in simulation or not at all, but not in the game yet, so stay nearby at first.
