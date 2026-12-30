@@ -72,9 +72,12 @@ public sealed partial class TerritoryNavigation : IDisposable
 			await Svc.Framework.Run<MeshSnapshot?>(() => WalkSnapshotAsync(cancel), cancel).ConfigureAwait(false);
 	}
 
+	private const int EmptyMeshChecks = 50;
+
 	/// <summary>Waits while the ground mesh is on its way. Null when there will be none, so that nothing can be walked.</summary>
 	internal async Task<MeshSnapshot?> WalkSnapshotAsync(CancellationToken cancel)
 	{
+		var finished = 0;
 		for (var waited = false; ; waited = true)
 		{
 			if (Ground?.WalkSnapshot(CurrentKey) is { } snapshot)
@@ -92,6 +95,13 @@ public sealed partial class TerritoryNavigation : IDisposable
 			if (BuildStalled)
 			{
 				LogInfo("Walking query: no path, building the ground mesh of this territory makes no progress");
+				return null;
+			}
+			// Finished, but without any ground. A new build for this layout may be about to start, so not at the first look.
+			finished = Ground is { GenerationState: BuildState.Ready, PreparingGround: false } ? finished + 1 : 0;
+			if (finished > EmptyMeshChecks)
+			{
+				LogInfo("Walking query: no path, the ground mesh of this territory is empty");
 				return null;
 			}
 			if (!waited)

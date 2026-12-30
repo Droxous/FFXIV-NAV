@@ -192,7 +192,7 @@ public sealed partial class GroundMeshManager
             : s.Reachable ? $"jumps wave {s.WaveNumber}" : $"jumps {p.Done} of {p.Total}";
     }
 
-    private bool PrebuildBlocked => !Svc.ClientState.IsLoggedIn || preparingScene || pendingKey != null || session is { CacheFinished: false };
+    private bool PrebuildBlocked => !Svc.ClientState.IsLoggedIn || preparingScene || pendingKey != null || session is { CacheFinished: false, CacheMiss: false };
 
     private void UpdatePrebuild()
     {

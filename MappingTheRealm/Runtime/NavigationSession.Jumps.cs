@@ -37,7 +37,7 @@ internal sealed partial class NavigationSession
                 {
                     var flight = Territory.LoadState;
                     var ground = Ground.GenerationState;
-                    if (flight == BuildState.Busy || ground == BuildState.Busy) return null;
+                    if (flight == BuildState.Busy || ground == BuildState.Busy || Ground.PreparingGround) return null;
                     return Task.FromResult(flight == BuildState.Ready && ground == BuildState.Ready && Territory.CurrentGround != null);
                 }
                 if (waitingForLive || EnglishData.Row<Lumina.Excel.Sheets.TerritoryType>(territory) is not { } row ||

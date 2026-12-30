@@ -69,6 +69,9 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
         var jumps = walk && ground!.JumpsReady && NavigationPreferences.Current.Ground.AllowJumps;
         if (manager.LoadState == BuildState.Busy)
             return (territory, walk, flight, jumps, !manager.BuildStalled, manager.LoadTaskProgress);
+        // The scene is still being read, and the build starts right after that.
+        if (!walk && ground is { PreparingGround: true })
+            return (territory, walk, flight, jumps, !manager.BuildStalled, -1f);
         if (ground?.GenerationState != BuildState.Busy)
             return (territory, walk, flight, jumps, false, current && ground?.GenerationState != BuildState.Failed ? 1f : -1f);
         var progress = ground.Progress;
