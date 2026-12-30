@@ -2,6 +2,14 @@
 
 The release takes its text from the section of its version.
 
+## 2.9.1.0
+
+The parts were tested in simulation, but not in the game yet, so stay nearby at first.
+
+- Duties: When another plugin, such as Tireless Duty, asks for a way and a closed gate is in between, the character walks up to the gate, waits until it opens and goes on. Before, that move failed at once. It gives up after 12 seconds in which nothing opens. Fights do not count.
+- Failures: When no way is found, the message says why: no known ground at the start or at the target, something in the way, or closed gates and where the nearest one is.
+- Route report: No longer says that there is no ground map while the map can already be walked on.
+
 ## 2.9.0.0
 
 These were tested in simulation or not at all, but not in the game yet, so stay nearby at first.

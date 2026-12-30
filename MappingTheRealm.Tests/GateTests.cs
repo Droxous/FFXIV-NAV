@@ -1,0 +1,83 @@
+using System.Numerics;
+using MappingTheRealm.Navigation.Terrain;
+using MappingTheRealm.Runtime;
+using Xunit;
+
+namespace MappingTheRealm.Tests;
+
+public class GateTests
+{
+    private static readonly DateTime Start = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    private static readonly Vector3 From = new(32, 0, 10);
+    private static readonly Vector3 To = new(32, 0, 50);
+    private static readonly Block[] Wall = [new(2, 30, 29.5f, 30.5f), new(34, 62, 29.5f, 30.5f)];
+    private static readonly Block Door = new(30, 34, 29.5f, 30.5f);
+    private static readonly GroundRoutes.Gate Gate = new(7, new(32, 2, 30), new(2, 2, 0.5f), Quaternion.Identity);
+
+    private static (ulong Id, Vector3 Point)[] Approaches(TestScene scene, Vector3 from) =>
+        [.. GroundRoutes.GateApproaches(scene.World, scene.Locator, from, To, [Gate], default)];
+
+    private static string Explain(TestScene scene, Vector3 to, params GroundRoutes.Gate[] closed) =>
+        GroundRoutes.ExplainNoWalk(scene.World, scene.Locator, From, to, closed);
+
+    [Fact]
+    public void A_way_that_a_gate_closes_leads_up_to_the_gate_and_on_when_it_is_open()
+    {
+        var closed = new TestScene([.. Wall, Door]);
+        Assert.Null(closed.Route(From, To));
+        var (id, point) = Assert.Single(Approaches(closed, From));
+        Assert.Equal(7ul, id);
+        Assert.InRange(point.Z, 25, 29);
+        Assert.NotNull(closed.Route(From, point));
+        // Someone who already stands there has to wait.
+        Assert.Empty(Approaches(closed, point));
+
+        var open = new TestScene(Wall);
+        Assert.NotNull(open.Route(point, To));
+        Assert.Empty(Approaches(open, From));
+    }
+
+    [Fact]
+    public void It_tells_why_there_is_no_way()
+    {
+        var closed = new TestScene([.. Wall, Door]);
+        Assert.Contains("Closed gates on the map: 1, the nearest 20 yalms away", Explain(closed, To, Gate));
+        Assert.Contains("no closed gate", Explain(closed, To));
+        Assert.Contains("no ground at the target", Explain(closed, new(200, 0, 200), Gate));
+        Assert.Contains("something on it is in the way", Explain(new TestScene(Wall), To));
+    }
+
+    [Fact]
+    public void It_waits_for_a_while_and_a_fight_does_not_count()
+    {
+        var wait = new GateWait();
+        var now = Start;
+        for (var i = 0; i < 600; i++) Assert.True(wait.Waits(true, now += TimeSpan.FromSeconds(0.1)));
+        var calm = 0;
+        while (wait.Waits(false, now += TimeSpan.FromSeconds(0.1))) calm++;
+        Assert.InRange(calm / 10.0, GateWait.Limit.TotalSeconds - 1, GateWait.Limit.TotalSeconds + 1);
+    }
+
+    [Fact]
+    public void Walking_between_two_waits_does_not_count()
+    {
+        var wait = new GateWait();
+        wait.Waits(false, Start);
+        wait.Pause();
+        Assert.True(wait.Waits(false, Start.AddHours(1)));
+        Assert.True(wait.Waits(false, Start.AddHours(1).AddSeconds(0.9)));
+    }
+
+    [Fact]
+    public void It_walks_up_to_another_gate_only_after_something_opened_and_not_for_ever()
+    {
+        var wait = new GateWait();
+        var scene = new object();
+        Assert.True(wait.MayApproach(scene));
+        wait.Approach(scene);
+        Assert.False(wait.MayApproach(scene));
+        var times = 1;
+        for (; times < 1000 && wait.MayApproach(scene = new()); times++) wait.Approach(scene);
+        Assert.Equal(GateWait.MostApproaches, times);
+    }
+}

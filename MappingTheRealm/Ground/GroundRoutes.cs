@@ -241,6 +241,17 @@ public static partial class GroundRoutes
 
     internal readonly record struct Gate(ulong Id, Vector3 Center, Vector3 Scale, Quaternion Rotation);
 
+    internal static string ExplainNoWalk(NavWorld world, PointLocator locator, Vector3 from, Vector3 to, IReadOnlyCollection<Gate> closed)
+    {
+        if (!LocateStart(locator, ref from, out var start)) return "The character does not stand on ground that the map knows.";
+        if (!LocateGoal(world, locator, start, to, out var goal, out _)) return "The map knows no ground at the target.";
+        if (PieceReach.Get(world).CanWalk(start, goal)) return "The ground leads there, but something on it is in the way.";
+        if (closed.Count == 0) return "The ground is not connected, and there is no closed gate on the map.";
+        var nearest = closed.MinBy(gate => Vector3.DistanceSquared(gate.Center, from));
+        return FormattableString.Invariant(
+            $"The ground is not connected. Closed gates on the map: {closed.Count}, the nearest {Vector3.Distance(nearest.Center, from):F0} yalms away at {nearest.Center:F1}.");
+    }
+
     internal static Vector3[] GateSides(IEnumerable<Gate> gates)
     {
         var points = new List<Vector3>();

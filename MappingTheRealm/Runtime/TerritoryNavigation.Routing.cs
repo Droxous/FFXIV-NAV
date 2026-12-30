@@ -89,10 +89,7 @@ public sealed partial class TerritoryNavigation
             var route = PlanWithAreas(request, snapshot, cancel);
             if (route.Count != 0 || !request.ApproachGate || snapshot == null ||
                 Ground?.ColliderBaseline(CurrentKey) is not { } colliders) return route;
-            var gates = colliders.Where(pair => !pair.Key.BgPart && pair.Value.State is { Type: (int)ColliderType.Box } state &&
-                    MaterialRules.Conditional(state.MaterialId) && MaterialRules.InBodySoup(state.MaterialId))
-                .Select(pair => new GroundRoutes.Gate(pair.Key.Id, pair.Value.State.Position, pair.Value.State.Scale, pair.Value.State.Rotation));
-            foreach (var (id, point) in GroundRoutes.GateApproaches(snapshot.World, snapshot.Locator, request.From, request.To, gates, cancel))
+            foreach (var (id, point) in GroundRoutes.GateApproaches(snapshot.World, snapshot.Locator, request.From, request.To, ClosedGates(colliders), cancel))
             {
                 if (PlanWithAreas(request with { To = point }, snapshot, cancel) is not GroundRoute { Count: > 0 } approach) continue;
                 approach.GateDestination = request.To;
@@ -102,6 +99,19 @@ public sealed partial class TerritoryNavigation
             }
             return route;
         }
+    }
+
+    private static IEnumerable<GroundRoutes.Gate> ClosedGates(IReadOnlyDictionary<ColliderKey, ColliderSnapshot> colliders) =>
+        colliders.Where(pair => !pair.Key.BgPart && pair.Value.State is { Type: (int)ColliderType.Box } state &&
+                MaterialRules.Conditional(state.MaterialId) && MaterialRules.InBodySoup(state.MaterialId))
+            .Select(pair => new GroundRoutes.Gate(pair.Key.Id, pair.Value.State.Position, pair.Value.State.Scale, pair.Value.State.Rotation));
+
+    /// <summary>What is known about why nothing can be walked there, for the player and for reports.</summary>
+    internal string ExplainNoWalk(Vector3 from, Vector3 to)
+    {
+        if (Ground is not { } ground || ground.WalkSnapshot(CurrentKey) is not { } snapshot) return "There is no walking map of this zone.";
+        var gates = HasDutyGates && ground.ColliderBaseline(CurrentKey) is { } colliders ? ClosedGates(colliders).ToArray() : [];
+        return GroundRoutes.ExplainNoWalk(snapshot.World, snapshot.Locator, from, to, gates);
     }
 
     internal Task<MeasuredPath?> FirstFlightAsync(Vector3 from, Vector3[] goals, CancellationToken token)
