@@ -2,6 +2,15 @@
 
 The release takes its text from the section of its version.
 
+## 2.12.1.0
+
+The parts were tested in simulation where that is possible, but not in the game yet, so stay nearby at first.
+
+- Maps: When calculating the jumps of a zone is cut short, for example because you leave the zone, it goes on from there the next time. Before, it started from nothing, so a large zone could stay unfinished for hours. This is kept until the game closes.
+- Maps: Balanced uses half the logical processors for the jumps of the zone you are in. A quarter is only for zones you are not in.
+- Maps: Jumps count as ready when a map could not be saved or a small part of it failed. Before, other plugins had them calculated again and again.
+- Other plugins: They see how far the jumps are instead of 0%.
+
 ## 2.12.0.0
 
 This takes over everything new in MappingTheRealm 2.0.0.6 and what came right after it. The parts were tested in simulation where that is possible, but not in the game yet, so stay nearby at first.

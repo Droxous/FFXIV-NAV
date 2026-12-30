@@ -72,8 +72,8 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
         if (ground?.GenerationState != BuildState.Busy)
             return (territory, walk, flight, jumps, false, current && ground?.GenerationState != BuildState.Failed ? 1f : -1f);
         var progress = ground.Progress;
-        var completed = walk ? progress.Done : progress.Meshed;
-        return (territory, walk, flight, jumps, !manager.BuildStalled, progress.Total > 0 ? (float)completed / progress.Total : -1f);
+        return (territory, walk, flight, jumps, !manager.BuildStalled,
+            progress.Total == 0 ? -1f : walk ? progress.TransferFraction : (float)progress.Meshed / progress.Total);
     }
 
     internal Vector3? Floor(Vector3 point, bool allowUnreachable, float radius) =>

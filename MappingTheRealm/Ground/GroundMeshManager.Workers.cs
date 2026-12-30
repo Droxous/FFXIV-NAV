@@ -118,6 +118,12 @@ public sealed partial class GroundMeshManager
             var inputs = new TileEntry[positions.Length];
             var reusable = new TileReuse.WaveEntry?[positions.Length];
             var prior = ReadWaveCache(s);
+            var digests = new byte[]?[positions.Length];
+            var header = GroundTiles.TransferHeader(s.Territory, s.SceneHash);
+            if (s.IgnoreCache) jumpProgress.Forget(header);
+            var kept = jumpProgress.Get(header);
+            if (kept.Count > 0)
+                Svc.Log.Information("Ground waves for territory {Territory} go on from {Tiles} tiles of the last build", s.Territory, kept.Count);
             Span<(int X, int Z)> adjacent = stackalloc (int X, int Z)[8];
             for (int i = 0; i < positions.Length; i++)
             {
@@ -130,6 +136,7 @@ public sealed partial class GroundMeshManager
                     hashes[n] = s.MeshHashes.GetValueOrDefault(adjacent[n], TileReuse.Absent);
                 inputs[i] = new(s.Fingerprints[tile], meshHashes[i], hashes);
                 if (meshes[i] is not { } mesh) continue;
+                digests[i] = JumpProgress.Inputs(inputs[i]);
                 if (prior != null && prior.TryGetValue(tile, out var saved) &&
                     saved.Processed.Length == mesh.PolyCount && saved.MatchesInputs(inputs[i]))
                     reusable[i] = saved;
@@ -166,7 +173,7 @@ public sealed partial class GroundMeshManager
                     (tile, mesh, wanted) => GroundTiles.Unlandable(GroundTiles.Soup(s.State.Inputs, tile.X, tile.Z), mesh, wanted));
                 Svc.Log.Information("Ground scenery for territory {Territory}: {Closed} large areas closed to jumps", s.Territory, closed);
             }
-            lock (s.Gate) { s.Waves = waves; s.WaveMeshes = meshes; s.SnappedSeeds = waves.SnappedSeeds; }
+            lock (s.Gate) { s.Kept = kept; s.WaveInputs = digests; s.Waves = waves; s.WaveMeshes = meshes; s.SnappedSeeds = waves.SnappedSeeds; }
             var waveClock = Stopwatch.StartNew();
             for (var wave = 0; ; wave++)
             {
@@ -181,7 +188,8 @@ public sealed partial class GroundMeshManager
                     foreach (var (i, _) in waves.Jobs)
                     {
                         if (s.Failed.Contains(positions[i])) continue;
-                        if (reusable[i]?.ForMask(waves.Mask(i)) is { } result)
+                        if ((reusable[i]?.ForMask(waves.Mask(i)) ??
+                            (digests[i] is { } digest ? kept.Find(positions[i], digest, waves.Mask(i)) : null)) is { } result)
                         {
                             s.RecordWaveResult(i, result);
                             s.WaveReused++;
@@ -325,7 +333,12 @@ public sealed partial class GroundMeshManager
                     Interlocked.Add(ref s.WorkerBytes, GC.GetAllocatedBytesForCurrentThread() - allocated);
                     lock (s.Gate)
                     {
-                        if (links != null) s.RecordWaveResult((tile.Z - s.Z0) * (s.X1 - s.X0 + 1) + tile.X - s.X0, links);
+                        if (links != null)
+                        {
+                            var index = (tile.Z - s.Z0) * (s.X1 - s.X0 + 1) + tile.X - s.X0;
+                            s.RecordWaveResult(index, links);
+                            if (s.WaveInputs![index] is { } digest) s.Kept!.Add(tile, digest, s.Waves!.Mask(index), links);
+                        }
                         s.WavePending--;
                         Monitor.PulseAll(s.Gate);
                     }

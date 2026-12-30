@@ -59,6 +59,8 @@ public sealed partial class GroundMeshManager : IDisposable
         public string ModeReason = "jumps off";
         public ReachableWaves? Waves;
         public NavTile?[]? WaveMeshes;
+        public JumpProgress.Zone? Kept;
+        public byte[]?[]? WaveInputs;
         public Thread? Coordinator;
         public readonly Dictionary<int, TileTransfers> WaveResults = [];
         public int WavePending, WaveNumber, WavePolygons, WaveCompleted, SnappedSeeds;
@@ -210,6 +212,7 @@ public sealed partial class GroundMeshManager : IDisposable
     private volatile MeshSnapshot? current;
     private volatile Session? session;
     private readonly GroundTiles.RecentLiveCaches liveCaches = new();
+    private readonly JumpProgress jumpProgress = new(3);
 
     internal const string EmbeddedSeeds = "embedded";
     private static readonly Lazy<Dictionary<uint, List<WorldTravelCache.Seed>>> GroundArrivals = new(() =>
@@ -393,7 +396,8 @@ public sealed partial class GroundMeshManager : IDisposable
                 : $"Walking ready after {Fmt(p.WalkReadySeconds, "F1")} s; jumps {p.Done} of {p.Total}",
     };
 
-    internal bool JumpsReady => session is { WithJumps: true } && GenerationState == BuildState.Ready;
+    // Also when the file could not be saved or a tile has none. Calculating them all again would only end the same way.
+    internal bool JumpsReady => session is { WithJumps: true, CacheMiss: false, CacheFinished: true } && GenerationState != BuildState.Busy;
 
     internal BuildState GenerationState
     {
@@ -587,7 +591,8 @@ public sealed partial class GroundMeshManager : IDisposable
         s.Loading = true;
         var preferences = NavigationPreferences.Current.Ground;
         var workers = s.Workers = preferences.WorkerCount;
-        var jumpWorkers = s.JumpWorkers = s.WithJumps ? preferences.JumpWorkerCount : workers;
+        // Somebody may be waiting for the zone they are in.
+        var jumpWorkers = s.JumpWorkers = s.WithJumps && prebuild ? preferences.JumpWorkerCount : workers;
         var priority = s.BuildPriority = prebuild ? ThreadPriority.Lowest : preferences.BuildPriority;
         s.Threads.Add(NewThread(() => LoadAndStart(s), "Tireless Navigation ground loader"));
         for (var i = 0; i < workers; i++)

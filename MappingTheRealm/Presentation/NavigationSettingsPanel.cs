@@ -133,7 +133,7 @@ internal readonly struct NavigationSettingsPanel(NavigationPreferences prefs)
         var ground = prefs.Ground;
         var start = TravelUI.UiWidgets.ControlRow(L.T("Build speed"),
             "Quiet uses one core per build at the lowest priority. Builds take much longer, especially in large zones. " +
-            "Balanced uses half the logical processors, and a quarter for jumps. Fast uses all but one. Custom uses your number for everything. " +
+            "Balanced uses half the logical processors, and a quarter for the jumps of zones you are not in. Fast uses all but one. Custom uses your number for everything. " +
             "Ground and flight builds can overlap, each with its own cores. Applies to the next build.");
         using (var combo = ImRaii.Combo("##buildSpeed", L.T(ground.Speed.ToString())))
             if (combo)
