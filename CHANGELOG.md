@@ -2,6 +2,15 @@
 
 The release takes its text from the section of its version.
 
+## 2.9.2.0
+
+The parts were tested in simulation, but not in the game yet, so stay nearby at first.
+
+- Duties: When no gate opens for a while, the character no longer stays where it is. It plans as if everything that can open were open, and sets out. This is for duties such as the Stone Vigil, where the game reported many closed gates and no route was found from the entrance.
+- Duties: When it runs into a gate that really is closed, that gate counts as closed again. The place is not remembered as one to avoid.
+- Duties: Once the duty has begun and there is no gate to walk up to, it waits 4 seconds instead of 12.
+- Failures: The message also says how many other closed things are on the map, and how many gates were left out.
+
 ## 2.9.1.0
 
 The parts were tested in simulation, but not in the game yet, so stay nearby at first.

@@ -242,6 +242,14 @@ public sealed partial class RouteFollower
     /// <summary>Starts walking back, or gives up after too many tries. False when this is not a case for walking back.</summary>
     private bool BeginStepBack(in MotionFrame frame, Vector3 target)
     {
+        // Nothing gets past a closed gate, and the place is fine once it is open, so it must not be remembered.
+        if (territory.StoppedByGate(frame.Position))
+        {
+            stuck.Reset();
+            progress.ResetStall();
+            GiveUp("a gate is closed");
+            return true;
+        }
         var reason = WhyNotStepBack(frame);
         if (reason != null)
         {
