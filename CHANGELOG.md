@@ -2,6 +2,20 @@
 
 The release takes its text from the section of its version.
 
+## 2.12.0.0
+
+This takes over everything new in MappingTheRealm 2.0.0.6 and what came right after it. The parts were tested in simulation where that is possible, but not in the game yet, so stay nearby at first.
+
+- Movement: Jumps are more accurate, ledges are lined up better, and it recovers when a jump falls short.
+- Movement: Under water, the character no longer comes up without a reason.
+- Flying: Better landing spots, also next to targets that stand higher or in the water.
+- Travel: Fewer teleports that aren't needed, no warping back and forth, and fewer detours.
+- Travel: Uses the actions that bring you back in places such as the Island Sanctuary, and handles ferries and airships in every language.
+- Travel: `/tln interactable <base ID>` goes to the nearest person or object with that ID.
+- Maps: Keeps the ground out of places nobody can get to, and reuses more of a map when you come back to a zone or duty.
+- Maps: Choose how fast maps are built: Quiet, Balanced, Fast or your own number of cores.
+- Other plugins: They can ask for the closest ground near a spot, for a walking way and for a grid of the ground around a place.
+
 ## 2.11.0.0
 
 The parts were tested in simulation where that is possible, but not in the game yet, so stay nearby at first.

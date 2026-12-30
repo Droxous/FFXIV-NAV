@@ -207,7 +207,7 @@ public sealed partial class GroundMeshManager
                 prebuild = null;
                 bool success = !s.Ended && s.CacheFinished && !s.CacheFailed && s.Failed.Count == 0;
                 if (success && s.Rebuilt > 0 && s.ReusedAll == 0 && s.MeshOnly == 0 && s.WaveReused == 0 && s.FinishedSeconds > 0)
-                    groundBuildSamples[(s.Territory, s.WithJumps)] = new(s.FinishedSeconds, s.Workers);
+                    groundBuildSamples[(s.Territory, s.WithJumps)] = new(s.FinishedSeconds, s.Workers, s.JumpWorkers);
                 if (success && s.WithJumps == NavigationPreferences.Current.Ground.AllowJumps && MapFiles(s.Territory) is { } files)
                     built.Add(s.Territory, MapVersion, files);
                 PrebuildFinished(s.Territory, success);

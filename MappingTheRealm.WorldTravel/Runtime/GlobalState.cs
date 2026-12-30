@@ -35,6 +35,7 @@ internal class RuntimeQueryContext
     public uint? OccultAethernetAttunements;
     public bool TeleportUnlocked;
     public bool TeleportBlocked;
+    public uint ReturnActionId;
     public long Gil;
     public byte PlayerLevel;
     public uint CurrentTerritory;
@@ -79,6 +80,7 @@ internal class RuntimeQueryContext
         OccultAethernetAttunements = OccultAethernetAttunements,
         TeleportUnlocked = TeleportUnlocked,
         TeleportBlocked = TeleportBlocked,
+        ReturnActionId = ReturnActionId,
         Gil = Gil,
         PlayerLevel = PlayerLevel,
         CurrentTerritory = CurrentTerritory,

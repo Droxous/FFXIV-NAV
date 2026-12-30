@@ -28,13 +28,13 @@ public static partial class GroundRoutes
     private static ValidatedRoute FindGentle(NavWorld world, PolyanyaSearch search, Func<Aabb, BodyQueries?> collision,
         BodyParams body, JumpPhysics physics, Vector3 from, long start, Vector3 to, long goal, float[]? rates,
         IReadOnlySet<(int, int)>? excluded, ref float maxDrop, CancellationToken cancel,
-        IReadOnlySet<(int Tile, int Index)>? fromRest, bool sprintReady, PointLocator locator)
+        IReadOnlySet<(int Tile, int Index)>? fromRest, bool sprintReady, PointLocator locator, bool dropsOnly)
     {
         ValidatedRoute? gentle = null;
         if (maxDrop > HeavyDrop.LastResort)
         {
             gentle = FindValidated(world, search, collision, body, physics, from, start, to, goal, rates,
-                excluded, HeavyDrop.LastResort, cancel, fromRest, sprintReady, locator);
+                excluded, HeavyDrop.LastResort, cancel, fromRest, sprintReady, locator, dropsOnly);
             if (gentle.Path.Found && gentle.UnvalidatedTransfers.Length == 0)
             {
                 maxDrop = HeavyDrop.LastResort;
@@ -42,7 +42,7 @@ public static partial class GroundRoutes
             }
         }
         var route = FindValidated(world, search, collision, body, physics, from, start, to, goal, rates,
-            excluded, maxDrop, cancel, fromRest, sprintReady, locator);
+            excluded, maxDrop, cancel, fromRest, sprintReady, locator, dropsOnly);
         if (gentle?.Path.Found != true || route.Path.Found && route.UnvalidatedTransfers.Length == 0)
             return route;
         maxDrop = HeavyDrop.LastResort;
