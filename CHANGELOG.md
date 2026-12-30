@@ -2,6 +2,18 @@
 
 The release takes its text from the section of its version.
 
+## 2.11.0.0
+
+The parts were tested in simulation where that is possible, but not in the game yet, so stay nearby at first.
+
+- Travel: Looking for the closest of many destinations, for example a mender, takes at most a minute. One that is hard to check no longer holds up the others.
+- Travel: It also teleports away before a slow map is ready when the goal is in the other half of a city, and for trips to an area, to an NPC by its ID or to any of several NPCs.
+- Duties: When the character runs into a gate that really is closed, it plans again instead of ending the move.
+- Duties: Closed gates are only left out when the map has ground at both ends of the way.
+- Movement: Notices after 8 seconds that it is stuck during a fight too. Before, it could run against a wall until the fight was over.
+- Movement: Following somebody goes on when no way leads to them for a moment, instead of ending at once.
+- Movement: Whether a place can be reached is no longer answered with no while the character is flying.
+
 ## 2.10.0.0
 
 The parts were tested in simulation where that is possible, but not in the game yet, so stay nearby at first.
