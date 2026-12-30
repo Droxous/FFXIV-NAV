@@ -90,8 +90,11 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
     internal bool? IsLandable(Vector3 point) =>
         IsReady && manager.IsCurrentMeshReady && manager.GroundLanding()?.Invoke(point) is { Known: true } result ? result.Point != null : null;
 
-    internal Task<MeasuredPath?> FirstFlightAsync(Vector3 start, Vector3[] goals, CancellationToken token) =>
-        manager.FirstFlightAsync(start, goals, token);
+    internal async Task<MeasuredPath?> FirstFlightAsync(Vector3 start, Vector3[] goals, CancellationToken token)
+    {
+        using var part = PlanningWatch.Part("flight searches to several points");
+        return await manager.FirstFlightAsync(start, goals, token).ConfigureAwait(false);
+    }
     internal Vector3? DiveVistaGoal(Vector3 center, float radius)
     {
         if (!manager.IsCurrentMeshReady || manager.Dive is not { } water || !water.Divable(center)) return null;
@@ -244,6 +247,58 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
         }
     }
 
+    /// <summary>For planning a whole trip. Waiting for the map of the zone to be built does not count.</summary>
+    internal static readonly TimeSpan PlanningLimit = TimeSpan.FromSeconds(90);
+    /// <summary>In the air it can still land and plan again from there, so that comes sooner.</summary>
+    internal static readonly TimeSpan AirbornePlanningLimit = TimeSpan.FromSeconds(40);
+
+    /// <summary>Plans with a limit, and records it as a problem when it takes long.</summary>
+    /// <returns>Whether it finished in time, the result, and which part took the most time.</returns>
+    internal async Task<(bool Finished, T? Result, string Longest)> PlanWithLimitAsync<T>(uint territory, Vector3 start, Vector3? goal, string destination,
+        TimeSpan limit, Func<CancellationToken, Task<T>> plan, CancellationToken token)
+    {
+        var watch = new PlanningWatch();
+        string? reported = null;
+        var next = ProblemLog.SlowPlanningSeconds;
+        var recorded = false;
+        var result = "failed";
+        try
+        {
+            var (finished, planned) = await watch.RunAsync(plan, limit, () => Svc.Framework.RunOnFrameworkThread(Tick), token).ConfigureAwait(false);
+            result = !finished ? $"ended after the limit of {limit.TotalSeconds:F0} s" : planned is false or null or System.Collections.ICollection { Count: 0 } ? "no route found" : "route found";
+            return (finished, planned, watch.Parts() is [var longest, ..] ? longest.Name : "unknown");
+        }
+        catch (OperationCanceledException)
+        {
+            result = "stopped from outside";
+            throw;
+        }
+        finally
+        {
+            if (recorded)
+                _ = Svc.Framework.RunOnFrameworkThread(() => follower.LogPlanningEnd(
+                    FormattableString.Invariant($"{result}, {watch.Seconds:F0} s"), watch.Parts()));
+        }
+
+        bool Tick()
+        {
+            // Without the map of this zone, everything waits for it.
+            var status = MeshStatus();
+            var waits = status is { IsBuilding: true, GroundReady: false } && Svc.ClientState.TerritoryType == territory;
+            if (watch.Seconds < next) return !waits;
+            var running = watch.Running;
+            var what = waits ? FormattableString.Invariant($"waiting for the map of the zone, {MathF.Max(0, status.Progress):P0} done")
+                : running is { } part ? FormattableString.Invariant($"{part.Name}, for {part.Seconds:F0} s") : "between two parts";
+            next += ProblemLog.SlowPlanningSeconds;
+            if (reported == what) return !waits;
+            reported = what;
+            recorded = true;
+            Svc.Log.Information("Planning to {Destination:l} has taken {Seconds:F0} s: {What:l}", destination, watch.Seconds, what);
+            follower.LogSlowPlanning(territory, start, goal, destination, watch.Seconds, what);
+            return !waits;
+        }
+    }
+
     private static RouteFailure NoWayToTheEnd() => new("NoRoute", "The walkable area ends before the target.");
 
     internal async Task FollowAsync(uint territory, Vector3[] points, bool fly, bool plan, CancellationToken token)
@@ -269,13 +324,21 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
                  await Task.Delay(50, token))
                 if (DateTime.UtcNow > deadline) throw new InvalidOperationException("Flying needs a mount.");
         var start = await Svc.Framework.RunOnFrameworkThread(Origin).WaitAsync(token);
-        var path = plan ? await Pathfind(start, points[0], fly, token, walkOnly: !fly && !follower.UseJumps) : new List<Vector3>(points);
+        var path = new List<Vector3>(points);
+        if (plan)
+        {
+            var (finished, found, longest) = await PlanWithLimitAsync(territory, start, points[0], "", PlanningLimit,
+                stop => Pathfind(start, points[0], fly, stop, walkOnly: !fly && !follower.UseJumps), token);
+            if (!finished || found == null)
+                throw new RouteFailure("NoRoute", $"No local path was found within {PlanningLimit.TotalSeconds:F0} seconds. Most of the time went into {longest}.");
+            path = found;
+        }
         var cursor = await Svc.Framework.RunOnFrameworkThread(() =>
         {
             Origin();
             if (stopEarly?.Invoke() == true) return null;
             if (path.Count == 0)
-                throw new RouteFailure("NoRoute", path is MeasuredPath { Route: LateRoute } ? $"{LateRoute.Reason}." : "No local path reaches the target.");
+                throw new RouteFailure("NoRoute", path is MeasuredPath { Route: LateRoute late } ? $"{late.Reason}." : "No local path reaches the target.");
             if (IsPathRunning || !StartPath(path, fly, false))
                 throw new InvalidOperationException("Could not start the local path.");
             follower.Cursor.AllowStallRetry = false;
@@ -305,6 +368,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
     public async Task<List<Vector3>> Pathfind(Vector3 from, Vector3 to, bool fly, CancellationToken cancellationToken,
         uint exitRangeId = 0, bool walkOnly = false, bool toInteraction = false)
     {
+        using var part = PlanningWatch.Part(fly ? "a flight search" : "a walking search");
         var origin = new PathQueryOrigin();
         DateTime meshWait = default;
         while (true)

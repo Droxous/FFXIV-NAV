@@ -77,18 +77,18 @@ internal sealed partial class RouteExecutor
         }, token).ConfigureAwait(false);
         if (fare == null) return;
 
-        await ExecuteWithWarpRetryAsync(from, start, async (source, current, _) =>
+        await ExecuteWithWarpRetryAsync(from, start, async (source, current, _, planning) =>
         {
             var started = await Svc.Framework.RunOnFrameworkThread(() =>
             {
-                token.ThrowIfCancellationRequested();
+                planning.ThrowIfCancellationRequested();
                 if (source != from || Svc.ClientState.TerritoryType != from ||
                     ResidenceTeleport(type, id) is not { } live || live.AetheryteId != entry.AetheryteId ||
                     live.SubIndex != entry.SubIndex || live.GilCost != entry.GilCost)
                     return false;
                 return core.BeginTeleportExecution(source, current, id.TerritoryTypeId, marker, entry.AetheryteId, entry.SubIndex, fare.Value);
-            }).WaitAsync(token).ConfigureAwait(false);
-            await ResetExecutionStateAsync(started, token).ConfigureAwait(false);
+            }).WaitAsync(planning).ConfigureAwait(false);
+            await ResetExecutionStateAsync(started, planning).ConfigureAwait(false);
             return started;
         }, type.ToString(), token, mayExclude: false).ConfigureAwait(false);
     }

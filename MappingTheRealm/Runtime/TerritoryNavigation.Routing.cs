@@ -69,14 +69,23 @@ public sealed partial class TerritoryNavigation
             await WaitForLandingMesh([request.To], cancel).ConfigureAwait(false);
         var path = await Task.Run(() =>
         {
+            if (request.Flying)
+                return TimeLimit.Run(LateRoute.Limit, cancel, token => PlanWithAreas(request, null, token), () => Late(LateRoute.Flight()));
+            return TimeLimit.Run(LateRoute.WalkLimit, cancel, PlanWalk, () => Late(LateRoute.Walk()));
+        }, cancel).ConfigureAwait(false);
+        Log($"Pathfinding done: {path.Count} waypoints");
+        return path;
+
+        List<Waypoint> Late(LateRoute late)
+        {
+            LogInfo($"{late.Reason}: {request.From} to {request.To}");
+            return late;
+        }
+
+        List<Waypoint> PlanWalk(CancellationToken cancel)
+        {
             if (snapshot != null && Plots != null)
                 snapshot = Ground?.RouteSnapshot(CurrentKey, request.From, request.To, false, cancel);
-            if (request.Flying)
-                return TimeLimit.Run(LateRoute.Limit, cancel, token => PlanWithAreas(request, null, token), () =>
-                {
-                    LogInfo($"{LateRoute.Reason}: {request.From} to {request.To}");
-                    return new LateRoute();
-                });
             var route = PlanWithAreas(request, snapshot, cancel);
             if (route.Count != 0 || !request.ApproachGate || snapshot == null ||
                 Ground?.ColliderBaseline(CurrentKey) is not { } colliders) return route;
@@ -92,9 +101,7 @@ public sealed partial class TerritoryNavigation
                 return approach;
             }
             return route;
-        }, cancel).ConfigureAwait(false);
-        Log($"Pathfinding done: {path.Count} waypoints");
-        return path;
+        }
     }
 
     internal Task<MeasuredPath?> FirstFlightAsync(Vector3 from, Vector3[] goals, CancellationToken token)

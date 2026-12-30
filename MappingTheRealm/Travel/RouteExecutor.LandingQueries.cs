@@ -8,20 +8,32 @@ using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.Types;
 using Lumina.Excel.Sheets;
+using MappingTheRealm.Runtime;
+using MappingTheRealm.WorldTravel.GameInterop;
 using MappingTheRealm.WorldTravel.Models;
+using MappingTheRealm.WorldTravel.Runtime;
 using TravelCost = MappingTheRealm.WorldTravel.MappingNavigator.TravelCostModel;
 
 namespace MappingTheRealm;
 
 internal sealed partial class RouteExecutor
 {
+    // For the trip that is being planned.
+    private (uint Territory, Vector3 Start)? failedNpcLanding;
+
     private async Task<(Vector3 Start, Vector3 Destination, List<Vector3> Path)?>
         PlanNpcLandingAsync(uint territory, Vector3 start, CancellationToken token, BenchmarkCase? probe = null)
     {
+        // The same search came to nothing a moment ago.
+        if (probe == null && failedNpcLanding == (territory, start)) return null;
+        using var part = PlanningWatch.Part("looking for a place to land next to the target");
         if (!await localNavigation.WaitForLandingMeshAsync(territory, token).ConfigureAwait(false))
             return null;
-        return await Svc.Framework.Run(() => FindNpcLandingPathAsync(start, token, probe), token)
+        var landing = await Svc.Framework.Run(() => FindNpcLandingPathAsync(start, token, probe), token)
             .WaitAsync(token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (probe == null && landing == null) failedNpcLanding = (territory, start);
+        return landing;
     }
 
     private async Task<(Vector3 Start, Vector3 Destination, List<Vector3> Path)?>
@@ -252,14 +264,14 @@ internal sealed partial class RouteExecutor
         terminalInteractableRange = WalkingPathValidation.CloseInteractionRange;
         try
         {
-            await ExecuteWithWarpRetryAsync(territory, origin, async (source, current, _) =>
+            await ExecuteWithWarpRetryAsync(territory, origin, async (source, current, _, planning) =>
             {
                 var started = await RunSnapshotQueryAsync(source, current,
-                    snapshot => core.BeginLocalExecution(snapshot, source, current, close.Position, close.Length), token,
+                    snapshot => core.BeginLocalExecution(snapshot, source, current, close.Position, close.Length), planning,
                     (result, cancellation) => ValidateExecutionStartAsync(source, result, cancellation)).ConfigureAwait(false);
                 if (started)
                     localInteractionApproach = close.Position;
-                await ResetExecutionStateAsync(started, token).ConfigureAwait(false);
+                await ResetExecutionStateAsync(started, planning).ConfigureAwait(false);
                 return started;
             }, $"close interaction range of object {terminalInteractableBaseId}", token).ConfigureAwait(false);
         }
@@ -297,6 +309,7 @@ internal sealed partial class RouteExecutor
         Vector3 start, Vector3? partialEnd, Vector3? crystalApproach, CancellationToken token, bool retryCrystal = false,
         float? preferredRange = null, bool landingChecked = false, bool walkToDoor = false)
     {
+        using var part = PlanningWatch.Part("trying the points around the target");
         if (walkToDoor)
         {
             var meshWait = default(DateTime);
@@ -348,20 +361,23 @@ internal sealed partial class RouteExecutor
             return (points, Svc.Condition[ConditionFlag.InFlight], target is null, target?.ObjectKind == ObjectKind.EventNpc);
         }).WaitAsync(token).ConfigureAwait(false);
 
+        // There can be 40 points, and when no flight gets to the target, each one takes the full time of a search.
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
         try
         {
             if (!landingChecked && flying && npc && crystalApproach is null && preferredRange is null &&
                 await TryNpcLandingAsync(start, token).ConfigureAwait(false) is { } approach)
                 return approach;
 
+            if (flying) budget.CancelAfter(AirborneApproachLimit);
             foreach (var point in positions)
             {
-                token.ThrowIfCancellationRequested();
+                budget.Token.ThrowIfCancellationRequested();
                 if (Vector3.DistanceSquared(start, point) < 0.25f * 0.25f)
                     continue;
 
                 var destination = flying ? point with { Y = point.Y + WalkingPathValidation.InteractionHoverHeight } : point;
-                var path = await localNavigation.Pathfind(start, destination, flying, token, walkOnly: walkToDoor || !flying && !PlanningOptions.UseJumps).ConfigureAwait(false);
+                var path = await localNavigation.Pathfind(start, destination, flying, budget.Token, walkOnly: walkToDoor || !flying && !PlanningOptions.UseJumps).ConfigureAwait(false);
                 var last = WalkingPathValidation.LastMeasuredIndex(path, destination);
                 var reachable = flying
                     ? last >= 0 && Vector3.DistanceSquared(path[last], destination) <= 1f
@@ -390,6 +406,11 @@ internal sealed partial class RouteExecutor
                 }
             }
         }
+        catch (OperationCanceledException) when (budget.IsCancellationRequested && !token.IsCancellationRequested)
+        {
+            Svc.Log.Information("Tireless Navigation found no flight to {Points} points near interactable {BaseId} within {Seconds} s",
+                positions.Length, terminalInteractableBaseId, AirborneApproachLimit.TotalSeconds);
+        }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             Svc.Log.Warning(exception, "Tireless Navigation could not check approach points near interactable {BaseId}",
@@ -397,6 +418,90 @@ internal sealed partial class RouteExecutor
         }
 
         return null;
+    }
+
+    private static readonly TimeSpan AirborneApproachLimit = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan FlightAndWalkLimit = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// For a character in the air whose goal no flight reaches, such as an NPC in a building: looks for the way on foot from
+    /// the ground below, and for the last place on it where a flight can land.
+    /// </summary>
+    /// <returns>The landing, and where the way ends when that is not the goal itself.</returns>
+    private async Task<(RestrictedFlightLanding Landing, Vector3? End)?> FindFlightAndWalkAsync(uint territory, Vector3 start, Vector3 goal,
+        bool terminal, MovementRestrictionVolume[] volumes, CancellationToken token)
+    {
+        using var part = PlanningWatch.Part("looking for a place to land and walk on from");
+        var ground = await Svc.Framework.RunOnFrameworkThread(() => Svc.Condition[ConditionFlag.InFlight] && !localNavigation.IsDivePosition(goal)
+            ? localNavigation.FindLandableFloor(start, 5f) : null).WaitAsync(token).ConfigureAwait(false);
+        if (ground is not { } below || !await localNavigation.WaitForLandingMeshAsync(territory, token).ConfigureAwait(false)) return null;
+
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+        budget.CancelAfter(FlightAndWalkLimit);
+        try
+        {
+            Vector3? end = null;
+            var walk = await localNavigation.Pathfind(below, goal, fly: false, budget.Token, walkOnly: !PlanningOptions.UseJumps).ConfigureAwait(false);
+            if (!WalkingPathValidation.ReachesDestination(walk, below, goal))
+            {
+                if (!terminal) return null;
+                if (!await EndsAtTarget(walk).ConfigureAwait(false))
+                    walk = await localNavigation.Pathfind(below, goal, fly: false, budget.Token, toInteraction: true).ConfigureAwait(false);
+                if (!await EndsAtTarget(walk).ConfigureAwait(false)) return null;
+                end = walk[^1];
+            }
+
+            var target = end ?? goal;
+            foreach (var point in LandingPoints.BeforeEnd(below, walk))
+            {
+                if (await Svc.Framework.RunOnFrameworkThread(() => FindFloorUnder(point + Vector3.UnitY * 2f)).WaitAsync(budget.Token).ConfigureAwait(false)
+                    is not { } floor || MathF.Abs(floor.Y - point.Y) > 1f) continue;
+                var hover = floor + Vector3.UnitY * WalkingPathValidation.InteractionHoverHeight;
+                if (await localNavigation.FirstFlightAsync(start, [hover], budget.Token).ConfigureAwait(false) is not { Count: > 0 } flight ||
+                    MovementRestrictionVolume.FindFirst(volumes, MovementRestriction.Flight, start, flight) is not null) continue;
+                // The rest of the way it found, from the point next to the landing.
+                var rest = await localNavigation.Pathfind(floor, target, fly: false, budget.Token, walkOnly: !PlanningOptions.UseJumps).ConfigureAwait(false);
+                if (!WalkingPathValidation.ReachesDestination(rest, floor, target)) continue;
+                var canMount = PlanningOptions.UseMount && MovementRestrictionVolume.FindFirst(volumes, MovementRestriction.Mount, floor, rest) is null;
+                var landing = new RestrictedFlightLanding(hover, floor, RouteLength.Measure(flight, start, hover),
+                    RouteLength.Measure(rest, floor, target), canMount);
+                if (!float.IsFinite(landing.FlightLength) || !float.IsFinite(landing.GroundLength)) continue;
+                Svc.Log.Information("Tireless Navigation lands at {Floor} and walks {Length:F0} m to {Goal}, since no flight gets there",
+                    floor, landing.GroundLength, target);
+                return (landing, end);
+            }
+        }
+        catch (OperationCanceledException) when (budget.IsCancellationRequested && !token.IsCancellationRequested)
+        {
+            Svc.Log.Information("Tireless Navigation found no place to land for {Goal} within {Seconds} s", goal, FlightAndWalkLimit.TotalSeconds);
+        }
+        return null;
+
+        async Task<bool> EndsAtTarget(List<Vector3> path) => path.Count > 0 &&
+            await Svc.Framework.RunOnFrameworkThread(() => IsWalkableInteractionApproach(path[^1])).WaitAsync(budget.Token).ConfigureAwait(false);
+    }
+
+    /// <summary>In the air, without a route: lands, because planning from the ground can find one.</summary>
+    private async Task<bool> LandToPlanAsync(uint territory, CancellationToken token)
+    {
+        var floor = await Svc.Framework.RunOnFrameworkThread(() => Svc.ClientState.TerritoryType == territory && Svc.Condition[ConditionFlag.InFlight] &&
+            !Svc.Condition[ConditionFlag.Diving] && Svc.Objects.LocalPlayer is { } player ? localNavigation.FindLandableFloor(player.Position, 5f) : null)
+            .WaitAsync(token).ConfigureAwait(false);
+        if (floor is not { } ground) return false;
+        try
+        {
+            RecordRouteActivity("Landing to plan again", "No route was found from the air.");
+            Svc.Log.Information("Tireless Navigation found no route from the air, landing at {Floor} to plan from there", ground);
+            await localNavigation.FollowAsync(territory, [ground + Vector3.UnitY * WalkingPathValidation.InteractionHoverHeight], fly: true, plan: true, token)
+                .ConfigureAwait(false);
+            await LandAndDismountAsync(territory, "the ground to plan from there", token).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Svc.Log.Information(error, "Tireless Navigation could not land to plan from the ground");
+            return false;
+        }
     }
 
     private async Task<(Vector3 Floor, float Length)?> FindObjectFlightApproachAsync(Vector3 start, Vector3 goal, CancellationToken token)

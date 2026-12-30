@@ -5,6 +5,7 @@ using MappingTheRealm.Navigation.Terrain;
 using MappingTheRealm.Runtime;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Reflection;
 
@@ -71,6 +72,17 @@ public sealed partial class RouteFollower
         if (finished.GateDestination == null) Log(() => problems.Arrived(DateTime.UtcNow));
     }
 
+    /// <summary>Records that planning takes long. Nothing else would, since the character does not move meanwhile.</summary>
+    internal void LogSlowPlanning(uint zone, Vector3 start, Vector3? goal, string destination, float seconds, string what) => Log(() =>
+    {
+        var situation = DescribeSituation(zone);
+        problems.SlowPlanning(situation with { Position = start, Target = goal, Planned = [], Mode = destination.Length == 0 ? situation.Mode : $"{situation.Mode}, to {destination}" },
+            seconds, what, DateTime.UtcNow);
+    });
+
+    internal void LogPlanningEnd(string end, IEnumerable<PlanningPart> parts) => Log(() => problems.PlanningEnded(end,
+        [.. parts.Where(p => p.Seconds >= 0.5f).Select(p => FormattableString.Invariant($"{p.Name}: {p.Seconds:F1} s in all, {p.Times}x"))], DateTime.UtcNow));
+
     /// <summary>Whatever goes wrong while recording must not change how the character moves.</summary>
     private static void Log(System.Action record)
     {
@@ -78,11 +90,11 @@ public sealed partial class RouteFollower
         catch (Exception e) { Svc.Log.Warning(e, "Could not record a problem"); }
     }
 
-    private ProblemContext DescribeSituation()
+    private ProblemContext DescribeSituation(uint? where = null)
     {
         var settings = NavigationPreferences.Current;
         var movement = settings.Movement;
-        var zone = circlesFor.Territory;
+        var zone = where ?? circlesFor.Territory;
         string style = movement.Style switch { 0 => "Direct", 1 => "Balanced", _ => "Gentle" };
         var mode = Svc.Condition[ConditionFlag.InFlight] ? "Flying" : Svc.Condition[ConditionFlag.Diving] ? "Diving" :
             Svc.Condition[ConditionFlag.Swimming] ? "Swimming" : Svc.Condition[ConditionFlag.Mounted] ? "Mounted" : "On foot";

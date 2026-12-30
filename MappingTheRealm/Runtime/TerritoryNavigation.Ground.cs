@@ -167,7 +167,9 @@ public sealed partial class TerritoryNavigation
                 LogInfo("Own ground route found by first query with failed transfers excluded");
                 return route;
             }
-            if (canWait)
+            // The other searches would only take as long again.
+            var late = route is LateRoute;
+            if (canWait && !late)
             {
                 attempt = new GroundRouteQuery(this, from, to, true, null, excludedSnapshot, excluded, excluded, avoided.Wide);
                 route = await RunExclusive(load, attempt.Execute, cancel).ConfigureAwait(false);
@@ -182,8 +184,8 @@ public sealed partial class TerritoryNavigation
             // Without another way: first jumps next to those that failed, then even those.
             var repeats = retryFailedTransfer && excluded is { Length: > 0 };
             List<(FailedTransfer[]? Excluded, AvoidedJumps Avoided)> retries = [];
-            if (avoided.HasExact) retries.Add((excluded, avoided.Exact));
-            if (repeats || avoided.HasLastResort) retries.Add((repeats ? exhausted : excluded, avoided.Paused));
+            if (avoided.HasExact && !late) retries.Add((excluded, avoided.Exact));
+            if ((repeats || avoided.HasLastResort) && !late) retries.Add((repeats ? exhausted : excluded, avoided.Paused));
             foreach (var retry in retries)
             {
                 attempt = new GroundRouteQuery(this, from, to, sprintReady || canWait, null, excludedSnapshot, retry.Excluded, excluded, retry.Avoided);
@@ -216,7 +218,15 @@ public sealed partial class TerritoryNavigation
         // Something may make the character faster only for a moment, so that must not be the reason to find no way.
         private float runSpeed;
 
-        public List<Waypoint> Execute(CancellationToken cancel)
+        public List<Waypoint> Execute(CancellationToken cancel) => report != null ? Search(cancel)
+            : TimeLimit.Run(LateRoute.WalkLimit, cancel, Search, () =>
+            {
+                var empty = LateRoute.Walk();
+                LogInfo($"{empty.Reason}: {from} to {to}");
+                return empty;
+            });
+
+        private List<Waypoint> Search(CancellationToken cancel)
         {
             runSpeed = GroundMovement.Live.RunSpeed;
             var route = Plan(cancel);

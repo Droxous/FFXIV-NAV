@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Enums;
+using MappingTheRealm.Runtime;
 using MappingTheRealm.WorldTravel.Models;
 using MappingTheRealm.WorldTravel.Runtime;
 
@@ -34,11 +35,24 @@ internal sealed partial class RouteExecutor : IDisposable
             return [];
 
         CoreTravelStep[] preview = [];
-        await SprintWaitFilter.PlanAsync(null, async () =>
-            (preview = await PreviewFromAsync(start, goalTerritoryId, goal, cancellationToken).ConfigureAwait(false)).Length != 0)
-            .ConfigureAwait(false);
+        // Trips wait for it, so it must come to an end too.
+        using var limited = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limited.CancelAfter(PreviewLimit);
+        try
+        {
+            await SprintWaitFilter.PlanAsync(null, async () =>
+                (preview = await PreviewFromAsync(start, goalTerritoryId, goal, limited.Token).ConfigureAwait(false)).Length != 0)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (limited.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            Svc.Log.Warning("Tireless Navigation found no route to {Goal} within {Minutes} minutes for a preview", goal, PreviewLimit.TotalMinutes);
+            return [];
+        }
         return preview;
     }
+
+    private static readonly TimeSpan PreviewLimit = TimeSpan.FromMinutes(3);
 
     private async Task<CoreTravelStep[]> PreviewFromAsync(
         (uint Territory, Vector3 Position) start, uint goalTerritoryId, Vector3? goal, CancellationToken cancellationToken)
@@ -221,11 +235,12 @@ internal sealed partial class RouteExecutor : IDisposable
                     if (checkedFlight && routeFlightChecks?.FailedDirect is { } failed)
                         routeFlightChecks.FailedDirect = directGoalReachable.HasValue ? (failed.Leg, directWalkLength) : null;
                     directWalkPartialEnd = directPath.PartialEnd;
-                    if (directGoalReachable != true &&
-                        await TryBeginDiveApproachAsync(startTerritoryId, start, goal, queryCancellation.Token,
-                                path => diveFlightPath = path)
-                            .ConfigureAwait(false))
-                        return true;
+                    if (directGoalReachable != true)
+                        using (PlanningWatch.Part("looking for a way through water"))
+                            if (await TryBeginDiveApproachAsync(startTerritoryId, start, goal, queryCancellation.Token,
+                                    path => diveFlightPath = path)
+                                .ConfigureAwait(false))
+                                return true;
                     if (terminal && directPath.Reachable == false)
                     {
                         if (directPath.PartialEnd is { } end && directPath.PartialLength is { } partialLength &&
@@ -284,6 +299,17 @@ internal sealed partial class RouteExecutor : IDisposable
                     goal = landing.Floor;
                     localInteractionApproach = goal;
                     directFlightLength = landing.Length;
+                    directWalkPartialEnd = null;
+                }
+                // From up there no way on foot begins, and no flight gets into a building. So it lands before it and walks in.
+                if (directFlightLength is null && directGoalReachable == false && interactionApproach is null && areaContains is null &&
+                    crystalApproach is null && useFlight && !requireGroundTravel && routeFlightChecks is { } combined &&
+                    await FindFlightAndWalkAsync(startTerritoryId, start, goal, terminal, combined.Restrictions, queryCancellation.Token)
+                        .ConfigureAwait(false) is { } mixed)
+                {
+                    if (mixed.End is { } end) localInteractionApproach = goal = end;
+                    combined.Landings[new(startTerritoryId, start, goal)] = mixed.Landing;
+                    directFlightLength = mixed.Landing.FlightLength;
                     directWalkPartialEnd = null;
                 }
                 if (directFlightLength.HasValue)
@@ -384,7 +410,9 @@ internal sealed partial class RouteExecutor : IDisposable
             cancellationToken, queryLifetime.Token);
         var admission = coreQueryGate.WaitAsync(linked.Token);
         if (!admission.IsCompletedSuccessfully) captured = null;
-        await admission.ConfigureAwait(false);
+        using (PlanningWatch.Part("waiting for another trip or preview to be planned"))
+            await admission.ConfigureAwait(false);
+        using var part = PlanningWatch.Part("choosing teleports, gates and ways");
         try
         {
             linked.Token.ThrowIfCancellationRequested();

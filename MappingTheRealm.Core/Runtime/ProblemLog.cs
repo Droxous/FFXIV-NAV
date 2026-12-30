@@ -22,8 +22,10 @@ public sealed record ProblemContext(uint Zone, string ZoneName, Vector3 Position
 /// <param name="Obstacle">What the loaded collision shows there.</param>
 /// <param name="LastPlanned">The last route that was planned to get on, when there was one.</param>
 /// <param name="End">How it ended, or null while it still goes on.</param>
+/// <param name="Planning">It took long to plan a route, so the steps are the parts of planning.</param>
 public sealed record Problem(DateTime At, ProblemContext Context, float FramesPerSecond, string? Obstacle, WalkedPoint[] Walked,
-    ProblemStep[] Steps, int Troubles, PlannedPoint[]? LastPlanned = null, string? End = null, DateTime? EndedAt = null);
+    ProblemStep[] Steps, int Troubles, PlannedPoint[]? LastPlanned = null, string? End = null, DateTime? EndedAt = null,
+    bool Planning = false);
 
 /// <summary>
 /// Always remembers the last minute of movement, and keeps a record of it when something goes wrong.
@@ -191,7 +193,7 @@ public sealed class ProblemLog : IDisposable
         // After it got to its goal, another goal is another trip.
         bool SameTrip(Problem p) => p.End != ReachedGoal ||
             p.Context.Target is { } old && context.Target is { } goal && Vector3.Distance(old, goal) <= SameSpot;
-        var index = problems.FindLastIndex(p => p.EndedAt is { } end && now - end <= SameProblem && Here(p) && SameTrip(p));
+        var index = problems.FindLastIndex(p => !p.Planning && p.EndedAt is { } end && now - end <= SameProblem && Here(p) && SameTrip(p));
         if (index < 0) return false;
         if (open) Finish("got to another place", now);
         // The one that goes on is always the last.
@@ -296,6 +298,64 @@ public sealed class ProblemLog : IDisposable
         Save(now);
     }
 
+    /// <summary>From here on, planning a route is worth a record.</summary>
+    public const float SlowPlanningSeconds = 15;
+    private Problem? planning;
+
+    /// <summary>Records that planning a route takes long. The character does not move meanwhile, so this has nothing to do with the rest.</summary>
+    /// <param name="context">With the start as the position.</param>
+    /// <param name="seconds">How long it has been planning.</param>
+    /// <param name="what">Which part is running, and for how long.</param>
+    public void SlowPlanning(ProblemContext context, float seconds, string what, DateTime now)
+    {
+        if (planning == null || !problems.Contains(planning))
+        {
+            var known = problems.FindLastIndex(p => p.Planning && now - p.EndedAt <= SameProblem && p.Context.Zone == context.Zone &&
+                Vector3.Distance(p.Context.Position, context.Position) <= SamePlace &&
+                (p.Context.Target is { } old && context.Target is { } goal ? Vector3.Distance(old, goal) <= SamePlace : p.Context.Target == context.Target));
+            if (known >= 0)
+            {
+                planning = problems[known];
+                Replace(planning with { Troubles = planning.Troubles + 1, End = null, EndedAt = null });
+            }
+            else
+            {
+                planning = new(now.AddSeconds(-seconds), context, frameSeconds > 0 ? frames / frameSeconds : 0, null, [], [], 1, Planning: true);
+                // The problem that goes on, or that may go on again, stays the last one.
+                var last = problems.Count > 0 && (open || !problems[^1].Planning && now - problems[^1].EndedAt < SameProblem);
+                problems.Insert(problems.Count - (last ? 1 : 0), planning);
+                if (problems.Count > Most) problems.RemoveAt(LeastNeeded());
+            }
+        }
+        AddPlanningStep(what, now);
+        Save(now);
+    }
+
+    /// <summary>Planning is over. Does nothing when it was fast.</summary>
+    /// <param name="parts">What took how long.</param>
+    public void PlanningEnded(string end, IEnumerable<string> parts, DateTime now)
+    {
+        if (planning == null) return;
+        foreach (var part in parts) AddPlanningStep(part, now);
+        Replace(planning with { End = end, EndedAt = now });
+        planning = null;
+        Save(now);
+    }
+
+    private void AddPlanningStep(string what, DateTime now)
+    {
+        var steps = planning!.Steps;
+        if (steps.Length >= MostSteps) steps = [.. steps[..(MostSteps / 2)], .. steps[(MostSteps / 2 + 1)..]];
+        Replace(planning with { Steps = [.. steps, new((float)(now - planning.At).TotalSeconds, what)] });
+    }
+
+    private void Replace(Problem changed)
+    {
+        var index = problems.IndexOf(planning!);
+        if (index >= 0) problems[index] = changed;
+        planning = changed;
+    }
+
     /// <summary>The character got where it was going.</summary>
     public void Arrived(DateTime now)
     {
@@ -319,6 +379,7 @@ public sealed class ProblemLog : IDisposable
     {
         problems.Clear();
         open = false;
+        planning = null;
         Write(DateTime.UtcNow);
     }
 
@@ -338,6 +399,7 @@ public sealed class ProblemLog : IDisposable
     public void Dispose()
     {
         if (open) Finish("the plugin was unloaded", DateTime.UtcNow);
+        PlanningEnded("the plugin was unloaded", [], DateTime.UtcNow);
         if (unsaved) Write(DateTime.UtcNow);
         file.Dispose();
     }

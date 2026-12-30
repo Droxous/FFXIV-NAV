@@ -10,10 +10,16 @@ namespace MappingTheRealm.Navigation;
 /// <summary>An empty route, because planning took too long.</summary>
 internal sealed class LateRoute : List<Waypoint>
 {
+    private LateRoute(string reason) => Reason = reason;
+
     internal static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
+    /// <summary>For one search on the ground. It does not include waiting for the map to be built.</summary>
+    internal static readonly TimeSpan WalkLimit = TimeSpan.FromSeconds(15);
     /// <summary>For each try to get around something, so that time is left for the plain route.</summary>
     internal static readonly TimeSpan DetourLimit = TimeSpan.FromSeconds(3);
-    internal static string Reason => $"No flight route found within {Limit.TotalSeconds:F0} seconds";
+    internal string Reason { get; }
+    internal static LateRoute Flight() => new($"No flight route found within {Limit.TotalSeconds:F0} seconds");
+    internal static LateRoute Walk() => new($"No walking route found within {WalkLimit.TotalSeconds:F0} seconds");
 }
 
 internal enum WalkGoal { Destination, AvoidCircle, Interaction, WithinRange }

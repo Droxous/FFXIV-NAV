@@ -375,4 +375,73 @@ public sealed class ProblemTests : IDisposable
         }
         finally { System.Globalization.CultureInfo.CurrentCulture = culture; }
     }
+
+    [Fact]
+    public void Slow_planning_is_recorded_with_where_what_and_how_long()
+    {
+        var goal = new Vector3(664.8f, -1.2f, -106.5f);
+        position = At(20, 30);
+        using (var log = New())
+        {
+            var trip = Context(goal) with { Zone = 156, ZoneName = "Mor Dhona", Mode = "Flying, to Mor Dhona" };
+            log.PlanningEnded("nothing was slow", ["a part"], now);
+            Assert.Empty(log.Problems);
+            now = now.AddSeconds(15);
+            log.SlowPlanning(trip, 15, "trying the points around the target, a flight search, for 5 s", now);
+            now = now.AddSeconds(25);
+            log.SlowPlanning(trip, 40, "a walking search, for 3 s", now);
+            log.PlanningEnded("ended after the limit of 40 s, 40 s", ["trying the points around the target: 31.0 s in all, 1x"], now);
+        }
+        var again = New();
+        var problem = Assert.Single(again.Problems);
+        Assert.True(problem.Planning);
+        var text = ProblemReport.All(again.Problems, now);
+        foreach (var part in (string[])["SLOW PLANNING", "slow planning, Mor Dhona", "Start (20.0, 0.0, 30.0), target (664.8, -1.2, -106.5)",
+                     "Flying, to Mor Dhona", "15 s: trying the points around the target, a flight search, for 5 s", "40 s: a walking search, for 3 s",
+                     "31.0 s in all", "End: ended after the limit of 40 s"])
+            Assert.Contains(part, text);
+        Assert.DoesNotContain("Walked", text);
+        again.Dispose();
+    }
+
+    [Fact]
+    public void Slow_planning_stays_apart_from_getting_stuck()
+    {
+        using var log = New();
+        var goal = At(0, 60);
+        Walk(log, At(0, 20));
+        log.Trouble(Context(goal), "stuck, walks back", now);
+        log.SlowPlanning(Context(goal), 16, "a walking search", now);
+        Assert.True(log.Open);
+        now = now.AddSeconds(3);
+        log.Trouble(Context(goal), "stuck again", now);
+        log.PlanningEnded("route found, 17 s", [], now);
+        now = now.AddSeconds(20);
+        log.SlowPlanning(Context(goal), 15, "a walking search", now);
+        log.PlanningEnded("no route found, 16 s", [], now);
+        Assert.Equal(2, log.Problems.Count);
+        var slow = Assert.Single(log.Problems, p => p.Planning);
+        Assert.Equal(2, slow.Troubles);
+        Assert.Equal("no route found, 16 s", slow.End);
+        Assert.Equal(2, Assert.Single(log.Problems, p => !p.Planning).Troubles);
+        // Another start is another record.
+        position = At(200, 20);
+        log.SlowPlanning(Context(goal), 15, "a walking search", now);
+        Assert.Equal(3, log.Problems.Count);
+        log.Clear();
+        log.PlanningEnded("route found", [], now);
+        Assert.Empty(log.Problems);
+    }
+
+    [Fact]
+    public void Records_from_before_slow_planning_was_recorded_still_load()
+    {
+        using (var log = New()) log.Trouble(Context(At(0, 60)), "stuck", now);
+        var old = File.ReadAllText(FilePath);
+        var changed = System.Text.RegularExpressions.Regex.Replace(old, @",\s*""Planning"":\s*false", "");
+        Assert.NotEqual(old, changed);
+        File.WriteAllText(FilePath, changed);
+        using var again = New();
+        Assert.False(Assert.Single(again.Problems).Planning);
+    }
 }

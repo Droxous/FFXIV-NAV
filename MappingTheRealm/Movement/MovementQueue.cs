@@ -1,5 +1,6 @@
 using MappingTheRealm.Ground;
 using MappingTheRealm.Navigation.Terrain;
+using MappingTheRealm.Runtime;
 using MappingTheRealm.Navigation.Movement;
 using static MappingTheRealm.Navigation.Movement.RouteDelivery;
 using System;
@@ -124,6 +125,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
 
     public void Update()
     {
+        WatchPlanning();
         if (!delivery.NeedsUpdate) return;
         if (delivery.Retired && Svc.ClientState.IsLoggedIn && plannedIn == Svc.ClientState.TerritoryType)
         {
@@ -139,6 +141,29 @@ public sealed class MovementQueue : IDisposable, IReceiver
         }
         else if (delivery.Active)
             territory.ExpediteGateCheck();
+    }
+
+    private long planningStarted;
+    private float planningReported;
+    private bool planningRecorded;
+    private Vector3 plannedFrom, plannedTo;
+    private string searches = "";
+
+    /// <summary>Records planning that takes long, since nothing else notices while the character stands still.</summary>
+    private void WatchPlanning()
+    {
+        var seconds = (Environment.TickCount64 - planningStarted) / 1000f;
+        if (!delivery.Active)
+        {
+            if (planningRecorded) follower.LogPlanningEnd(FormattableString.Invariant($"planning ended, {seconds:F0} s"), []);
+            planningRecorded = false;
+            return;
+        }
+        if (seconds - planningReported < ProblemLog.SlowPlanningSeconds) return;
+        planningReported = seconds;
+        planningRecorded = true;
+        var what = territory.CurrentMap == null ? "waiting for the map of the zone" : searches;
+        follower.LogSlowPlanning(plannedIn, plannedFrom, plannedTo, "", seconds, FormattableString.Invariant($"{what}, {seconds:F0} s so far"));
     }
 
     void IReceiver.Completed() => Svc.Log.Information("Pathfinding complete");
@@ -157,7 +182,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
             joined.AddRange(route.Count == 0 ? replaced : rest.Skip(1));
             route = joined;
         }
-        if (route.Count == 0) LastFailure = route is LateRoute ? LateRoute.Reason : "No route found";
+        if (route.Count == 0) LastFailure = route is LateRoute late ? late.Reason : "No route found";
         if (route is GroundRoute { ArrivalYaw: not null } || replaced is { AllowStallRetry: false }) canRetry = false;
         follower.Move(route, planar, range, canRetry);
         if (replaced == null || route.Count == 0 || !follower.Follows(route)) return;
@@ -228,6 +253,10 @@ public sealed class MovementQueue : IDisposable, IReceiver
         var ground = request is { Mode: Mode.Walk, Direct: false } && territory.HasDutyGates
             ? territory.Ground?.CollisionVersion() : null;
         plannedIn = Svc.ClientState.TerritoryType;
+        if (planningRecorded) follower.LogPlanningEnd("another route was asked for", []);
+        (planningStarted, planningReported, planningRecorded) = (Environment.TickCount64, 0, false);
+        (plannedFrom, plannedTo) = (Svc.Objects.LocalPlayer?.Position ?? default, request.Destination);
+        searches = request.Mode == Mode.Fly ? "a flight search" : request.Mode == Mode.Jump ? "looking for a jump" : "a walking search";
         delivery.Begin(request, territory.CurrentLoadToken, repath, ground);
         return true;
     }

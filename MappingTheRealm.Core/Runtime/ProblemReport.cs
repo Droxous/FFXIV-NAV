@@ -33,14 +33,14 @@ public static class ProblemReport
         var places = new List<List<Problem>>();
         foreach (var problem in problems)
         {
-            var place = places.Find(p => p[0].Context.Zone == problem.Context.Zone &&
+            var place = places.Find(p => p[0].Planning == problem.Planning && p[0].Context.Zone == problem.Context.Zone &&
                 Vector3.Distance(p[0].Context.Position, problem.Context.Position) <= SamePlace);
             if (place == null) places.Add([problem]);
             else place.Add(problem);
         }
         text.Append("\nPLACES\n");
         foreach (var place in places.OrderByDescending(p => p.Sum(x => x.Troubles)).Take(MostPlaces))
-            text.Append(Invariant($"{place.Sum(p => p.Troubles)}x {Zone(place[0].Context)} at {Point(place[0].Context.Position)}: ") +
+            text.Append(Invariant($"{place.Sum(p => p.Troubles)}x {(place[0].Planning ? "slow planning, " : "")}{Zone(place[0].Context)} at {Point(place[0].Context.Position)}: ") +
                 string.Join(", ", place.GroupBy(p => p.End ?? "still going on").Select(g => Invariant($"{g.Key} {g.Count()}x"))) + "\n");
         if (places.Count > MostPlaces) text.Append(Invariant($"and {places.Count - MostPlaces} more places\n"));
 
@@ -56,13 +56,15 @@ public static class ProblemReport
     private static void Append(StringBuilder text, Problem problem, Limits limits)
     {
         var context = problem.Context;
+        if (problem.Planning) text.Append("SLOW PLANNING\n");
         var lasted = problem.EndedAt is { } end ? Invariant($" after {(end - problem.At).TotalSeconds:F0} s") : "";
         text.Append(Invariant($"{problem.At:yyyy-MM-dd HH:mm:ss} UTC, {Zone(context)}\n"));
-        text.Append(Invariant($"Position {Point(context.Position)}, target {(context.Target is { } target ? Point(target) : "none")}\n"));
-        text.Append(Invariant($"{context.Mode}, up to {context.Speed:F1} yalms/s, {problem.FramesPerSecond:F0} fps\n"));
+        text.Append(Invariant($"{(problem.Planning ? "Start" : "Position")} {Point(context.Position)}, target {(context.Target is { } target ? Point(target) : "none")}\n"));
+        text.Append(problem.Planning ? $"{context.Mode}\n"
+            : Invariant($"{context.Mode}, up to {context.Speed:F1} yalms/s, {problem.FramesPerSecond:F0} fps\n"));
         text.Append($"Version {context.Version}, {context.Settings}\n");
         if (problem.Obstacle != null) text.Append($"In the way: {problem.Obstacle}\n");
-        text.Append($"End: {problem.End ?? "still going on"}{lasted}\nTried:\n");
+        text.Append($"End: {problem.End ?? "still going on"}{lasted}\n{(problem.Planning ? "Planning" : "Tried")}:\n");
         // The first half and the last half, since the middle repeats.
         var steps = problem.Steps;
         for (var i = 0; i < steps.Length; i++)
@@ -75,6 +77,7 @@ public static class ProblemReport
             }
             text.Append(Invariant($"  {steps[i].Seconds:F0} s: {steps[i].What}{(steps[i].Times > 1 ? Invariant($" ({steps[i].Times}x)") : "")}\n"));
         }
+        if (problem.Planning) return;
         Planned("Planned", context.Planned);
         if (problem.LastPlanned != null) Planned("Last planned", problem.LastPlanned);
         text.Append("Walked (seconds: position): ");
