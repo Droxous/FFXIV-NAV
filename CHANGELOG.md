@@ -2,6 +2,18 @@
 
 The release takes its text from the section of its version.
 
+## 2.12.2.0
+
+The parts were tested in simulation where that is possible, but not in the game yet, so stay nearby at first.
+
+- Movement: A cutscene or a talk in the middle of a walk no longer counts as being stuck. The walk goes on afterwards, and looks for a new way when the scene left the character somewhere else.
+- Flying: Waits while the character is still getting on the mount.
+- Travel: A step that goes wrong ends the trip with an error. Before, the trip could hang and hold up every plugin until someone stopped it.
+- Travel: Starts again by itself when loading the travel data failed. Before, other plugins waited until a reload.
+- Maps: In a place without any ground, a search for a way ends after a few seconds instead of waiting without end.
+- Maps: Building maps ahead no longer stands still in a zone whose own map isn't saved yet.
+- Other plugins: They see that a map is on its way from the start.
+
 ## 2.12.1.0
 
 The parts were tested in simulation where that is possible, but not in the game yet, so stay nearby at first.

@@ -1142,7 +1142,21 @@ internal sealed partial class RouteExecutor : IDisposable
         territory == currentTerritory ||
         (territories is not null && territories.TryGetRow(territory, out var row) && !TerritoryAccess.IsRestricted(row));
 
-    private void OnFrameworkUpdate(IFramework _) => UpdateExecution();
+    private void OnFrameworkUpdate(IFramework _)
+    {
+        try
+        {
+            UpdateExecution();
+        }
+        catch (Exception exception)
+        {
+            // It would go wrong again in every frame, and the trip would never end.
+            Svc.Log.Error(exception, "A step of the route went wrong, ending the route");
+            routeCompletion?.TrySetException(exception);
+            Stop();
+            localNavigation.StopMovement();
+        }
+    }
 
     private void OnConditionChange(ConditionFlag flag, bool value)
     {

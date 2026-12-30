@@ -32,6 +32,7 @@ public sealed partial class RouteFollower : IDisposable
     private bool manualInput;
     private float walkRemaining;
     private float stationarySeconds;
+    private HeldWatch held;
     private WalkOscillation oscillation;
     private (Vector3 Origin, Vector3 Corner, bool Retried)? lastDetour;
     private Vector3? detour;
@@ -79,7 +80,7 @@ public sealed partial class RouteFollower : IDisposable
     {
         moveId++;
         newMove = true;
-        withoutMount = 0;
+        withoutMount = gettingOn = 0;
         replans.Reset();
         speedReplans = 0;
         recovery.Begin();
@@ -137,6 +138,7 @@ public sealed partial class RouteFollower : IDisposable
         flyBack = null;
         leaving = null;
         hopOut = false;
+        held = default;
         ResetDetour();
         activeWalkOff = null;
         dismountStarted = nextDismountAttempt = default;
@@ -337,6 +339,11 @@ public sealed partial class RouteFollower : IDisposable
         {
             Svc.Log.Warning("Stopping ground route because Jog could not be removed before takeoff");
             StopFailed("could not turn Jog off before a jump");
+            return;
+        }
+        if (held.Observe(Busy && !frame.Jumping, TerritoryNavigation.InCutscene, frame.Position, frame.Seconds))
+        {
+            RetireRoute("a scene moved the character");
             return;
         }
         if (WaitsForMount(frame)) return;
@@ -812,6 +819,11 @@ public sealed partial class RouteFollower : IDisposable
     private void Drive(in MotionFrame frame, TransferFrame step, Vector3 aim, bool checkStall, bool nearTakeoff)
     {
         var next = route[0];
+        if (held.Waits)
+        {
+            checkStall = false;
+            progress.ResetStall();
+        }
         var diving = next.Type == WaypointKind.Dive && !Svc.Condition[ConditionFlag.Diving] &&
             Horizontal(frame.Position, next.Position) <= 1 &&
             MathF.Abs(frame.Position.Y - next.Position.Y) <= (Svc.Condition[ConditionFlag.InFlight] ? 0.5f : 2);
@@ -821,7 +833,7 @@ public sealed partial class RouteFollower : IDisposable
             if (!driver.TryDive(frame.Position)) { StopFailed("could not dive"); return; }
         }
         var wedged = checkStall && MovementAllowed && progress.Wedged(route, frame, lastPosition, Riding);
-        var noProgress = MadeNoProgress(frame, step, checkStall) || FlewWithoutProgress(frame);
+        var noProgress = MadeNoProgress(frame, step, checkStall) || !held.Waits && FlewWithoutProgress(frame);
         if ((wedged || noProgress || checkStall && progress.Stalled(frame, lastPosition, next.Type, Riding)) && !TryHop(frame.Position, next.Position))
         {
             var offLevel = route.IsGround && route.HasTransfers && route.Count == 1;

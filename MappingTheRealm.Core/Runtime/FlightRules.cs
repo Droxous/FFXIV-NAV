@@ -13,6 +13,9 @@ public static class FlightRules
     /// </summary>
     public const float MountGap = 3f;
 
+    /// <summary>Seconds that a flight waits at most while the character is getting on a mount.</summary>
+    public const float LongestMounting = 10f;
+
     /// <summary>
     /// How close to a point on the way counts as reaching it. In one frame the character moves farther than the exact
     /// tolerance when it is fast, and would then fly back and forth past the point.

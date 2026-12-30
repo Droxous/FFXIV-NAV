@@ -13,7 +13,7 @@ public sealed partial class RouteFollower
     private readonly FlownTrail flown = new();
     private readonly FlightTrouble flightTrouble = new();
     private FlyBack? flyBack;
-    private float withoutMount;
+    private float withoutMount, gettingOn;
 
     /// <summary>The area that a new flight of this move should stay out of.</summary>
     internal StuckWall? FlightArea(Vector3 goal) => flightTrouble.Area(goal, moveId);
@@ -120,13 +120,18 @@ public sealed partial class RouteFollower
     /// </summary>
     private bool WaitsForMount(in MotionFrame frame)
     {
-        if (route.Planar || route.IsGround || !Free(route[0].Type) || !LacksMount(frame.Position, route.ReplanGoal))
+        var flies = !route.Planar && !route.IsGround && Free(route[0].Type);
+        // Walking off would break the cast, and it takes longer than standing still may.
+        var mounting = flies && OnGround && !Svc.Condition[ConditionFlag.Mounted] && Mounting;
+        if (!mounting && (!flies || !LacksMount(frame.Position, route.ReplanGoal)))
         {
-            withoutMount = 0;
+            withoutMount = gettingOn = 0;
             return false;
         }
-        withoutMount += frame.Seconds;
-        if (withoutMount < FlightRules.MountGap)
+        if (mounting) gettingOn += frame.Seconds;
+        else withoutMount += frame.Seconds;
+        if (mounting && gettingOn >= FlightRules.LongestMounting) return false;
+        if (mounting || withoutMount < FlightRules.MountGap)
         {
             progress.ResetStall();
             lastPosition = frame.Position;
@@ -141,5 +146,8 @@ public sealed partial class RouteFollower
 
     internal static bool LacksMount(Vector3 position, Vector3 end) => FlightRules.LacksMount(position, end, Svc.Condition[ConditionFlag.Mounted],
         Riding || Any(ConditionFlag.InFlight, ConditionFlag.Jumping), Any(ConditionFlag.Swimming, ConditionFlag.Diving),
-        Any(ConditionFlag.Mounting, ConditionFlag.Mounting71, ConditionFlag.MountOrOrnamentTransition, ConditionFlag.Casting, ConditionFlag.Casting87));
+        Mounting);
+
+    private static bool Mounting => Any(ConditionFlag.Mounting, ConditionFlag.Mounting71, ConditionFlag.MountOrOrnamentTransition,
+        ConditionFlag.Casting, ConditionFlag.Casting87);
 }
