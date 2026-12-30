@@ -25,7 +25,7 @@ public sealed class TroubleMemory : IDisposable
         this.file.Load(saved =>
         {
             if (saved.Version != Version) return;
-            Places.Load((saved.Places ?? []).OfType<StuckPlace>().Where(p => p.Centers is { Length: > 0 } centers && centers.All(Valid)), now);
+            Places.Load((saved.Places ?? []).OfType<StuckPlace>().Where(p => p.Centers is { Length: > 0 } centers && centers.All(Valid) && p.Outline?.All(Valid) != false), now);
             Jumps.Load((saved.Jumps ?? []).OfType<FailedJump>().Where(j => Valid(j.Takeoff) && Valid(j.Landing)), now);
             Worked.Load((saved.Worked ?? []).OfType<WorkedJump>().Where(j => Valid(j.Takeoff) && Valid(j.Landing)), now);
         }, () =>

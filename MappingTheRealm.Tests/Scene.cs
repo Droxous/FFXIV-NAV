@@ -204,13 +204,14 @@ public sealed record WalkResult(bool Arrived, float Seconds, int TimesStuck, flo
 public static class Walker
 {
     public static WalkResult Walk(TestScene scene, Vector3 from, Vector3 to, StuckSpots spots, long move = 1, float speed = 6,
-        float limit = 120, bool recover = true, bool check = false, WaysOut? ways = null, bool farther = true, Func<StuckCircle[], Vector3[]?>? plan = null)
+        float limit = 120, bool recover = true, bool check = false, WaysOut? ways = null, bool farther = true, Func<StuckCircle[], Vector3[]?>? plan = null, bool outline = true)
     {
         const float dt = 1 / 60f;
         var now = new DateTime(2026, 1, 1);
         var trail = new WalkedTrail();
         var detector = new StuckDetector();
         BackWalk? back = null;
+        OutlineWalk? along = null;
         var (position, stuck) = (from, 0);
         var (still, longest, anchor) = (0f, 0f, from);
         var steering = NewRoute();
@@ -221,7 +222,19 @@ public static class Walker
             else longest = MathF.Max(longest, still += dt);
 
             Vector2 direction;
-            if (back != null)
+            if (along != null)
+            {
+                if (along.Next(position, dt) is not { } target)
+                {
+                    spots.Trace(along.Avoid, along.Hand, along.Ended == OutlineWalk.End.Past);
+                    along = null;
+                    detector.Reset();
+                    steering = NewRoute();
+                    continue;
+                }
+                direction = Vector2.Normalize(new(target.X - position.X, target.Z - position.Z));
+            }
+            else if (back != null)
             {
                 if (back.Next(position, dt) is not { } target)
                 {
@@ -249,6 +262,11 @@ public static class Walker
                         continue;
                     }
                     if (known is not { } distance) return new(false, t, stuck, longest, position);
+                    if (outline && spots.SideToTry(OutlineWalk.Side(scene.Locator, position, direction, to)) is not 0 and var side)
+                    {
+                        along = new(scene.Locator, position, direction, side);
+                        continue;
+                    }
                     var way = trail.Back(position, distance);
                     if ((way.Count == 0 || Vector3.Distance(way[^1], position) < StepAway.Enough) &&
                         StepAway.Find(scene.Locator, null, position, direction) is { } free) way = [free];

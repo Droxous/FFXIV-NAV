@@ -8,7 +8,8 @@ public readonly record struct StuckCircle(Vector3 Center, float Radius);
 /// <summary>A place where the character got stuck, as it is saved.</summary>
 /// <param name="Level">How far back it went the last time, from 1.</param>
 /// <param name="Times">How often it got stuck there.</param>
-public sealed record StuckPlace(uint Zone, Vector3[] Centers, int Level, int Times, DateTime Last);
+/// <param name="Outline">What it felt of the obstacle, when it went along it.</param>
+public sealed record StuckPlace(uint Zone, Vector3[] Centers, int Level, int Times, DateTime Last, Vector3[]? Outline = null);
 
 /// <summary>
 /// Counts how often the character got stuck in each place, across moves. Every time at the same place it should
@@ -23,6 +24,9 @@ public sealed class StuckSpots
     private const int EnoughInOnePlace = 3;
     private const int MostInMove = 5;
     private const int MostCenters = 8;
+    private const int MostOutline = 24;
+    private const int MostTraces = 2;
+    private const float OutlineRadius = 1.25f;
     private const float KnownPart = 1f;
     private const float ObstacleAhead = 0.5f;
     private const float SamePlace = 3f;
@@ -49,10 +53,13 @@ public sealed class StuckSpots
     {
         internal readonly uint Zone = zone;
         internal readonly List<Center> Centers = [];
+        internal readonly List<Vector3> Outline = [];
         internal int Count;
         internal int Times;
         internal long Move = -1;
         internal int InMove;
+        // On which hands there was no way along it on this move.
+        internal int Closed;
         internal DateTime LastHit;
         internal (float Back, float Radius) Level => Levels[Math.Min(Count, Levels.Length) - 1];
     }
@@ -93,7 +100,7 @@ public sealed class StuckSpots
         }
         else if (now - spot.LastHit > Recent) spot.Count = 1;
 
-        if (spot.Move != move) spot.InMove = 0;
+        if (spot.Move != move) spot.InMove = spot.Closed = 0;
         var known = spot.Centers.Exists(c => WalkedTrail.Horizontal(c.Position, center) < KnownPart);
         var giveUp = ++triesThisMove > MaxPerMove || spot.InMove >= MostInMove ||
             spot.Count >= EnoughInOnePlace && spot.InMove > 0 && known;
@@ -161,7 +168,8 @@ public sealed class StuckSpots
     internal StuckPlace[] Save(DateTime now)
     {
         Expire(now);
-        return [.. spots.Select(s => new StuckPlace(s.Zone, [.. s.Centers.Select(c => c.Position)], Math.Min(s.Count, Levels.Length), s.Times, s.LastHit))];
+        return [.. spots.Select(s => new StuckPlace(s.Zone, [.. s.Centers.Select(c => c.Position)], Math.Min(s.Count, Levels.Length), s.Times, s.LastHit,
+            s.Outline.Count == 0 ? null : [.. s.Outline]))];
     }
 
     internal void Load(IEnumerable<StuckPlace> places, DateTime now)
@@ -176,12 +184,34 @@ public sealed class StuckSpots
                 LastHit = TroubleMemory.NotLater(place.Last, now)
             };
             spot.Centers.AddRange(place.Centers.Take(MostCenters).Select(c => new Center(c)));
+            spot.Outline.AddRange((place.Outline ?? []).Take(MostOutline));
             spots.Add(spot);
         }
         Expire(now);
     }
 
-    private static StuckCircle[] Circles(Spot spot) => [.. spot.Centers.Select(c => new StuckCircle(c.Position, spot.Level.Radius))];
+    /// <summary>Adds what is known of the outline of the place where it got stuck last, to pass it closely.</summary>
+    /// <param name="side">The hand on which it felt its way along the place.</param>
+    /// <param name="past">Whether that led past it.</param>
+    public void Trace(IReadOnlyList<Vector3> outline, int side, bool past)
+    {
+        ArgumentNullException.ThrowIfNull(outline);
+        if (latest is not { } spot) return;
+        if (!past) spot.Closed |= side > 0 ? 2 : 1;
+        foreach (var point in outline)
+            if (spot.Outline.Count < MostOutline && !spot.Outline.Exists(p => MathF.Abs(p.Y - point.Y) <= SameFloor && WalkedTrail.Horizontal(p, point) < OutlineRadius))
+                spot.Outline.Add(point);
+    }
+
+    /// <summary>
+    /// On which hand to feel its way along the place where it got stuck last: the wanted one, or the other one after that led
+    /// nowhere. Zero when it is time for something else.
+    /// </summary>
+    public int SideToTry(int wanted) => latest is not { InMove: <= MostTraces } spot ? 0 :
+        (spot.Closed & (wanted > 0 ? 2 : 1)) == 0 ? wanted : (spot.Closed & (wanted > 0 ? 1 : 2)) == 0 ? -wanted : 0;
+
+    private static StuckCircle[] Circles(Spot spot) => [.. spot.Centers.Select(c => new StuckCircle(c.Position, spot.Level.Radius)),
+        .. spot.Outline.Select(p => new StuckCircle(p, OutlineRadius))];
 
     private void Expire(DateTime now) => spots.RemoveAll(s => now - s.LastHit > TroubleMemory.Lifetime(s.Times));
 }

@@ -127,18 +127,47 @@ public static class StuckDetour
             cut = AvoidCut.Create(cut?.World ?? world, cut?.Locator ?? locator, [bar.A - across, bar.B - across, bar.B + across, bar.A + across],
                 bar.Y - Floor, bar.Y + Floor, seamHeightTolerance, out _) ?? cut;
         }
-        foreach (var (center, radius) in circles)
+        for (var first = 0; first < circles.Count; first++)
         {
-            var ring = new Vector2[Sides];
+            // An outline is a row of circles. Cutting along a straight part of it at once is much faster.
+            var (center, radius) = circles[first];
+            var last = first;
+            while (last + 1 < circles.Count && InRow(circles, first, last + 1)) last++;
+            var end = circles[last].Center;
+            first = last;
+            var way = new Vector2(end.X - center.X, end.Z - center.Z);
+            // One half of the ring around each end.
+            var turn = MathF.Atan2(way.Y, way.X) + MathF.PI / 2;
+            var ring = new List<Vector2>();
             for (var i = 0; i < Sides; i++)
             {
-                var (sin, cos) = MathF.SinCos(MathF.Tau * i / Sides);
-                ring[i] = new(center.X + radius * cos, center.Z + radius * sin);
+                var (sin, cos) = MathF.SinCos(turn + MathF.Tau * (i + 0.5f) / Sides);
+                var around = i < Sides / 2 ? center : end;
+                ring.Add(new(around.X + radius * cos, around.Z + radius * sin));
             }
             cut = AvoidCut.Create(cut?.World ?? world, cut?.Locator ?? locator, ring, center.Y - Floor, center.Y + Floor,
                 seamHeightTolerance, out _) ?? cut;
         }
         return cut;
+    }
+
+    private static bool InRow(List<StuckCircle> circles, int first, int last)
+    {
+        var (a, b) = (circles[first], circles[last]);
+        var leg = new Vector2(b.Center.X - a.Center.X, b.Center.Z - a.Center.Z);
+        if (leg.LengthSquared() < 1e-4f || b.Radius != a.Radius || MathF.Abs(b.Center.Y - a.Center.Y) > Floor / 3 ||
+            WalkedTrail.Horizontal(circles[last - 1].Center, b.Center) > 1.7f * a.Radius) return false;
+        var length = leg.Length();
+        var along = leg / length;
+        var before = -1f;
+        for (var i = first; i <= last; i++)
+        {
+            var p = new Vector2(circles[i].Center.X - a.Center.X, circles[i].Center.Z - a.Center.Z);
+            var at = Vector2.Dot(p, along);
+            if (at < before || MathF.Abs(p.X * along.Y - p.Y * along.X) > 0.25f) return false;
+            before = at;
+        }
+        return true;
     }
 
     private static bool Crosses(List<StuckCircle> circles, Vector3 from, IReadOnlyList<Vector3> points)

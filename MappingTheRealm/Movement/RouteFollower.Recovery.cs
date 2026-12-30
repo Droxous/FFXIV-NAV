@@ -68,7 +68,7 @@ public sealed partial class RouteFollower
         if (zone != circlesFor.Territory || frame.Timestamp - circlesFor.At > CircleRefreshMs) RefreshStuckCircles(frame.Timestamp);
         seen = frame.Position;
         var (at, seconds) = (frame.Position, frame.Seconds);
-        Log(() => problems.Observe(zone, at, route.Count > 0 || back != null || flyBack != null || leaving != null, seconds, DateTime.UtcNow));
+        Log(() => problems.Observe(zone, at, route.Count > 0 || back != null || along != null || flyBack != null || leaving != null, seconds, DateTime.UtcNow));
         JudgeJump(frame);
         if (zone != circlesFor.Territory) mountedAt = null;
         if (Svc.Condition[ConditionFlag.Mounted]) mountedAt = Environment.TickCount64;
@@ -274,6 +274,8 @@ public sealed partial class RouteFollower
             return true;
         }
 
+        if (BeginOutline(position, heading, target)) return true;
+
         var way = trail.Back(position, far);
         if ((way.Count == 0 || Horizontal(way[^1], position) < StepAway.Enough) && FreeGroundBehind(position, heading) is { } free) way = [free];
         // A short way back leaves no room for a route around something larger. The first time it is probably small.
@@ -290,11 +292,64 @@ public sealed partial class RouteFollower
 
     private void StartBack(Vector3 position, List<Vector3> way)
     {
+        Leave(position);
+        back = new(way);
+    }
+
+    private void Leave(Vector3 position)
+    {
         stuckAt = position;
         ResetDetour();
         transfers.Reset();
         jumpSeconds = 0;
-        back = new(way);
+    }
+
+    private OutlineWalk? along;
+
+    /// <summary>Feels its way along what is there, which is much shorter than walking back for every part of it.</summary>
+    private bool BeginOutline(Vector3 position, Vector2 heading, Vector3 target)
+    {
+        if (heading.LengthSquared() < 1e-4f || territory.Ground is not { } ground || ground.WalkSnapshot(territory.CurrentKey) is not { } mesh ||
+            mesh.Locator.Locate(position, 1) == PolyRef.None) return false;
+        var side = spots.SideToTry(OutlineWalk.Side(mesh.Locator, position, heading, route.ReplanGoal));
+        if (side == 0) return false;
+        Svc.Log.Information("Stuck at {Position} on the way to {Goal}: feeling along the {Side:l} of what is there",
+            position, route.ReplanGoal, side > 0 ? "right" : "left");
+        NavigationRecording.Active?.Record("Walking along an obstacle", $"from {position}");
+        LogTrouble("stuck, walks along what is there", target);
+        Leave(position);
+        along = new(mesh.Locator, position, heading, side, (from, to) =>
+        {
+            Waypoint[] path = [new(from), new(to)];
+            return territory.Query?.CrossedExitRange(path, to) == null && territory.Query?.UnwantedRide(path, to) == null &&
+                !territory.Blocked(from, [new(to)], false);
+        });
+        return true;
+    }
+
+    private void FollowOutline(in MotionFrame frame, OutlineWalk way)
+    {
+        if (NavigationPreferences.Current.Movement.CancelOnInput && driver.UserInput)
+        {
+            Stop();
+            return;
+        }
+        lastPosition = frame.Position;
+        if (OnGround && !Held && MovementAllowed && way.Next(frame.Position, frame.Seconds) is { } target)
+        {
+            driver.Apply(frame.Position, target, WalkToggle.Off, true, allowTakeoff: false, allowCameraAlignment: false);
+            return;
+        }
+
+        var past = way.Ended == OutlineWalk.End.Past;
+        // It may also have been interrupted, which says nothing about this side.
+        spots.Trace(way.Avoid, way.Hand, way.Ended != OutlineWalk.End.Failed);
+        SaveMemory();
+        LogStep(FormattableString.Invariant(
+            $"{(past ? "got past it" : "found no way along it")}, touched it {way.Outline.Count} times, now {Horizontal(frame.Position, stuckAt):F1} yalms away"));
+        var interrupted = route;
+        Stop();
+        OnSteppedBack?.Invoke(interrupted);
     }
 
     private Vector3? FreeGroundBehind(Vector3 position, Vector2 heading) => FreeGround(position, 3, (locator, body, allowed) =>

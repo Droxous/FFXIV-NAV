@@ -41,7 +41,7 @@ public sealed partial class RouteFollower : IDisposable
     internal (Vector3 Target, float Scale, bool Walking) RecordedInput => driver.RecordedInput;
     internal string TransferStatus => transfers.Status;
     internal bool WaitingForSprint => transfers.WaitingForSprint;
-    internal string RecoveryStatus => leaving != null ? "Flying past" : back != null ? "Walking back" : flyBack != null ? "Flying back" : recovery.Status;
+    internal string RecoveryStatus => leaving != null ? "Flying past" : back != null || along != null ? "Walking back" : flyBack != null ? "Flying back" : recovery.Status;
     public bool MovementAllowed = true;
     private const float Tolerance = 0.25f;
     public IReadOnlyList<Waypoint> Waypoints => route;
@@ -133,6 +133,7 @@ public sealed partial class RouteFollower : IDisposable
     private void ResetMotion()
     {
         back = null;
+        along = null;
         flyBack = null;
         leaving = null;
         hopOut = false;
@@ -189,6 +190,7 @@ public sealed partial class RouteFollower : IDisposable
     {
         route = Empty;
         back = null;
+        along = null;
         flyBack = null;
         leaving = null;
         progress.ResetStall();
@@ -232,6 +234,11 @@ public sealed partial class RouteFollower : IDisposable
         if (leaving is { } exit)
         {
             StepFlyOut(frame, exit);
+            return;
+        }
+        if (along is { } outline)
+        {
+            FollowOutline(frame, outline);
             return;
         }
         if (back is { } way)
@@ -859,7 +866,7 @@ public sealed partial class RouteFollower : IDisposable
             !step.Active && !frame.Jumping && next.Transfer == null && next.Type == WaypointKind.Default && target != frame.Position)
         {
             target = WalkTarget(frame, target);
-            if (route.Count == 0 || back != null || leaving != null) return;
+            if (route.Count == 0 || back != null || along != null || leaving != null) return;
         }
         else ResetDetour();
         lastPosition = frame.Position;

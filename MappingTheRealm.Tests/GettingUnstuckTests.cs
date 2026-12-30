@@ -81,7 +81,7 @@ public sealed class GettingUnstuckTests(ITestOutputHelper output)
     {
         // Wide enough that the first, small detour runs into it again.
         var scene = new TestScene([], new Block(27, 33, 29.8f, 30.2f));
-        var result = Walker.Walk(scene, At(30, 10), At(30, 50), new());
+        var result = Walker.Walk(scene, At(30, 10), At(30, 50), new(), outline: false);
         output.WriteLine(result.ToString());
         Assert.True(result.Arrived);
         Assert.InRange(result.TimesStuck, 2, 3);

@@ -159,7 +159,7 @@ public sealed class WaysOutTests(ITestOutputHelper output)
             // Whoever asked for the move asks again every time it gives up.
             for (var move = 1; move <= 6; move++)
             {
-                var result = Walker.Walk(scene, at, At(30, 50), spots, move, farther: improved, ways: improved ? ways : null);
+                var result = Walker.Walk(scene, at, At(30, 50), spots, move, farther: improved, ways: improved ? ways : null, outline: false);
                 (at, stuck) = (result.End, stuck + result.TimesStuck);
                 if (result.Arrived) return stuck;
             }
@@ -175,7 +175,7 @@ public sealed class WaysOutTests(ITestOutputHelper output)
         Vector3 to = At(30, 40);
         var tries = 0;
         Vector3[]? Same(StuckCircle[] _) => [to];
-        var before = Walker.Walk(scene, At(30, 20), to, new(), plan: Same);
+        var before = Walker.Walk(scene, At(30, 20), to, new(), plan: Same, outline: false);
         Assert.False(before.Arrived);
         // Whoever asked for the move asks again every time it gives up.
         var (spots, at, arrived) = (new StuckSpots(), At(30, 20), false);
