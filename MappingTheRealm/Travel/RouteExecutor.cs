@@ -924,12 +924,18 @@ internal sealed partial class RouteExecutor : IDisposable
         return index;
     }
 
+    /// <summary>With many destinations one that is hard to check must not hold up the others.</summary>
+    private static readonly TimeSpan SingleCheckLimit = TimeSpan.FromSeconds(20);
+    /// <summary>After that, the cheapest one by the travel network has to do.</summary>
+    private static readonly TimeSpan ClosestCheckLimit = TimeSpan.FromSeconds(60);
+
     private async Task<int> FindClosestDestinationAsync(
         uint territory, Vector3 start, (uint TerritoryId, Vector3 Position)[] destinations, CancellationToken token)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var checks = new FlightRouteChecks();
         var rejected = new HashSet<int>();
+        var unsure = -1; // the cheapest one that took too long to check
         var winner = -1;
         var reachTime = TimeSpan.Zero;
         try
@@ -937,11 +943,25 @@ internal sealed partial class RouteExecutor : IDisposable
             while (true)
             {
                 var index = await RunSnapshotQueryAsync(territory, start, Cheapest, token, flightChecks: checks).ConfigureAwait(false);
-                if (index < 0) return -1;
+                var left = ClosestCheckLimit - System.Diagnostics.Stopwatch.GetElapsedTime(started);
+                if (index < 0 || left <= TimeSpan.Zero) return winner = unsure >= 0 ? unsure : index;
 
                 var (targetTerritory, position) = destinations[index];
                 var before = System.Diagnostics.Stopwatch.GetTimestamp();
-                var reachable = await CanReachAsync(targetTerritory, position, token).ConfigureAwait(false);
+                var reachable = false;
+                using (var limit = CancellationTokenSource.CreateLinkedTokenSource(token))
+                {
+                    limit.CancelAfter(left < SingleCheckLimit ? left : SingleCheckLimit);
+                    try
+                    {
+                        reachable = await CanReachAsync(targetTerritory, position, limit.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (limit.IsCancellationRequested && !token.IsCancellationRequested)
+                    {
+                        Svc.Log.Information("Checking the way to {Territory} {Position} took too long, trying the next destination", targetTerritory, position);
+                        if (unsure < 0) unsure = index;
+                    }
+                }
                 reachTime += System.Diagnostics.Stopwatch.GetElapsedTime(before);
                 if (reachable)
                 {
@@ -1042,8 +1062,8 @@ internal sealed partial class RouteExecutor : IDisposable
     {
         var known = await Svc.Framework.RunOnFrameworkThread(() => Svc.ClientState.TerritoryType == territory &&
             localNavigation.HasWalkingMap && !localNavigation.IsDivePosition(goal) &&
-            // No way starts in the middle of a jump or in the water.
-            !Svc.Condition[ConditionFlag.Jumping] && !Svc.Condition[ConditionFlag.Swimming] && !Svc.Condition[ConditionFlag.Diving]).WaitAsync(token).ConfigureAwait(false);
+            // No way starts in the middle of a jump, in the air or in the water.
+            !Svc.Condition[ConditionFlag.InFlight] && !Svc.Condition[ConditionFlag.Jumping] && !Svc.Condition[ConditionFlag.Swimming] && !Svc.Condition[ConditionFlag.Diving]).WaitAsync(token).ConfigureAwait(false);
         if (!known) return true;
         try
         {

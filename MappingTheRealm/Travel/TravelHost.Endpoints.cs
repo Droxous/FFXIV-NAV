@@ -72,10 +72,10 @@ internal sealed partial class TravelHost
             (nav, token) => nav.PathToAsync(territory, position, token), options, territory));
         routes.PublishFunc(pathToAllowPartial, (territory, position, options) => RunRouteAsync<PartialPathResult>(
             pathToAllowPartial.GetContext()?.SourcePlugin?.InternalName, "PathToAllowPartial",
-            $"{TerritoryLabels.ForLog(territory)} {position}", (nav, token) => nav.PathToAllowPartialAsync(territory, position, token), options));
+            $"{TerritoryLabels.ForLog(territory)} {position}", (nav, token) => nav.PathToAllowPartialAsync(territory, position, token), options, territory));
         routes.PublishFunc(pathToArea, (territory, center, radius, includeHeight, options) => RunRouteAsync(pathToArea.GetContext()?.SourcePlugin?.InternalName,
             "PathToArea", $"{TerritoryLabels.ForLog(territory)} {center}, radius {radius}",
-            (nav, token) => nav.PathToAreaAsync(territory, center, radius, includeHeight, token, options?.LandAndDismount == true), options));
+            (nav, token) => nav.PathToAreaAsync(territory, center, radius, includeHeight, token, options?.LandAndDismount == true), options, territory));
         shutdown.PublishFunc(pathToHousing, (territory, position, ward, options) => RunRouteAsync(pathToHousing.GetContext()?.SourcePlugin?.InternalName,
             "PathToHousing", $"{TerritoryLabels.ForLog(territory)} {position}, ward {ward}",
             (nav, token) => nav.PathToHousingAsync(territory, position, ward, token), options));
@@ -96,10 +96,10 @@ internal sealed partial class TravelHost
             (nav, token) => nav.PathToInteractableAsync(territory, position, baseId, token, range), options, territory));
         shutdown.PublishFunc(pathToInteractableById, (territory, baseId, range, options) => RunRouteAsync(pathToInteractableById.GetContext()?.SourcePlugin?.InternalName,
             "PathToInteractableById", $"{TerritoryLabels.ForLog(territory)}, base ID {baseId}, range {range}",
-            (nav, token) => nav.PathToInteractableAsync(territory, baseId, token, range), options));
+            (nav, token) => nav.PathToInteractableAsync(territory, baseId, token, range), options, territory));
         shutdown.PublishFunc(pathToAnyInteractable, (territory, position, baseIds, options) => RunRouteAsync(pathToAnyInteractable.GetContext()?.SourcePlugin?.InternalName,
             "PathToAnyInteractable", $"{TerritoryLabels.ForLog(territory)} {position}, base IDs {FormatIds(baseIds)}",
-            (nav, token) => nav.PathToAnyInteractableAsync(territory, position, baseIds, token), options));
+            (nav, token) => nav.PathToAnyInteractableAsync(territory, position, baseIds, token), options, territory));
         shutdown.PublishFunc(pathToHousingInteractable, (territory, position, baseId, ward, options) => RunRouteAsync(pathToHousingInteractable.GetContext()?.SourcePlugin?.InternalName,
             "PathToHousingInteractable", $"{TerritoryLabels.ForLog(territory)}, base ID {baseId}, ward {ward}",
             (nav, token) => nav.PathToHousingInteractableAsync(territory, position, baseId, ward, token), options));

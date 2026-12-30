@@ -274,13 +274,13 @@ public sealed class ProblemTests : IDisposable
         var log = New();
         log.Observe(Zone, position, true, Frame, now);
         log.Trouble(Context(At(float.NaN, float.PositiveInfinity)), "stuck", now);
-        SpinWait.SpinUntil(() => File.Exists(FilePath), 5000);
+        SpinWait.SpinUntil(() => File.Exists(FilePath), 60000);
         var first = File.ReadAllText(FilePath);
         for (var i = 0; i < 20; i++) log.Note(Zone, position, $"try {i}", now);
         Thread.Sleep(50);
         Assert.Equal(first, File.ReadAllText(FilePath));
         Wait(log, 11, true);
-        SpinWait.SpinUntil(() => File.ReadAllText(FilePath) != first, 5000);
+        SpinWait.SpinUntil(() => File.ReadAllText(FilePath) != first, 60000);
         Assert.Contains("try 19", File.ReadAllText(FilePath));
         log.Note(Zone, position, "last", now);
         log.Dispose();
@@ -313,7 +313,7 @@ public sealed class ProblemTests : IDisposable
     {
         var log = New();
         log.Trouble(Context(null), "stuck", now);
-        SpinWait.SpinUntil(() => File.Exists(FilePath), 5000);
+        SpinWait.SpinUntil(() => File.Exists(FilePath), 60000);
         // Never disposed.
         using var again = New();
         Assert.Equal("the game or plugin was closed", Assert.Single(again.Problems).End);

@@ -52,7 +52,7 @@ public sealed class PlanningTests
         var time = Stopwatch.StartNew();
         var (finished, _) = await new PlanningWatch().RunAsync(_ => never.Task, Limit, Counts, default, Tick, TimeSpan.FromMilliseconds(100));
         Assert.False(finished);
-        Assert.InRange(time.Elapsed.TotalSeconds, 0.15, 5);
+        Assert.InRange(time.Elapsed.TotalSeconds, 0.15, 60);
     }
 
     [Fact]

@@ -245,8 +245,16 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
                 continue;
             }
 
-            var arrived = await TryFollowAsync(territory, [goal], false, true, token,
-                () => Target() is not { } current || FollowRange.ShouldReplan(playerPosition, goal, current));
+            bool arrived;
+            try
+            {
+                arrived = await TryFollowAsync(territory, [goal], false, true, token,
+                    () => Target() is not { } current || FollowRange.ShouldReplan(playerPosition, goal, current));
+            }
+            catch (RouteFailure failure) when (failure.Code == "NoRoute" && fellShort < mostShort)
+            {
+                arrived = false;
+            }
             fellShort = arrived ? 0 : fellShort + 1;
             if (fellShort > mostShort) throw NoWayToTheEnd();
             await Task.Delay(arrived ? 50 : 500, token);
@@ -349,7 +357,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
             {
                 if (await Svc.Framework.RunOnFrameworkThread(() => stopEarly?.Invoke() == true).WaitAsync(token)) return true;
                 if (gates != null && (await OpensAsync(gates, collision) ||
-                        gates.MayIgnore() && await Svc.Framework.RunOnFrameworkThread(manager.IgnoreClosedGates).WaitAsync(token))) continue;
+                        await IsOnGroundAsync() && gates.MayIgnore() && await Svc.Framework.RunOnFrameworkThread(manager.IgnoreClosedGates).WaitAsync(token))) continue;
                 var why = fly ? "" : await Task.Run(() => manager.ExplainNoWalk(start, goal), token);
                 throw new RouteFailure("NoRoute", $"No local path reaches the target. {why}".TrimEnd());
             }
@@ -363,13 +371,23 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
             }
             gates?.Pause();
             // While a gate opens the map can change between planning and walking.
+            var metGate = false;
             if (await WalkAsync(path, () => gates != null && manager.HasDutyGates && changes++ < MostChanges &&
-                    !ReferenceEquals(collision, manager.Ground?.CollisionVersion())) is not { } walked) continue;
+                    !ReferenceEquals(collision, manager.Ground?.CollisionVersion()), () => metGate = gates != null && changes++ < MostChanges) is not { } walked)
+            {
+                // The gate counts as closed again, and the map has to know that before there can be another way.
+                if (metGate) await OpensAsync(gates!, collision);
+                continue;
+            }
             if (!toGate || walked.Stopped) return !walked.FellShort;
         }
 
-        // Null when the map changed before it could start.
-        async Task<(bool FellShort, bool Stopped)?> WalkAsync(List<Vector3> path, Func<bool>? mapChanged = null)
+        // Leaving out gates doesn't help when the map has no ground there.
+        async Task<bool> IsOnGroundAsync() => await Svc.Framework.RunOnFrameworkThread(() =>
+            FindNearbyGround(Origin(), 3, 5) != null && FindNearbyGround(goal, 3, 5) != null).WaitAsync(token);
+
+        // Null when the map changed before it could start, or when it ran into a gate.
+        async Task<(bool FellShort, bool Stopped)?> WalkAsync(List<Vector3> path, Func<bool>? mapChanged = null, Func<bool>? metGate = null)
         {
             var stopped = false;
             var changed = false;
@@ -406,14 +424,21 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
                 if (territory != Svc.ClientState.TerritoryType && (ReferenceEquals(cursor, follower.Cursor) || movement.Replacing(cursor)))
                     movement.Stop();
                 if (!ReferenceEquals(cursor, follower.Cursor) && !movement.Replacing(cursor))
+                {
+                    if (cursor.MetGate && metGate?.Invoke() == true)
+                    {
+                        changed = true;
+                        return false;
+                    }
                     throw new InvalidOperationException("Local movement ended before arrival.");
+                }
                 if (stopEarly?.Invoke() != true) return true;
                 movement.Stop();
                 stopped = true;
                 return false;
             }).WaitAsync(token))
                 await Task.Delay(50, token);
-            return (cursor.FellShort, stopped);
+            return changed ? null : (cursor.FellShort, stopped);
         }
 
         // Many gates open after a fight, and the ring at the entrance once everyone is there.
