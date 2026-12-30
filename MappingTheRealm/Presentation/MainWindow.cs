@@ -327,8 +327,8 @@ public class MainWindow : Window, IDisposable
 			(journey.Title, journey.Note) = (activity.OutcomeTitle, activity.OutcomeDetail);
 		else if (activity.Running)
 		{
-			journey.Title = stepIndex >= 0 ? $"{index + 1}/{steps.Count}  {WorldTravelUI.StepViaLabel(steps[index])}" : activity.Title;
-			journey.Tooltip = $"{activity.Title}\n{Clock(activity.Elapsed)}";
+			journey.Title = stepIndex >= 0 ? $"{index + 1}/{steps.Count}  {WorldTravelUI.StepViaLabel(steps[index])}" : activity.Planning ?? activity.Title;
+			journey.Tooltip = $"{activity.FullTitle}\n{Clock(activity.Elapsed)}";
 		}
 		else
 		{

@@ -14,6 +14,10 @@ internal sealed class NavigationActivity(NavigationSession session)
 
     internal bool Running { get; private set; }
     internal string Title { get; private set; } = string.Empty;
+    /// <summary>What planning is doing, when it takes a moment.</summary>
+    internal string? Planning { get; private set; }
+    /// <summary>The title, and below it what planning is doing.</summary>
+    internal string FullTitle => Planning == null ? Title : $"{Title}\n{Planning}";
     internal int Step { get; private set; }
     internal int Count { get; private set; }
     internal float Progress => Count == 0 ? 0 : (float)Step / Count;
@@ -31,6 +35,7 @@ internal sealed class NavigationActivity(NavigationSession session)
     internal void Update()
     {
         var travel = session.Travel;
+        Planning = session.Follower.PlanningNow;
         Running = travel.IsPathing || session.Movement.TaskInProgress || session.Follower.Waypoints.Count > 0;
         if (Running && !wasRunning)
         {

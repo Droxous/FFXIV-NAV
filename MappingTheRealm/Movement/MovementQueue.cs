@@ -173,6 +173,8 @@ public sealed class MovementQueue : IDisposable, IReceiver
     private void WatchPlanning()
     {
         var seconds = (Environment.TickCount64 - planningStarted) / 1000f;
+        follower.MovePlanning = !delivery.Active ? null
+            : PlanningWatch.Describe(searches, seconds, territory.CurrentMap == null ? MathF.Max(0, territory.LoadTaskProgress) : null);
         if (!delivery.Active)
         {
             if (planningRecorded) follower.LogPlanningEnd(FormattableString.Invariant($"planning ended, {seconds:F0} s"), []);

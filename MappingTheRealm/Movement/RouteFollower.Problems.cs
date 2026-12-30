@@ -111,6 +111,11 @@ public sealed partial class RouteFollower
         if (finished.GateDestination == null) Log(() => problems.Arrived(DateTime.UtcNow));
     }
 
+    /// <summary>What planning a trip or a single move is doing right now, once it takes a moment.</summary>
+    internal string? PlanningNow => TripPlanning ?? MovePlanning;
+    internal string? TripPlanning { private get; set; }
+    internal string? MovePlanning { private get; set; }
+
     /// <summary>Records that planning takes long. Nothing else would, since the character does not move meanwhile.</summary>
     internal void LogSlowPlanning(uint zone, Vector3 start, Vector3? goal, string destination, float seconds, string what) => Log(() =>
     {

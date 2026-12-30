@@ -279,6 +279,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
         }
         finally
         {
+            _ = Svc.Framework.RunOnFrameworkThread(() => follower.TripPlanning = null);
             if (recorded)
                 _ = Svc.Framework.RunOnFrameworkThread(() => follower.LogPlanningEnd(
                     FormattableString.Invariant($"{result}, {watch.Seconds:F0} s"), watch.Parts()));
@@ -289,8 +290,9 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
             // Without the map of this zone, everything waits for it.
             var status = MeshStatus();
             var waits = status is { IsBuilding: true, GroundReady: false } && Svc.ClientState.TerritoryType == territory;
-            if (watch.Seconds < next) return !waits;
             var running = watch.Running;
+            follower.TripPlanning = PlanningWatch.Describe(running?.Name, watch.Seconds, waits ? status.Progress : null);
+            if (watch.Seconds < next) return !waits;
             var what = waits ? FormattableString.Invariant($"waiting for the map of the zone, {MathF.Max(0, status.Progress):P0} done")
                 : running is { } part ? FormattableString.Invariant($"{part.Name}, for {part.Seconds:F0} s") : "between two parts";
             next += ProblemLog.SlowPlanningSeconds;

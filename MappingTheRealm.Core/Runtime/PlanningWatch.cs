@@ -65,6 +65,19 @@ public sealed class PlanningWatch
         }
     }
 
+    private const float WorthShowing = 3;
+
+    /// <summary>What planning is doing, for the player to read. Null as long as it is quick.</summary>
+    /// <param name="mapProgress">How much of the map of the zone is done, when planning waits for it.</param>
+    public static string? Describe(string? part, float seconds, float? mapProgress = null)
+    {
+        if (seconds < WorthShowing) return null;
+        // Only the innermost part. The names say from the outside in where it is.
+        var what = mapProgress is { } done ? FormattableString.Invariant($"waiting for the map of the zone ({Math.Clamp(done, 0, 1) * 100:F0}%)")
+            : string.IsNullOrEmpty(part) ? "comparing ways" : part[(part.LastIndexOf(", ", StringComparison.Ordinal) is >= 0 and var at ? at + 2 : 0)..];
+        return FormattableString.Invariant($"{char.ToUpperInvariant(what[0])}{what[1..]}, {seconds:F0} s");
+    }
+
     /// <summary>The parts that took the most time, also those that still run.</summary>
     public PlanningPart[] Parts()
     {

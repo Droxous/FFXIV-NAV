@@ -12,6 +12,18 @@ public sealed class PlanningTests
     private static Task<bool> Counts() => Task.FromResult(true);
 
     [Fact]
+    public void Says_what_planning_is_doing_once_it_takes_a_moment()
+    {
+        Assert.Null(PlanningWatch.Describe("a flight search", 2.9f));
+        Assert.Equal("A flight search, 12 s", PlanningWatch.Describe("a flight search", 12.4f));
+        Assert.Equal("Trying the points around the target, 5 s",
+            PlanningWatch.Describe("looking for a place to land next to the target, trying the points around the target", 5));
+        Assert.Equal("Comparing ways, 5 s", PlanningWatch.Describe(null, 5));
+        Assert.Equal("Waiting for the map of the zone (43%), 20 s", PlanningWatch.Describe("a walking search", 20, 0.43f));
+        Assert.Equal("Waiting for the map of the zone (0%), 20 s", PlanningWatch.Describe("a walking search", 20, -1));
+    }
+
+    [Fact]
     public async Task Planning_that_is_fast_gives_its_result()
     {
         var (finished, result) = await new PlanningWatch().RunAsync(_ => Task.FromResult(7), Limit, Counts, default, Tick);

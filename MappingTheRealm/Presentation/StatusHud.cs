@@ -79,7 +79,7 @@ internal sealed partial class StatusHud : Window
         if (activity.Running)
         {
             var title = build is { Phase: not "Queued" } ? build.SimpleTitle : null;
-            if (layout.HudCollapsed) DrawBubble(title ?? activity.Title);
+            if (layout.HudCollapsed) DrawBubble(title ?? activity.FullTitle);
             else DrawBar(title);
         }
         else if (build != null && activity.Outcome != NavigationActivity.Result.Failed)
@@ -185,13 +185,15 @@ internal sealed partial class StatusHud : Window
         Caption(draw, new Vector2(textEnd - infoWidth, textY + Px(1)), Text3, info);
         var secondY = textY + lineHeight + Px(1);
         if (!running) Caption(draw, new Vector2(textX, secondY), Text3, Shorten(activity.OutcomeDetail, textEnd - textX, CaptionWidth));
+        else if (simpleTitle == null && activity.Planning is { } planning)
+            Caption(draw, new Vector2(textX, secondY), Text3, Shorten(planning, textEnd - textX, CaptionWidth));
         else if (simpleTitle != null || activity.Count == 0) RouteLine.Bar(draw, new Vector2(textX, secondY + Px(8)), textEnd - textX, -1);
         else RouteLine.Draw(draw, new Vector2(textX + Px(4), secondY + Px(8)), textEnd - textX - Px(10), activity.Count, activity.Step, true);
 
         ImGui.Dummy(new Vector2(width - buttons - Px(4), height));
         if (ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) openMain();
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(running ? $"{activity.Title}\nRight-click opens Tireless Navigation."
+            ImGui.SetTooltip(running ? $"{activity.FullTitle}\nRight-click opens Tireless Navigation."
                 : $"{activity.OutcomeTitle}\n{activity.OutcomeDetail}\nRight-click opens Tireless Navigation.");
 
         ImGui.SetCursorScreenPos(new Vector2(end.X - buttons - Px(8), start.Y + (height - buttonHeight) / 2));
