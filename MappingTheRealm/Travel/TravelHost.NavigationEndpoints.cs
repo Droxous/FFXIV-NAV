@@ -23,7 +23,7 @@ internal sealed partial class TravelHost
         var mine = plugin.GetIpcProvider<bool>("MappingTheRealm.IsPathingForCaller");
         shutdown.PublishFunc(mine, () => RouteOwner is { } owner && owner == mine.GetContext()?.SourcePlugin?.InternalName);
         shutdown.PublishFunc(plugin.GetIpcProvider<bool>("MappingTheRealm.IsReady"), () =>
-            !disposed && IsNavigatorReady && Svc.ClientState.IsLoggedIn && Svc.ClientState.TerritoryType != 0 && Svc.Objects.LocalPlayer != null &&
+            !disposed && CheckNavigator() && Svc.ClientState.IsLoggedIn && Svc.ClientState.TerritoryType != 0 && Svc.Objects.LocalPlayer != null &&
             !Svc.Condition[ConditionFlag.BetweenAreas] && !Svc.Condition[ConditionFlag.BetweenAreas51]);
         shutdown.PublishFunc(plugin.GetIpcProvider<MeshStatus>("MappingTheRealm.GetMeshStatus"), local.MeshStatus);
         shutdown.PublishFunc(plugin.GetIpcProvider<bool>("MappingTheRealm.IsMoving"), () => local.IsPathRunning);

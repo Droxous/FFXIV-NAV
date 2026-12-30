@@ -25,6 +25,8 @@ internal sealed partial class TravelHost : IDisposable
     private readonly MappingPluginConfiguration configuration;
     private readonly ShutdownPlan shutdown = new();
     private Task<RealmNavigator>? navigator;
+    private readonly Lock navigatorLock = new();
+    private DateTime nextNavigatorStart;
     private readonly RouteQueue routeQueue = new();
     private readonly SharedAutomationLocks automationLocks = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Code, string Message, string Report)> failures = new();
@@ -223,7 +225,7 @@ internal sealed partial class TravelHost : IDisposable
         try
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            var nav = await (navigator ?? throw new InvalidOperationException("Navigation unavailable.")).WaitAsync(token);
+            var nav = await StartNavigator().WaitAsync(token);
             var options = Resolve(owner, movementOptions);
             RouteExecutor.QueryOptions.Value = options;
             WorldTravel.Runtime.MappingConfig.BeginQuery();
@@ -367,17 +369,7 @@ internal sealed partial class TravelHost : IDisposable
         try
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            if (navigator is { IsFaulted: true } or { IsCanceled: true })
-            {
-                _ = navigator.Exception;
-                navigator = null;
-            }
-            if (navigator == null)
-            {
-                var initialConfiguration = CurrentConfiguration();
-                navigator = Task.Run(() => new RealmNavigator(localNavigation, initialConfiguration), lifetime.Token);
-            }
-            var nav = await navigator.WaitAsync(token);
+            var nav = await StartNavigator().WaitAsync(token);
             try
             {
                 nav.UpdateConfiguration(Resolve(owner, movementOptions, report));
@@ -390,6 +382,29 @@ internal sealed partial class TravelHost : IDisposable
             }
         }
         finally { gate.Release(); }
+    }
+
+    /// <summary>The navigator, started again when that went wrong before.</summary>
+    private Task<RealmNavigator> StartNavigator()
+    {
+        lock (navigatorLock)
+        {
+            if (navigator is { IsFaulted: false, IsCanceled: false } running) return running;
+            _ = navigator?.Exception;
+            var initialConfiguration = CurrentConfiguration();
+            return navigator = Task.Run(() => new RealmNavigator(localNavigation, initialConfiguration), lifetime.Token);
+        }
+    }
+
+    /// <summary>Whoever only asks whether it is ready would otherwise wait forever after a failed start.</summary>
+    private bool CheckNavigator()
+    {
+        if (IsNavigatorUnavailable && !disposed && DateTime.UtcNow >= nextNavigatorStart)
+        {
+            nextNavigatorStart = DateTime.UtcNow.AddSeconds(30);
+            _ = StartNavigator();
+        }
+        return IsNavigatorReady;
     }
 
     private Task WithNavigatorAsync(string owner, Func<RealmNavigator, CancellationToken, Task> run, CancellationToken token) =>
