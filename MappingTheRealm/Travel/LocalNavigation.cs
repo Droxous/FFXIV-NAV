@@ -346,7 +346,8 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
             if (path.Count == 0)
             {
                 if (await Svc.Framework.RunOnFrameworkThread(() => stopEarly?.Invoke() == true).WaitAsync(token)) return true;
-                if (gates != null && await OpensAsync(gates, collision)) continue;
+                if (gates != null && (await OpensAsync(gates, collision) ||
+                        gates.MayIgnore() && await Svc.Framework.RunOnFrameworkThread(manager.IgnoreClosedGates).WaitAsync(token))) continue;
                 var why = fly ? "" : await Task.Run(() => manager.ExplainNoWalk(start, goal), token);
                 throw new RouteFailure("NoRoute", $"No local path reaches the target. {why}".TrimEnd());
             }
@@ -425,7 +426,8 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
                     {
                         Origin();
                         if (stopEarly?.Invoke() == true || !ReferenceEquals(collision, manager.Ground?.CollisionVersion())) return true;
-                        if (!manager.HasDutyGates || !gates.Waits(Svc.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat], DateTime.UtcNow)) return false;
+                        if (!manager.HasDutyGates || !gates.Waits(Svc.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat], DateTime.UtcNow,
+                                Svc.DutyState.IsDutyStarted)) return false;
                         manager.ExpediteGateCheck();
                         follower.TripPlanning = "Waiting for a gate to open";
                         if (!logged) Svc.Log.Information("No way to {Goal} yet, waiting for a gate to open", goal);

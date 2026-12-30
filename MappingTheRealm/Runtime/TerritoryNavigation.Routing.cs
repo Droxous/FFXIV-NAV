@@ -102,16 +102,25 @@ public sealed partial class TerritoryNavigation
     }
 
     private static IEnumerable<GroundRoutes.Gate> ClosedGates(IReadOnlyDictionary<ColliderKey, ColliderSnapshot> colliders) =>
-        colliders.Where(pair => !pair.Key.BgPart && pair.Value.State is { Type: (int)ColliderType.Box } state &&
-                MaterialRules.Conditional(state.MaterialId) && MaterialRules.InBodySoup(state.MaterialId))
+        ClosedColliders(colliders).Where(pair => pair.Value.State.Type == (int)ColliderType.Box)
             .Select(pair => new GroundRoutes.Gate(pair.Key.Id, pair.Value.State.Position, pair.Value.State.Scale, pair.Value.State.Rotation));
+
+    /// <summary>Gates and whatever else in a duty can open, such as the ring at the entrance.</summary>
+    private static IEnumerable<KeyValuePair<ColliderKey, ColliderSnapshot>> ClosedColliders(IReadOnlyDictionary<ColliderKey, ColliderSnapshot> colliders) =>
+        colliders.Where(pair => !pair.Key.BgPart && MaterialRules.Conditional(pair.Value.State.MaterialId) &&
+            MaterialRules.InBodySoup(pair.Value.State.MaterialId));
 
     /// <summary>What is known about why nothing can be walked there, for the player and for reports.</summary>
     internal string ExplainNoWalk(Vector3 from, Vector3 to)
     {
         if (Ground is not { } ground || ground.WalkSnapshot(CurrentKey) is not { } snapshot) return "There is no walking map of this zone.";
-        var gates = HasDutyGates && ground.ColliderBaseline(CurrentKey) is { } colliders ? ClosedGates(colliders).ToArray() : [];
-        return GroundRoutes.ExplainNoWalk(snapshot.World, snapshot.Locator, from, to, gates);
+        var colliders = HasDutyGates ? ground.ColliderBaseline(CurrentKey) : null;
+        var gates = colliders != null ? ClosedGates(colliders).ToArray() : [];
+        var why = GroundRoutes.ExplainNoWalk(snapshot.World, snapshot.Locator, from, to, gates);
+        var others = colliders != null ? ClosedColliders(colliders).Count() - gates.Length : 0;
+        if (others > 0) why += $" Other closed things: {others}.";
+        if (ignoredGates.Count > 0) why += $" Left out because nothing opened: {ignoredGates.Count}.";
+        return why;
     }
 
     internal Task<MeasuredPath?> FirstFlightAsync(Vector3 from, Vector3[] goals, CancellationToken token)

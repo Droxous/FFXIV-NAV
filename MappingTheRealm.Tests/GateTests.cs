@@ -59,6 +59,68 @@ public class GateTests
     }
 
     [Fact]
+    public void It_ignores_the_gates_once_and_then_waits_for_the_new_map()
+    {
+        var wait = new GateWait();
+        var now = Start;
+        while (wait.Waits(false, now += TimeSpan.FromSeconds(0.1))) { }
+        Assert.True(wait.MayIgnore());
+        var calm = 0;
+        while (wait.Waits(false, now += TimeSpan.FromSeconds(0.1))) calm++;
+        Assert.InRange(calm / 10.0, GateWait.Limit.TotalSeconds - 1, GateWait.Limit.TotalSeconds + 1);
+        Assert.False(wait.MayIgnore());
+    }
+
+    private static readonly IgnoredGates.Gate Turned = new(1, new(32, 2, 30), new(4, 2, 0.5f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2));
+
+    [Fact]
+    public void A_gate_is_left_out_until_it_was_open()
+    {
+        var gates = new IgnoredGates();
+        Assert.False(gates.LeavesOut(1, true));
+        Assert.True(gates.Add(Turned));
+        Assert.False(gates.Add(Turned));
+        Assert.True(gates.LeavesOut(1, true));
+        Assert.True(gates.LeavesOut(1, null));
+        Assert.False(gates.LeavesOut(2, true));
+        Assert.False(gates.LeavesOut(1, false));
+        Assert.False(gates.LeavesOut(1, true));
+        Assert.True(gates.Add(Turned));
+    }
+
+    [Fact]
+    public void A_gate_that_stops_the_character_stays_on_the_map()
+    {
+        var gates = new IgnoredGates();
+        gates.Add(Turned);
+        gates.Add(new(2, new(32, 2, 60), Vector3.One, Quaternion.Identity));
+        // It is turned, so it is thin along X.
+        Assert.False(gates.StoppedAt(new(29, 1, 30)));
+        Assert.True(gates.StoppedAt(new(30.5f, 1, 33)));
+        Assert.False(gates.LeavesOut(1, true));
+        Assert.False(gates.Add(Turned));
+        Assert.True(gates.LeavesOut(2, true));
+        gates.Clear();
+        Assert.True(gates.Add(Turned));
+    }
+
+    [Fact]
+    public void Once_the_duty_has_begun_it_waits_longer_only_at_a_gate()
+    {
+        Assert.InRange(Waited(new()), GateWait.LimitAway.TotalSeconds - 1, GateWait.LimitAway.TotalSeconds + 1);
+        var atGate = new GateWait();
+        atGate.Approach(new());
+        Assert.InRange(Waited(atGate), GateWait.Limit.TotalSeconds - 1, GateWait.Limit.TotalSeconds + 1);
+
+        static double Waited(GateWait wait)
+        {
+            var calm = 0;
+            for (var now = Start; wait.Waits(false, now += TimeSpan.FromSeconds(0.1), begun: true);) calm++;
+            return calm / 10.0;
+        }
+    }
+
+    [Fact]
     public void Walking_between_two_waits_does_not_count()
     {
         var wait = new GateWait();

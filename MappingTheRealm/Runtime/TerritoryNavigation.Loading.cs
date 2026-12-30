@@ -52,6 +52,7 @@ public sealed partial class TerritoryNavigation
 
     private Dictionary<ulong, LayoutCollider> fileDoors = [];
     private HashSet<ulong> fileDoorLeaves = [];
+    private readonly MappingTheRealm.Runtime.IgnoredGates ignoredGates = new();
     private Dictionary<ulong, RaisedDoorLeaf> fileRaisedDoorLeaves = [];
     private Dictionary<uint, Vector3> encounterArenas = [];
 
@@ -64,6 +65,7 @@ public sealed partial class TerritoryNavigation
     private unsafe void ApplyLayoutStates(SceneDefinition scene)
     {
         scene.ApplyDoorStates(fileDoors, fileDoorLeaves, fileRaisedDoorLeaves);
+        scene.IgnoreGates(ignoredGates);
         if (encounterArenas.Count == 0) return;
         var director = PublicContentOccultCrescent.GetInstance();
         if (director != null)

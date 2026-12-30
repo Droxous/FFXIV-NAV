@@ -85,6 +85,18 @@ public class SceneDefinition
                 Colliders[i] = box with { ClosedDoor = door.ClosedDoor, AutoDoor = door.AutoDoor };
         }
     }
+
+    /// <summary>Leaves out what was closed for too long.</summary>
+    internal void IgnoreGates(MappingTheRealm.Runtime.IgnoredGates ignored)
+    {
+        if (ignored.Count == 0) return;
+        for (int i = 0; i < Colliders.Count; i++)
+        {
+            var box = Colliders[i];
+            if (box.ConditionalBody && ignored.LeavesOut(box.Key, box.Active)) Colliders[i] = box with { AutoDoor = true };
+        }
+    }
+
     public SortedSet<uint> FestivalLayers = new();
     public List<uint> ZoneSGs = new();
     public List<string> Terrains = new();

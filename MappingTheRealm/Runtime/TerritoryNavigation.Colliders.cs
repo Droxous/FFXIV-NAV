@@ -8,6 +8,7 @@ using System.Numerics;
 using System.Text;
 using System.Threading.Tasks;
 using FFXIVClientStructs.FFXIV.Client.LayoutEngine;
+using FFXIVClientStructs.FFXIV.Client.LayoutEngine.Layer;
 using MappingTheRealm.Navigation.Terrain;
 
 namespace MappingTheRealm.Navigation;
@@ -28,6 +29,38 @@ public sealed partial class TerritoryNavigation
 	private DateTime _nextColliderRebuild;
 	private DateTime _gateCheckUntil;
 	internal bool HasDutyGates { get; private set; }
+
+	/// <summary>From now on the map has no gates where they are closed now. Framework thread only.</summary>
+	/// <returns>False when there is nothing to leave out.</returns>
+	internal bool IgnoreClosedGates()
+	{
+		// The arenas in the Occult Crescent are closed for good reason.
+		if (!HasDutyGates || encounterArenas.Count != 0 || _appliedColliders is not { } applied) return false;
+		var added = 0;
+		foreach (var (key, collider) in ClosedColliders(applied).Concat(Ground?.ColliderBaseline(CurrentKey) is { } ground ? ClosedColliders(ground) : []))
+		{
+			var state = collider.State;
+			var gate = state.Type == (int)ColliderType.Box
+				? new MappingTheRealm.Runtime.IgnoredGates.Gate(key.Id, state.Position, state.Scale, state.Rotation)
+				: new(key.Id, (collider.Min + collider.Max) / 2, (collider.Max - collider.Min) / 2, Quaternion.Identity);
+			if (!ignoredGates.Add(gate)) continue;
+			added++;
+			Svc.Log.Information("Leaving out the closed {Type} {Id:X} at {Position}", (ColliderType)state.Type, key.Id, state.Position);
+		}
+		if (added == 0) return false;
+		Svc.Log.Information("Nothing opens, so {Count} closed gates are left out of the map", added);
+		NavigationRecording.Active?.Record("Gates left out", $"{added}");
+		return true;
+	}
+
+	/// <summary>The character got stuck. When that is because of a gate that was left out, it counts again. Framework thread only.</summary>
+	internal bool StoppedByGate(Vector3 position)
+	{
+		if (!ignoredGates.StoppedAt(position)) return false;
+		_nextColliderCheck = DateTime.Now;
+		Svc.Log.Information("Stopped at {Position} by a gate that was left out, so it counts again", position);
+		return true;
+	}
 
 	internal void ExpediteGateCheck()
 	{
@@ -76,6 +109,7 @@ public sealed partial class TerritoryNavigation
 		_groundRetry = false;
 		ForgetGroundFailures();
 		HasDutyGates = false;
+		ignoredGates.Clear();
 		_gateCheckUntil = default;
 		_colliderBaseline = null;
 		_appliedColliders = null;
