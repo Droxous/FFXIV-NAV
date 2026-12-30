@@ -13,6 +13,7 @@ internal sealed class SavedFile<T>(string? path, Action<Exception>? report) : ID
         // One odd number must not keep everything else from being saved.
         NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals
     };
+    private readonly Lock file = new();
     private Task writing = Task.CompletedTask;
     private T? next;
 
@@ -39,7 +40,12 @@ internal sealed class SavedFile<T>(string? path, Action<Exception>? report) : ID
 
     private void Write()
     {
-        var value = Interlocked.Exchange(ref next, null)!;
+        lock (file)
+            if (Interlocked.Exchange(ref next, null) is { } value) Write(value);
+    }
+
+    private void Write(T value)
+    {
         var temporary = $"{path}.{Environment.ProcessId}.tmp";
         try
         {
@@ -53,5 +59,15 @@ internal sealed class SavedFile<T>(string? path, Action<Exception>? report) : ID
         }
     }
 
-    public void Dispose() => writing.Wait(TimeSpan.FromSeconds(5));
+    /// <summary>Writes what is still waiting right here, since a busy computer may not get to it in the background before the plugin is gone.</summary>
+    public void Dispose()
+    {
+        // Another write that hangs must not keep the plugin from closing.
+        if (!file.TryEnter(TimeSpan.FromSeconds(5))) return;
+        try
+        {
+            if (Interlocked.Exchange(ref next, null) is { } value) Write(value);
+        }
+        finally { file.Exit(); }
+    }
 }
