@@ -60,7 +60,7 @@ internal sealed partial class NavigationSession : IDisposable
             Territory.Ground = Ground;
             Generation = new(new ZoneBuilder(this));
             Trouble = shutdown.Own(new TroubleMemory(storage.TroubleFile, DateTime.UtcNow,
-                static e => Svc.Log.Warning(e, "Could not read or save the remembered trouble spots")));
+                static e => Svc.Log.Warning(e, "Could not read or save the remembered trouble spots"), KnownTrouble.Places));
             Problems = shutdown.Own(new ProblemLog(storage.ProblemFile, DateTime.UtcNow,
                 static e => Svc.Log.Warning(e, "Could not read or save the recorded problems")));
             Times = shutdown.Own(new TravelTimes(storage.TimesFile, static e => Svc.Log.Warning(e, "Could not read or save the travel times")));

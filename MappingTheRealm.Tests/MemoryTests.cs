@@ -209,6 +209,32 @@ public sealed class MemoryTests : IDisposable
     }
 
     [Fact]
+    public void Places_that_come_with_the_plugin_are_avoided_until_it_walks_through()
+    {
+        KnownPlace[] known = [new(Zone, At(30, 30)), new(Zone, At(50, 50)), new(1, At(30, 30))];
+        TroubleMemory New(DateTime now) => new(File, now, e => throw e, known);
+        var memory = New(Now);
+        Assert.Equal([new(At(30, 30), 1.5f), new StuckCircle(At(50, 50), 1.5f)], memory.Places.Active(Zone, Now));
+        // They are not what the user can see and clear, and they do not expire.
+        Assert.Equal(0, memory.Count);
+        memory.Clear();
+        Assert.Equal(2, memory.Places.Active(Zone, Now.AddYears(1)).Length);
+
+        // Getting stuck there makes it one of its own, which replaces the one that came with the plugin.
+        memory.Places.Hit(Zone, At(50, 49.5f), new(0, 1), 1, Now);
+        Assert.Equal(1, memory.CountIn(Zone));
+        for (var z = 25f; z < 35; z += 0.1f) memory.Places.Walked(Zone, At(30, z));
+        Assert.Equal([At(50, 50)], memory.Places.Active(Zone, Now).Select(c => c.Center));
+        memory.Save(Now);
+        memory.Dispose();
+        memory = New(Now);
+        Assert.Equal([At(50, 50)], memory.Places.Active(Zone, Now).Select(c => c.Center));
+        Assert.Single(memory.Places.Active(1, Now));
+        memory.Dispose();
+        Assert.All(KnownTrouble.Places, p => Assert.True(p.Zone != 0 && TroubleMemory.Valid(p.Center)));
+    }
+
+    [Fact]
     public void A_place_where_it_got_stuck_is_avoided_after_a_restart()
     {
         // The nearest of two doors is blocked, which the map does not know.

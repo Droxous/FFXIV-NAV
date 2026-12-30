@@ -56,6 +56,8 @@ public sealed class StuckSpots
         internal readonly List<Vector3> Outline = [];
         internal int Count;
         internal int Times;
+        // It came with the plugin, and nothing happened here since.
+        internal bool Known;
         internal long Move = -1;
         internal int InMove;
         // On which hands there was no way along it on this move.
@@ -70,8 +72,13 @@ public sealed class StuckSpots
     private Spot? latest;
     private uint walkedZone;
 
-    public int Count => spots.Count;
-    public int CountIn(uint zone) => spots.Count(s => s.Zone == zone);
+    /// <summary>Without the places that came with the plugin.</summary>
+    public int Count => spots.Count(s => !s.Known);
+    public int CountIn(uint zone) => spots.Count(s => s.Zone == zone && !s.Known);
+
+    // Places that came with the plugin and turned out to be passable.
+    private readonly HashSet<KnownPlace> passable = [];
+    internal IReadOnlyCollection<KnownPlace> Passable => passable;
 
     /// <summary>The place where the character got stuck last.</summary>
     public StuckCircle[] Latest => latest == null ? [] : Circles(latest);
@@ -95,7 +102,7 @@ public sealed class StuckSpots
             WalkedTrail.Horizontal(c.Position, center) <= MathF.Max(SamePlace, s.Level.Radius + 1.5f)));
         if (spot == null)
         {
-            if (CountIn(zone) >= MostPerZone) spots.Remove(spots.Where(s => s.Zone == zone).MinBy(s => s.LastHit)!);
+            if (CountIn(zone) >= MostPerZone) spots.Remove(spots.Where(s => s.Zone == zone && !s.Known).MinBy(s => s.LastHit)!);
             spots.Add(spot = new(zone));
         }
         else if (now - spot.LastHit > Recent) spot.Count = 1;
@@ -109,6 +116,7 @@ public sealed class StuckSpots
         spot.Times++;
         spot.Move = move;
         spot.LastHit = now;
+        spot.Known = false;
         latest = spot;
         if (!spot.Centers.Exists(c => WalkedTrail.Horizontal(c.Position, center) < 0.5f))
         {
@@ -138,7 +146,13 @@ public sealed class StuckSpots
         }
         var forgot = false;
         foreach (var spot in spots)
-            if (spot.Zone == zone) forgot |= spot.Centers.RemoveAll(c => Through(c, position)) > 0;
+            if (spot.Zone == zone)
+                forgot |= spot.Centers.RemoveAll(c =>
+                {
+                    if (!Through(c, position)) return false;
+                    if (spot.Known) passable.Add(new(zone, c.Position));
+                    return true;
+                }) > 0;
         if (forgot) spots.RemoveAll(s => s.Centers.Count == 0);
         return forgot;
     }
@@ -161,14 +175,14 @@ public sealed class StuckSpots
 
     public void Clear(uint? zone = null)
     {
-        spots.RemoveAll(s => zone == null || s.Zone == zone);
+        spots.RemoveAll(s => !s.Known && (zone == null || s.Zone == zone));
         if (latest != null && !spots.Contains(latest)) latest = null;
     }
 
     internal StuckPlace[] Save(DateTime now)
     {
         Expire(now);
-        return [.. spots.Select(s => new StuckPlace(s.Zone, [.. s.Centers.Select(c => c.Position)], Math.Min(s.Count, Levels.Length), s.Times, s.LastHit,
+        return [.. spots.Where(s => !s.Known).Select(s => new StuckPlace(s.Zone, [.. s.Centers.Select(c => c.Position)], Math.Min(s.Count, Levels.Length), s.Times, s.LastHit,
             s.Outline.Count == 0 ? null : [.. s.Outline]))];
     }
 
@@ -210,8 +224,21 @@ public sealed class StuckSpots
     public int SideToTry(int wanted) => latest is not { InMove: <= MostTraces } spot ? 0 :
         (spot.Closed & (wanted > 0 ? 2 : 1)) == 0 ? wanted : (spot.Closed & (wanted > 0 ? 1 : 2)) == 0 ? -wanted : 0;
 
+    /// <summary>Adds the places that come with the plugin, except where it knows more itself.</summary>
+    internal void AddKnown(IEnumerable<KnownPlace> places, IEnumerable<KnownPlace> gotThrough)
+    {
+        passable.UnionWith(gotThrough);
+        foreach (var place in places)
+        {
+            if (passable.Contains(place) || spots.Exists(s => s.Zone == place.Zone && s.Centers.Exists(c => Vector3.Distance(c.Position, place.Center) <= SamePlace))) continue;
+            var spot = new Spot(place.Zone) { Count = 1, Known = true };
+            spot.Centers.Add(new(place.Center));
+            spots.Add(spot);
+        }
+    }
+
     private static StuckCircle[] Circles(Spot spot) => [.. spot.Centers.Select(c => new StuckCircle(c.Position, spot.Level.Radius)),
         .. spot.Outline.Select(p => new StuckCircle(p, OutlineRadius))];
 
-    private void Expire(DateTime now) => spots.RemoveAll(s => now - s.LastHit > TroubleMemory.Lifetime(s.Times));
+    private void Expire(DateTime now) => spots.RemoveAll(s => !s.Known && now - s.LastHit > TroubleMemory.Lifetime(s.Times));
 }
