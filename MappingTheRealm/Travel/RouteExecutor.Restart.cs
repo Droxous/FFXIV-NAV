@@ -49,6 +49,7 @@ internal sealed partial class RouteExecutor
         var choice = tripWatch.Restart(teleports, from, start, goalTerritory, goal, DateTime.UtcNow);
         if (choice is { } crystal)
         {
+            if (ActiveReport is { } report) report.Restarts++;
             RecordRouteActivity("Teleporting to start over", $"Aetheryte {crystal.Id} in {TerritoryLabels.ForLog(crystal.Territory)}");
             Svc.Log.Warning("Tireless Navigation teleports to aetheryte {Id} in {Territory:l} to start the trip over", crystal.Id,
                 TerritoryLabels.ForLog(crystal.Territory));

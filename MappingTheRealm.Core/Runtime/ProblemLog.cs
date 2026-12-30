@@ -25,9 +25,10 @@ public sealed record ProblemContext(uint Zone, string ZoneName, Vector3 Position
 /// <param name="Planning">It took long to plan a route, so the steps are the parts of planning.</param>
 /// <param name="Nearby">The characters and objects close to the place, without names.</param>
 /// <param name="Ground">The loaded collision around the place, see <see cref="Surroundings"/>.</param>
+/// <param name="Lost">How many seconds it went on. When it started again after a while, the time between does not count.</param>
 public sealed record Problem(DateTime At, ProblemContext Context, float FramesPerSecond, string? Obstacle, WalkedPoint[] Walked,
     ProblemStep[] Steps, int Troubles, PlannedPoint[]? LastPlanned = null, string? End = null, DateTime? EndedAt = null,
-    bool Planning = false, string? Nearby = null, string? Ground = null);
+    bool Planning = false, string? Nearby = null, string? Ground = null, float Lost = 0);
 
 /// <summary>
 /// Always remembers the last minute of movement, and keeps a record of it when something goes wrong.
@@ -67,7 +68,7 @@ public sealed class ProblemLog : IDisposable
     private Vector3? last;
     private float sinceSample, idle, frameSeconds;
     private int frames;
-    private DateTime lastTrouble, lastSave;
+    private DateTime lastTrouble, lastSave, opened;
     private bool unsaved;
     // Where it went wrong the last time, and where it wanted to go then.
     private Vector3 place;
@@ -75,6 +76,10 @@ public sealed class ProblemLog : IDisposable
 
     public IReadOnlyList<Problem> Problems => problems;
     public bool Open => open;
+    /// <summary>Those that still went on when the game or the plugin closed without saying so.</summary>
+    public IReadOnlyList<Problem> Interrupted { get; private set; } = [];
+    /// <summary>One is over. The same one can start again and end once more.</summary>
+    public event Action<Problem>? Ended;
 
     public ProblemLog(string? file, DateTime now, Action<Exception>? report = null)
     {
@@ -83,7 +88,21 @@ public sealed class ProblemLog : IDisposable
         {
             if (saved.Version != 1) return;
             foreach (var problem in (saved.Problems ?? []).OfType<Problem>().Where(Valid).TakeLast(Most))
-                problems.Add(problem.End != null ? problem : problem with { End = "the game or plugin was closed", EndedAt = TroubleMemory.NotLater(problem.At, now) });
+            {
+                if (problem.End != null)
+                {
+                    problems.Add(problem);
+                    continue;
+                }
+                // The last thing it tried is the last that is known.
+                var closed = problem with
+                {
+                    End = "the game or plugin was closed", EndedAt = TroubleMemory.NotLater(problem.At, now),
+                    Lost = problem.Steps.Length == 0 ? 0 : MathF.Max(0, problem.Steps[^1].Seconds)
+                };
+                problems.Add(closed);
+                Interrupted = [.. Interrupted, closed];
+            }
         }, problems.Clear);
     }
 
@@ -153,7 +172,7 @@ public sealed class ProblemLog : IDisposable
             problems.Add(new(now, context with { Planned = Trim(context.Planned, MostPlanned), Speed = TopSpeed() },
                 frameSeconds > 0 ? frames / frameSeconds : 0, null, [.. walked], [], 0));
             if (problems.Count > Most) problems.RemoveAt(LeastNeeded());
-            open = true;
+            (open, opened) = (true, now);
         }
         var problem = problems[^1];
         if (Vector3.Distance(problem.Context.Position, place) > SameSpot)
@@ -221,13 +240,13 @@ public sealed class ProblemLog : IDisposable
         var problem = problems[index];
         problems.RemoveAt(index);
         problems.Add(problem);
-        Reopen();
+        Reopen(now);
         return true;
     }
 
-    private void Reopen()
+    private void Reopen(DateTime now)
     {
-        open = true;
+        (open, opened) = (true, now);
         idle = 0;
         walked.Clear();
         walked.AddRange(problems[^1].Walked);
@@ -278,7 +297,7 @@ public sealed class ProblemLog : IDisposable
         {
             (place, target) = (problems[^1].Context.Position, Goal);
             lastTrouble = now;
-            Reopen();
+            Reopen(now);
         }
         var problem = problems[^1];
         var (length, closest, jumps, from) = (0f, float.PositiveInfinity, 0, position);
@@ -358,9 +377,11 @@ public sealed class ProblemLog : IDisposable
     {
         if (planning == null) return;
         foreach (var part in parts) AddPlanningStep(part, now);
-        Replace(planning with { End = end, EndedAt = now });
+        var over = planning with { End = end, EndedAt = now, Lost = MathF.Max(0, (float)(now - planning.At).TotalSeconds) };
+        Replace(over);
         planning = null;
         Save(now);
+        Ended?.Invoke(over);
     }
 
     private void AddPlanningStep(string what, DateTime now)
@@ -392,8 +413,10 @@ public sealed class ProblemLog : IDisposable
     private void Finish(string end, DateTime now)
     {
         open = false;
-        problems[^1] = problems[^1] with { Walked = [.. ProblemReport.Simplify([.. walked], KeptWalked)], End = end, EndedAt = now };
+        problems[^1] = problems[^1] with { Walked = [.. ProblemReport.Simplify([.. walked], KeptWalked)], End = end, EndedAt = now,
+            Lost = problems[^1].Lost + MathF.Max(0, (float)(now - opened).TotalSeconds) };
         Save(now);
+        Ended?.Invoke(problems[^1]);
     }
 
     public void Clear()

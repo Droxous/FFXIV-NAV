@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Plugin;
+using MappingTheRealm.Runtime;
 using MappingTheRealm.Ipc;
 using MappingTheRealm.WorldTravel.Enums;
 
@@ -146,6 +147,16 @@ internal sealed partial class TravelHost : IDisposable
             return true;
         }, movementOptions);
 
+    /// <summary>Gets every trip that is over, on any thread.</summary>
+    internal Action<TripEntry>? TripEnded { private get; set; }
+
+    private void NoteTrip(TravelReport? report, TripEnd end, string? why = null)
+    {
+        if (report == null || TripEnded is not { } ended) return;
+        var seconds = report.ElapsedMs / 1000f;
+        ended(new(DateTime.UtcNow.AddSeconds(-seconds), seconds, report.Destination, end, report.Restarts, why));
+    }
+
     private async Task<T> RunRouteAsync<T>(string? owner, string request, string destination,
         Func<RealmNavigator, CancellationToken, Task<T>> run, MovementOptions? movementOptions)
     {
@@ -167,12 +178,14 @@ internal sealed partial class TravelHost : IDisposable
             report = new TravelReport(request, caller, origin, destination);
             var result = await active.RunAsync(PauseAutomationAsync,
                 () => ExecuteRouteAsync(owner, run, report, movementOptions, route));
+            NoteTrip(report, TripEnd.Arrived);
             Svc.Log.Information("Tireless Navigation {Request} completed for {Caller} in {ElapsedMs} ms: from {Origin} to {Destination}",
                 request, caller, (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds, origin, destination);
             return result;
         }
         catch (OperationCanceledException)
         {
+            NoteTrip(report, TripEnd.Stopped);
             Svc.Log.Information("Tireless Navigation {Request} cancelled for {Caller} after {ElapsedMs} ms: from {Origin} to {Destination}",
                 request, caller, (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds, origin, destination);
             throw;
@@ -182,6 +195,8 @@ internal sealed partial class TravelHost : IDisposable
             var code = exception is RouteFailure failure ? failure.Code :
                 exception is ArgumentException ? "InvalidRequest" : "Failed";
             exception.Data["MappingTheRealm.Code"] = code;
+            // While something else moves the character, asking again and again is not a trip.
+            if (code != "Busy") NoteTrip(report, TripEnd.Failed, exception.GetBaseException().Message);
             failures[owner] = (code, exception.Message, report?.Format() ?? string.Empty);
             Svc.Log.Error(exception, "Tireless Navigation {Request} failed for {Caller} after {ElapsedMs} ms: from {Origin} to {Destination}. {Reason}",
                 request, caller, (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds, origin, destination, exception.Message);

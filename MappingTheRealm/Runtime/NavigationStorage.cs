@@ -14,6 +14,7 @@ internal sealed class NavigationStorage : IDisposable
     internal DirectoryInfo MeshCache { get; }
     internal string TroubleFile { get; }
     internal string ProblemFile { get; }
+    internal string DiaryFile { get; }
     internal string TimesFile { get; }
     internal string EnemyFile { get; }
     internal string Directory { get; }
@@ -28,6 +29,7 @@ internal sealed class NavigationStorage : IDisposable
         defaultMeshCache = Path.Combine(directory.FullName, "meshcache");
         TroubleFile = Path.Combine(directory.FullName, "trouble-spots.json");
         ProblemFile = Path.Combine(directory.FullName, "problems.json");
+        DiaryFile = Path.Combine(directory.FullName, "trips.json");
         TimesFile = Path.Combine(directory.FullName, "travel-times.json");
         EnemyFile = Path.Combine(directory.FullName, "enemies.json");
         Directory = directory.FullName;

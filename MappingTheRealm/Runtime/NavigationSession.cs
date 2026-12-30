@@ -21,6 +21,7 @@ internal sealed partial class NavigationSession : IDisposable
     internal RouteFollower Follower { get; }
     internal TroubleMemory Trouble { get; }
     internal ProblemLog Problems { get; }
+    internal TripDiary Diary { get; }
     internal MovementQueue Movement { get; }
     internal NavigationRecording Recording { get; } = new();
     internal TravelHost Travel { get; }
@@ -61,8 +62,12 @@ internal sealed partial class NavigationSession : IDisposable
             Generation = new(new ZoneBuilder(this));
             Trouble = shutdown.Own(new TroubleMemory(storage.TroubleFile, DateTime.UtcNow,
                 static e => Svc.Log.Warning(e, "Could not read or save the remembered trouble spots"), KnownTrouble.Places));
+            Diary = shutdown.Own(new TripDiary(storage.DiaryFile, DateTime.UtcNow,
+                static e => Svc.Log.Warning(e, "Could not read or save the list of trips")));
             Problems = shutdown.Own(new ProblemLog(storage.ProblemFile, DateTime.UtcNow,
                 static e => Svc.Log.Warning(e, "Could not read or save the recorded problems")));
+            foreach (var problem in Problems.Interrupted) Diary.AddStuck(problem, DateTime.UtcNow);
+            Problems.Ended += problem => Diary.AddStuck(problem, DateTime.UtcNow);
             Times = shutdown.Own(new TravelTimes(storage.TimesFile, static e => Svc.Log.Warning(e, "Could not read or save the travel times")));
             UseTravelTimes();
             Enemies = shutdown.Own(new EnemyMemory(storage.EnemyFile, DateTime.UtcNow,
@@ -72,6 +77,7 @@ internal sealed partial class NavigationSession : IDisposable
             shutdown.Prepend(Movement.Stop);
             shutdown.Prepend(Recording.Dispose);
             Travel = shutdown.Own(new TravelHost(plugin, new LocalNavigation(Territory, Follower, Movement) { TravelTime = NoteTravelTime }, storage.Shared));
+            Travel.TripEnded = trip => Diary.Add(trip, DateTime.UtcNow);
             Guide = shutdown.Own(new GuidedTravel(this));
             Drive = shutdown.Own(new TestDriver(this, storage.Directory));
             BindMeshEndpoints(plugin);

@@ -135,7 +135,10 @@ internal sealed class TravelReport(string request, string owner, string origin, 
 
     internal (uint Territory, System.Numerics.Vector3 Point)? Goal { get; set; }
     internal string Title => $"{request} · {destination}";
+    internal string Destination => destination;
     internal string Owner => owner;
+    /// <summary>How often the trip teleported to an aetheryte to start over.</summary>
+    internal int Restarts { get; set; }
 
     internal static string MovementLabel(GroundMovementMode mode) => mode switch
     {

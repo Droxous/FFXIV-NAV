@@ -71,6 +71,8 @@ public class MainWindow : Window, IDisposable
 				new("Travel",
 				[
 					overview,
+					new("Summary", FontAwesomeIcon.ClipboardList, new SummaryPage(session.Diary, session.Problems,
+						() => session.Travel.LatestReport is { } trip && trip.Read().Active ? (trip.Title, trip.ElapsedMs / 1000f) : null).Draw),
 					new("Exploration", FontAwesomeIcon.Compass, new ExplorationPage(session).Draw),
 					unlocks,
 					new("Transport network", FontAwesomeIcon.ProjectDiagram, new NetworkPage(session).Draw),

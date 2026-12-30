@@ -322,7 +322,7 @@ internal static class UiWidgets
         ImGui.TextWrapped(text);
     }
 
-    internal static ColumnScope Column(string id, int index, int count)
+    internal static ColumnScope Column(string id, int index, int count, float height = 0)
     {
         var gap = Px(8);
         var total = ImGui.GetWindowContentRegionMax().X - ImGui.GetWindowContentRegionMin().X;
@@ -330,7 +330,7 @@ internal static class UiWidgets
         if (index > 0) ImGui.SameLine(0, gap);
         var padding = ImGui.GetStyle().WindowPadding;
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(Px(CardPadding), 0));
-        var open = ImGui.BeginChild(id, new Vector2(index == count - 1 ? 0 : width, 0), false, ImGuiWindowFlags.AlwaysUseWindowPadding);
+        var open = ImGui.BeginChild(id, new Vector2(index == count - 1 ? 0 : width, height), false, ImGuiWindowFlags.AlwaysUseWindowPadding);
         ImGui.PopStyleVar();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, padding);
         return new ColumnScope(open);
