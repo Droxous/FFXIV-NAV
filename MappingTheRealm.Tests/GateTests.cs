@@ -112,12 +112,25 @@ public class GateTests
         atGate.Approach(new());
         Assert.InRange(Waited(atGate), GateWait.Limit.TotalSeconds - 1, GateWait.Limit.TotalSeconds + 1);
 
-        static double Waited(GateWait wait)
-        {
-            var calm = 0;
-            for (var now = Start; wait.Waits(false, now += TimeSpan.FromSeconds(0.1), begun: true);) calm++;
-            return calm / 10.0;
-        }
+    }
+
+    [Fact]
+    public void It_does_not_wait_long_when_nothing_is_closed()
+    {
+        Assert.InRange(Waited(new(), nothingClosed: true), 1, 2);
+        // The ring at the entrance is not on every map.
+        var wait = new GateWait();
+        Assert.True(wait.Waits(false, Start, nothingClosed: true));
+        Assert.True(wait.Waits(false, Start.AddSeconds(1), nothingClosed: true));
+        Assert.True(wait.Waits(false, Start.AddSeconds(2), nothingClosed: true));
+        Assert.True(wait.Waits(false, Start.AddSeconds(3), nothingClosed: true));
+    }
+
+    private static double Waited(GateWait wait, bool nothingClosed = false)
+    {
+        var calm = 0;
+        for (var now = Start; wait.Waits(false, now += TimeSpan.FromSeconds(0.1), begun: true, nothingClosed);) calm++;
+        return calm / 10.0;
     }
 
     [Fact]

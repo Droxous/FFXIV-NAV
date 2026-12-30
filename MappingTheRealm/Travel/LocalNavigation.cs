@@ -33,6 +33,8 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
 
     /// <summary>There is no map of this zone for now, so the only way out is a teleport.</summary>
     internal bool MapFailed => !IsReady && manager.LoadState == BuildState.Failed;
+    /// <summary>There is no map to walk on yet, but there will be one.</summary>
+    internal bool MapBuilding => !HasWalkingMap && MeshStatus().IsBuilding;
     /// <summary>The map failed to load and is loaded again in a moment, so waiting for it can help.</summary>
     internal bool MapRetriesSoon => MapFailed && manager.RetriesSoon;
     /// <summary>Another one for every try to load a map.</summary>
@@ -427,7 +429,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
                         Origin();
                         if (stopEarly?.Invoke() == true || !ReferenceEquals(collision, manager.Ground?.CollisionVersion())) return true;
                         if (!manager.HasDutyGates || !gates.Waits(Svc.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat], DateTime.UtcNow,
-                                Svc.DutyState.IsDutyStarted)) return false;
+                                Svc.DutyState.IsDutyStarted, manager.HasNothingClosed)) return false;
                         manager.ExpediteGateCheck();
                         follower.TripPlanning = "Waiting for a gate to open";
                         if (!logged) Svc.Log.Information("No way to {Goal} yet, waiting for a gate to open", goal);

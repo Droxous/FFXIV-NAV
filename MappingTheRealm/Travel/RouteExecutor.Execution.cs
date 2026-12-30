@@ -122,9 +122,9 @@ internal sealed partial class RouteExecutor : IDisposable
     private object? failedMapLeft;
 
     /// <summary>A teleport needs no map of the zone it starts from.</summary>
-    private bool TeleportsAwayFromFailedMap()
+    private bool TeleportsAwayFromMissingMap()
     {
-        if (activeCommand is not null || !localNavigation.MapFailed || CurrentRouteStepIndex >= CurrentRouteSteps.Length ||
+        if (activeCommand is not null || !localNavigation.MapFailed && !localNavigation.MapBuilding || CurrentRouteStepIndex >= CurrentRouteSteps.Length ||
             CurrentRouteSteps[CurrentRouteStepIndex].Mode != WorldTravel.Enums.TravelMode.Teleport)
             return false;
         failedMapLeft = localNavigation.MapLoad;
@@ -155,7 +155,7 @@ internal sealed partial class RouteExecutor : IDisposable
         var navigationReady = localNavigation.IsReady;
         TimeLeg(navigationReady);
         if (!navigationReady && activeCommand?.Type != MappingCommandType.Teleport && interactionLandingStarted == default &&
-            !TeleportsAwayFromFailedMap())
+            !TeleportsAwayFromMissingMap())
         {
             if (MeshWaitFailed(DateTime.UtcNow))
                 return;

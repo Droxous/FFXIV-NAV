@@ -140,12 +140,12 @@ internal sealed partial class TravelHost : IDisposable
         }).WaitAsync(token);
 
     private Task RunRouteAsync(string? owner, string request, string destination,
-        Func<RealmNavigator, CancellationToken, Task> run, MovementOptions? movementOptions = null) =>
+        Func<RealmNavigator, CancellationToken, Task> run, MovementOptions? movementOptions = null, uint goalTerritory = 0) =>
         RunRouteAsync(owner, request, destination, async (nav, token) =>
         {
             await run(nav, token);
             return true;
-        }, movementOptions);
+        }, movementOptions, goalTerritory);
 
     /// <summary>Gets every trip that is over, on any thread.</summary>
     internal Action<TripEntry>? TripEnded { private get; set; }
@@ -158,10 +158,12 @@ internal sealed partial class TravelHost : IDisposable
     }
 
     private async Task<T> RunRouteAsync<T>(string? owner, string request, string destination,
-        Func<RealmNavigator, CancellationToken, Task<T>> run, MovementOptions? movementOptions)
+        Func<RealmNavigator, CancellationToken, Task<T>> run, MovementOptions? movementOptions, uint goalTerritory = 0)
     {
         if (string.IsNullOrWhiteSpace(owner))
             throw new InvalidOperationException("The route caller could not be identified.");
+        // What went wrong with the trip before says nothing about this one.
+        failures.TryRemove(owner, out _);
         using var route = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var active = new ActiveRoute(owner, route);
         var caller = owner;
@@ -177,7 +179,7 @@ internal sealed partial class TravelHost : IDisposable
                 request, caller, origin, destination);
             report = new TravelReport(request, caller, origin, destination);
             var result = await active.RunAsync(PauseAutomationAsync,
-                () => ExecuteRouteAsync(owner, run, report, movementOptions, route));
+                () => ExecuteRouteAsync(owner, run, report, movementOptions, route, goalTerritory));
             NoteTrip(report, TripEnd.Arrived);
             Svc.Log.Information("Tireless Navigation {Request} completed for {Caller} in {ElapsedMs} ms: from {Origin} to {Destination}",
                 request, caller, (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds, origin, destination);
@@ -275,7 +277,7 @@ internal sealed partial class TravelHost : IDisposable
     }
 
     private async Task<T> ExecuteRouteAsync<T>(string? owner, Func<RealmNavigator, CancellationToken, Task<T>> run, TravelReport report,
-        MovementOptions? movementOptions, CancellationTokenSource route)
+        MovementOptions? movementOptions, CancellationTokenSource route, uint goalTerritory)
     {
         Volatile.Write(ref latestReport, report);
         try
@@ -300,7 +302,7 @@ internal sealed partial class TravelHost : IDisposable
                 try
                 {
                     await nav.WaitForCancelledTeleportAsync(token);
-                    await WaitForReadyAsync(token, mayTeleportAway: true);
+                    await WaitForReadyAsync(token, mayTeleportAway: true, goalTerritory);
                     await nav.LogRouteSnapshotAsync("start", token);
                     var value = await run(nav, token);
                     await nav.LogRouteSnapshotAsync("arrival", token);
@@ -323,7 +325,7 @@ internal sealed partial class TravelHost : IDisposable
                         nav.ActiveReport = null;
                     }
                 }
-            }, route.Token, movementOptions: movementOptions, mayTeleportAway: true);
+            }, route.Token, movementOptions: movementOptions, mayTeleportAway: true, goalTerritory: goalTerritory);
             route.Token.ThrowIfCancellationRequested();
             report.Finish("Route complete");
             return result;
@@ -351,11 +353,11 @@ internal sealed partial class TravelHost : IDisposable
     }
 
     private async Task<T> WithNavigatorAsync<T>(string? owner, Func<RealmNavigator, CancellationToken, Task<T>> run,
-        CancellationToken token, bool needsNavmesh = true, MovementOptions? movementOptions = null, bool mayTeleportAway = false)
+        CancellationToken token, bool needsNavmesh = true, MovementOptions? movementOptions = null, bool mayTeleportAway = false, uint goalTerritory = 0)
     {
         if (string.IsNullOrWhiteSpace(owner))
             throw new InvalidOperationException("The navigation caller could not be identified.");
-        if (needsNavmesh) await WaitForReadyAsync(token, mayTeleportAway);
+        if (needsNavmesh) await WaitForReadyAsync(token, mayTeleportAway, goalTerritory);
         await gate.WaitAsync(token);
         try
         {
@@ -409,12 +411,14 @@ internal sealed partial class TravelHost : IDisposable
         ExcludedAetheryteIds = new HashSet<uint>(Settings.ExcludedAetheryteIds),
     };
 
-    private async Task WaitForReadyAsync(CancellationToken token, bool mayTeleportAway = false)
+    /// <param name="goalTerritory">Where the trip goes, if that is known. To another zone it can be planned while the map of this one is still being built.</param>
+    private async Task WaitForReadyAsync(CancellationToken token, bool mayTeleportAway = false, uint goalTerritory = 0)
     {
         DateTime started = default;
         while (!await Svc.Framework.RunOnFrameworkThread(() =>
         {
             if (localNavigation.IsReady || mayTeleportAway && localNavigation.MapFailed) return true;
+            if (goalTerritory != 0 && Svc.ClientState.TerritoryType is var here && here != 0 && here != goalTerritory && localNavigation.MapBuilding) return true;
             localNavigation.CheckMeshWait(ref started);
             return false;
         }).WaitAsync(token))

@@ -9,6 +9,7 @@ internal static class TeleportTiming
     private static readonly uint[] OccupiedMessageIds = [7725, 7730, 7731, 7732, 7733, 7735, 7738, 7739, 7750, 7771];
     internal static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(10);
     internal static readonly TimeSpan RestrictionConfirmation = TimeSpan.FromMilliseconds(500);
+    internal static readonly TimeSpan RestrictionMemory = TimeSpan.FromSeconds(5);
     internal static readonly TimeSpan CastHandoffGrace = TimeSpan.FromSeconds(1.5);
     private static readonly TimeSpan ArrivalTimeout = TimeSpan.FromMinutes(1);
 
