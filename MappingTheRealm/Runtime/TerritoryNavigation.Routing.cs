@@ -110,6 +110,10 @@ public sealed partial class TerritoryNavigation
         colliders.Where(pair => !pair.Key.BgPart && MaterialRules.Conditional(pair.Value.State.MaterialId) &&
             MaterialRules.InBodySoup(pair.Value.State.MaterialId));
 
+    /// <summary>The map is up to date, and nothing on it could open. Framework thread only.</summary>
+    internal bool HasNothingClosed => _appliedColliders is { } applied && Ground is { GenerationState: not BuildState.Busy } ground &&
+        !ClosedColliders(applied).Any() && ground.ColliderBaseline(CurrentKey) is { } baseline && !ClosedColliders(baseline).Any();
+
     /// <summary>What is known about why nothing can be walked there, for the player and for reports.</summary>
     internal string ExplainNoWalk(Vector3 from, Vector3 to)
     {
