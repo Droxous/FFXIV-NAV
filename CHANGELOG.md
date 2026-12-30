@@ -2,6 +2,12 @@
 
 The release takes its text from the section of its version.
 
+## 2.12.2.2
+
+Not tested in the game yet.
+
+- Errors: When two parts of the ground aren't connected, the message has the place where the way ends and where it goes on. That shows what is wrong with the map.
+
 ## 2.12.2.1
 
 Not tested in the game yet.
