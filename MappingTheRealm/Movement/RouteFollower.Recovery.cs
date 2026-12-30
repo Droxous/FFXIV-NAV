@@ -18,6 +18,8 @@ public sealed partial class RouteFollower
     private const long CircleRefreshMs = 10_000;
 
     private readonly StuckDetector stuck = new();
+    // In a fight something else may hold it for a moment.
+    private readonly StuckDetector stuckInFight = new(8);
     private readonly WalkedTrail trail = new();
     private readonly TroubleMemory memory;
     private StuckSpots spots => memory.Places;
@@ -212,10 +214,11 @@ public sealed partial class RouteFollower
     private bool MadeNoProgress(in MotionFrame frame, in TransferFrame step, bool walking)
     {
         if (!walking || !NavigationPreferences.Current.Movement.StopOnStall || step.Active || step.FineApproach || transfers.WaitingForSprint ||
-            Svc.Condition[ConditionFlag.InCombat] || route[0].Type is not (WaypointKind.Default or WaypointKind.None or WaypointKind.Unlandable) ||
+            route[0].Type is not (WaypointKind.Default or WaypointKind.None or WaypointKind.Unlandable) ||
             !CanStepBack(frame))
         {
             stuck.Reset();
+            stuckInFight.Reset();
             return false;
         }
         triedAt = Environment.TickCount64;
@@ -229,14 +232,23 @@ public sealed partial class RouteFollower
             remaining += Horizontal(position, point.Position);
             position = point.Position;
         }
-        return stuck.Observe(remaining, frame.Seconds);
+        if (!Svc.Condition[ConditionFlag.InCombat])
+        {
+            stuckInFight.Reset();
+            return stuck.Observe(remaining, frame.Seconds);
+        }
+        stuck.Reset();
+        if (!stuckInFight.Observe(remaining, frame.Seconds)) return false;
+        stuckInFight.Reset();
+        return true;
     }
 
     private void WatchNewRoute()
     {
         // Following a moving target replans often. That must not start the two seconds over every time.
-        if (Environment.TickCount64 - triedAt <= SameAttemptMs) stuck.NewRoute();
-        else stuck.Reset();
+        foreach (var detector in (StuckDetector[])[stuck, stuckInFight])
+            if (Environment.TickCount64 - triedAt <= SameAttemptMs) detector.NewRoute();
+            else detector.Reset();
     }
 
     /// <summary>Starts walking back, or gives up after too many tries. False when this is not a case for walking back.</summary>
@@ -247,6 +259,7 @@ public sealed partial class RouteFollower
         {
             stuck.Reset();
             progress.ResetStall();
+            route.MetGate = true;
             GiveUp("a gate is closed");
             return true;
         }
