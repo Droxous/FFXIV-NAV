@@ -176,7 +176,7 @@ public sealed record WalkResult(bool Arrived, float Seconds, int TimesStuck, flo
 public static class Walker
 {
     public static WalkResult Walk(TestScene scene, Vector3 from, Vector3 to, StuckSpots spots, long move = 1, float speed = 6,
-        float limit = 120, bool recover = true, bool check = false)
+        float limit = 120, bool recover = true, bool check = false, WaysOut? ways = null, bool farther = true, Func<StuckCircle[], Vector3[]?>? plan = null)
     {
         const float dt = 1 / 60f;
         var now = new DateTime(2026, 1, 1);
@@ -213,10 +213,19 @@ public static class Walker
                 {
                     if (!recover) return new(false, t, 1, longest, position);
                     stuck++;
-                    if (spots.Hit(1, position, direction, move, now) is not { } distance) return new(false, t, stuck, longest, position);
+                    var known = spots.Hit(1, position, direction, move, now);
+                    if (ways?.Stuck(1, position, false, now) == WayOut.Walk &&
+                        StepAway.Out(scene.Locator, null, position, direction, ways.Tried(WayOut.Walk) - 1) is { } exit)
+                    {
+                        back = new([exit.Point]);
+                        continue;
+                    }
+                    if (known is not { } distance) return new(false, t, stuck, longest, position);
                     var way = trail.Back(position, distance);
                     if ((way.Count == 0 || Vector3.Distance(way[^1], position) < StepAway.Enough) &&
                         StepAway.Find(scene.Locator, null, position, direction) is { } free) way = [free];
+                    if (farther && distance > StuckSpots.FirstBack && way.Count > 0 &&
+                        StepAway.Farther(scene.Locator, null, position, way[^1], distance) is { } more) way.Add(more);
                     back = new(way);
                     continue;
                 }
@@ -227,7 +236,7 @@ public static class Walker
 
         Steering NewRoute()
         {
-            var route = (check
+            var route = (plan != null ? plan(spots.Active(1, now)) : check
                 ? RouteCheck.Plan(spots.Active(1, now), circles => scene.Route(position, to, circles), r => RouteCheck.FirstHit(position, r,
                     _ => true, scene.Locator, _ => scene.Collision, TimeSpan.MaxValue))
                 : scene.Route(position, to, spots.Active(1, now))) ?? throw new InvalidOperationException("No route");

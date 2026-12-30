@@ -82,6 +82,8 @@ internal sealed partial class RouteExecutor : IDisposable
         localWalkThreshold = Math.Max(0, effectiveConfiguration.LocalWalkThreshold);
         core = new MappingTheRealmCore(gameDataPath, effectiveConfiguration);
         SetMovementConfiguration(effectiveConfiguration);
+        navigation.SetWayOut(() => IsExecuting ? useFlight && !requireGroundTravel && !requireUnmountedTravel : null,
+            () => Mount(mountId, useMountRoulette));
         Svc.Condition.ConditionChange += OnConditionChange;
         Svc.Toasts.ErrorToast += OnRouteErrorToast;
         Svc.Framework.Update += OnFrameworkUpdate;

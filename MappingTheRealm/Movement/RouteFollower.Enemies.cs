@@ -21,7 +21,7 @@ public sealed partial class RouteFollower
     internal void KeepAway((ulong Instance, AvoidanceArea Area)[] enemies)
     {
         if (enemies.Length == 0 || Environment.TickCount64 - askedAt < EnemyPauseMs || route.Count == 0 || !route.CanRetry || !route.Flat ||
-            !route.GroundLeg || route.SuppliedPath || route.RebuildPending || back != null || left != null || transfers.Busy || driver.UserInput ||
+            !route.GroundLeg || route.SuppliedPath || route.RebuildPending || back != null || leaving != null || left != null || transfers.Busy || driver.UserInput ||
             Held || Svc.Condition[ConditionFlag.InCombat]) return;
         var goal = route.ReplanGoal;
         if (Vector3.Distance(goal, askedGoal) > 1) askedFor.Clear();

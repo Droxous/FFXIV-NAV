@@ -1,8 +1,10 @@
 using Dalamud.Game.ClientState.Conditions;
+using MappingTheRealm.Geometry;
 using MappingTheRealm.Ground;
 using MappingTheRealm.Navigation.Terrain;
 using MappingTheRealm.Runtime;
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 
 namespace MappingTheRealm.Navigation.Movement;
@@ -66,8 +68,10 @@ public sealed partial class RouteFollower
         if (zone != circlesFor.Territory || frame.Timestamp - circlesFor.At > CircleRefreshMs) RefreshStuckCircles(frame.Timestamp);
         seen = frame.Position;
         var (at, seconds) = (frame.Position, frame.Seconds);
-        Log(() => problems.Observe(zone, at, route.Count > 0 || back != null || flyBack != null, seconds, DateTime.UtcNow));
+        Log(() => problems.Observe(zone, at, route.Count > 0 || back != null || flyBack != null || leaving != null, seconds, DateTime.UtcNow));
         JudgeJump(frame);
+        if (zone != circlesFor.Territory) mountedAt = null;
+        if (Svc.Condition[ConditionFlag.Mounted]) mountedAt = Environment.TickCount64;
         var walking = OnGround && !frame.Jumping;
         GroundMovement.Live.Speed.Observe(frame.Position, frame.Seconds, walking && !frame.Sprinting && !frame.Jogging &&
             !Any(ConditionFlag.Mounted, ConditionFlag.BeingMoved, ConditionFlag.MountOrOrnamentTransition));
@@ -87,6 +91,7 @@ public sealed partial class RouteFollower
     internal void ForgetTrouble(uint? zone)
     {
         memory.Clear(zone);
+        waysOut.Clear();
         SaveMemory();
     }
 
@@ -181,9 +186,27 @@ public sealed partial class RouteFollower
         territory.FailedJumps = memory.Jumps.Avoided(circlesFor.Territory, DateTime.UtcNow);
     }
 
-    private bool CanStepBack(in MotionFrame frame) =>
-        NavigationPreferences.Current.Movement.RetryOnStall && MovementAllowed && route.Planar && !route.InVolume &&
-        !route.ArrivalYaw.HasValue && !transfers.Busy && !frame.Jumping && !driver.UserInput && OnGround && !Held;
+    private bool CanStepBack(in MotionFrame frame) => WhyNotStepBack(frame) == null;
+
+    /// <summary>What keeps it from walking back, or null.</summary>
+    private string? WhyNotStepBack(in MotionFrame frame) =>
+        !NavigationPreferences.Current.Movement.RetryOnStall ? "rerouting is off" :
+        !MovementAllowed ? "movement is not allowed" :
+        !route.Planar || route.InVolume || !OnGround ? "not on foot" :
+        route.ArrivalYaw.HasValue ? "it is turning to a direction at the goal" :
+        // Only while it jumps. Working out the takeoff again can wait.
+        transfers.Controller.Active ? "a jump has begun" :
+        frame.Jumping ? "the game says that it is jumping" :
+        driver.UserInput ? "someone is steering" :
+        Held ? "the character is busy" : null;
+
+    /// <summary>Whether it stays in one place because of the place, even if it cannot walk back right now.</summary>
+    private bool PlaceIsToBlame => NavigationPreferences.Current.Movement.RetryOnStall && MovementAllowed && route.Planar && !route.InVolume &&
+        !driver.UserInput && !Held && !Any(ConditionFlag.InCombat, ConditionFlag.Diving, ConditionFlag.Swimming, ConditionFlag.InFlight);
+
+    // Something low can keep it "jumping" without an end.
+    private const float LongestJump = 2;
+    private float jumpSeconds;
 
     /// <summary>True after about two seconds of trying to walk without getting closer to the end of the route.</summary>
     private bool MadeNoProgress(in MotionFrame frame, in TransferFrame step, bool walking)
@@ -219,15 +242,30 @@ public sealed partial class RouteFollower
     /// <summary>Starts walking back, or gives up after too many tries. False when this is not a case for walking back.</summary>
     private bool BeginStepBack(in MotionFrame frame, Vector3 target)
     {
-        if (!CanStepBack(frame)) return false;
+        var reason = WhyNotStepBack(frame);
+        if (reason != null)
+        {
+            if (route.Planar) Svc.Log.Information("Stuck at {Position}, but it cannot walk back: {Reason:l}", frame.Position, reason);
+            refusedBack = route.Planar ? reason : null;
+            if (!PlaceIsToBlame) return false;
+        }
         var position = frame.Position;
         var heading = new Vector2(target.X - position.X, target.Z - position.Z);
         // Something at the edge kept it from dropping down.
-        if (left is { } jump && !jumpWatch.Reached(position)) Remember(jump, "something held it at the edge");
+        if (reason == null && left is { } jump && !jumpWatch.Reached(position)) Remember(jump, "something held it at the edge");
         var distance = spots.Hit(Svc.ClientState.TerritoryType, position, heading, moveId, DateTime.UtcNow);
         SaveMemory();
         stuck.Reset();
         progress.ResetStall();
+        switch (waysOut.Stuck(Svc.ClientState.TerritoryType, position, MayFlyOut(), DateTime.UtcNow))
+        {
+            case WayOut.Fly when BeginFlyOut(position, target) || BeginWalkOut(position, heading, target):
+            case WayOut.Walk when BeginWalkOut(position, heading, target):
+                refusedBack = null;
+                return true;
+        }
+        // The place is remembered, but the caller has to find the next way.
+        if (reason != null) return false;
         if (distance is not { } far)
         {
             Svc.Log.Warning("Stuck at {Position} on the way to {Goal}: giving up", position, route.ReplanGoal);
@@ -238,25 +276,40 @@ public sealed partial class RouteFollower
 
         var way = trail.Back(position, far);
         if ((way.Count == 0 || Horizontal(way[^1], position) < StepAway.Enough) && FreeGroundBehind(position, heading) is { } free) way = [free];
+        // A short way back leaves no room for a route around something larger. The first time it is probably small.
+        if (far > StuckSpots.FirstBack && way.Count > 0 && FreeGround(way[^1], far, (locator, body, allowed) =>
+                StepAway.Farther(locator, body, position, way[^1], far, allowed)) is { } farther) way.Add(farther);
         if (territory.Blocked(position, way.ConvertAll(p => new Waypoint(p)), false)) way.Clear();
         Svc.Log.Information("Stuck at {Position} on the way to {Goal}: walking back {Distance} yalms over {Count} points",
             position, route.ReplanGoal, far, way.Count);
         NavigationRecording.Active?.Record("Walking back", $"{far} yalms from {position}");
         LogTrouble(FormattableString.Invariant($"stuck, walks back up to {far:F1} yalms"), target);
-        stuckAt = position;
-        ResetDetour();
-        back = new(way);
+        StartBack(position, way);
         return true;
     }
 
-    private Vector3? FreeGroundBehind(Vector3 position, Vector2 heading)
+    private void StartBack(Vector3 position, List<Vector3> way)
     {
-        if (territory.Ground is not { } ground || ground.WalkSnapshot(territory.CurrentKey) is not { } mesh) return null;
-        var extent = new Vector3(4);
-        return StepAway.Find(mesh.Locator, ground.Collision(new(position - extent, position + extent)), position, heading, point =>
+        stuckAt = position;
+        ResetDetour();
+        transfers.Reset();
+        jumpSeconds = 0;
+        back = new(way);
+    }
+
+    private Vector3? FreeGroundBehind(Vector3 position, Vector2 heading) => FreeGround(position, 3, (locator, body, allowed) =>
+        StepAway.Find(locator, body, position, heading, allowed));
+
+    /// <param name="find">Gets what it needs to look for a point that can be walked to straight from the position.</param>
+    private T? FreeGround<T>(Vector3 position, float reach, Func<PointLocator, BodyQueries?, Func<Vector3, bool>, T?> find)
+    {
+        if (territory.Ground is not { } ground || ground.WalkSnapshot(territory.CurrentKey) is not { } mesh) return default;
+        var extent = new Vector3(reach + 1);
+        return find(mesh.Locator, ground.Collision(new(position - extent, position + extent)), point =>
         {
             Waypoint[] path = [new(position), new(point)];
-            return territory.Query?.CrossedExitRange(path, point) == null && territory.Query?.UnwantedRide(path, point) == null;
+            return territory.Query?.CrossedExitRange(path, point) == null && territory.Query?.UnwantedRide(path, point) == null &&
+                !territory.Blocked(position, [new(point)], false);
         });
     }
 
@@ -268,13 +321,20 @@ public sealed partial class RouteFollower
             return;
         }
         lastPosition = frame.Position;
-        if (frame.Jumping)
+        if (!frame.Jumping) jumpSeconds = 0;
+        else if (!hopOut && (jumpSeconds += frame.Seconds) < LongestJump)
         {
             driver.Idle(frame.Position);
             return;
         }
-        if (OnGround && !Held && MovementAllowed && way.Next(frame.Position, frame.Seconds) is { } target)
+        if ((OnGround || jumpSeconds >= LongestJump) && !Held && MovementAllowed && way.Next(frame.Position, frame.Seconds) is { } target)
         {
+            // Over whatever is in the way there too, with some speed first.
+            if (hopOut && (hopSeconds += frame.Seconds) >= 0.25f && !frame.Jumping)
+            {
+                hopSeconds = float.NegativeInfinity;
+                MotionDriver.UseAction(2);
+            }
             driver.Apply(frame.Position, target, WalkToggle.Off, true, allowTakeoff: false, allowCameraAlignment: false);
             return;
         }

@@ -28,6 +28,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
         follower.OnStuck += OnStuck;
         follower.OnRepath += OnRepath;
         follower.OnSteppedBack += OnSteppedBack;
+        follower.OnFlyOut += OnFlyOut;
         follower.OnGaveUp += OnGaveUp;
         territory.OnTilesRebuilt += OnTilesRebuilt;
     }
@@ -37,6 +38,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
         follower.OnStuck -= OnStuck;
         follower.OnRepath -= OnRepath;
         follower.OnSteppedBack -= OnSteppedBack;
+        follower.OnFlyOut -= OnFlyOut;
         follower.OnGaveUp -= OnGaveUp;
         territory.OnTilesRebuilt -= OnTilesRebuilt;
         delivery.Close();
@@ -58,7 +60,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
     {
         if (delivery.Closed) return;
         LastEvent = "Local stop requested";
-        interrupted = null;
+        interrupted = flyingOut = null;
         NavigationRecording.Active?.Record(LastEvent);
         var previous = follower.Waypoints;
         try
@@ -87,13 +89,27 @@ public sealed class MovementQueue : IDisposable, IReceiver
     // A route that got stuck, until the one replacing it is ready.
     private RouteCursor? interrupted;
     private List<Waypoint> rest = [];
+    // A route that got stuck again and again, while a flight takes the character past that place.
+    private RouteCursor? flyingOut;
+    // The flight can also end without a word, for example when someone takes over the controls.
+    internal bool FlyingOut => flyingOut is { } original && (delivery.Active || follower.FliesPastFor(original));
 
     /// <summary>Whether a new route is being planned because the given one got stuck.</summary>
-    internal bool Replacing(RouteCursor route) => ReferenceEquals(route, interrupted) && delivery.Active;
-    internal bool ReplacingAny => interrupted != null && delivery.Active;
+    internal bool Replacing(RouteCursor route) => ReferenceEquals(route, interrupted) && delivery.Active || FlyingOut && ReferenceEquals(route, flyingOut);
+    internal bool ReplacingAny => interrupted != null && delivery.Active || FlyingOut;
+
+    private void OnFlyOut(RouteCursor route, Vector3 landing)
+    {
+        LastEvent = "Flies past";
+        NavigationRecording.Active?.Record(LastEvent, $"From {Svc.Objects.LocalPlayer?.Position} to {landing} on the way to {route.ReplanGoal}");
+        interrupted = flyingOut = route;
+        var request = new Request(landing, Mode.Fly, 0);
+        if (!delivery.Defer(request) && !Start(request, true)) interrupted = flyingOut = null;
+    }
 
     private void OnSteppedBack(RouteCursor route)
     {
+        if (ReferenceEquals(route, flyingOut)) flyingOut = null;
         LastEvent = route.Planar ? "Walked back" : "Flew back";
         NavigationRecording.Active?.Record(LastEvent, $"At {Svc.Objects.LocalPlayer?.Position} on the way to {route.ReplanGoal}");
         var goal = route.ReplanGoal;
@@ -110,7 +126,11 @@ public sealed class MovementQueue : IDisposable, IReceiver
         if (!delivery.Defer(request) && !Start(request, true)) interrupted = null;
     }
 
-    private void OnGaveUp(string reason) => LastFailure = reason;
+    private void OnGaveUp(string reason)
+    {
+        flyingOut = null;
+        LastFailure = reason;
+    }
 
     private void OnRepath(Vector3 dest, bool fly, float range)
     {
@@ -175,6 +195,19 @@ public sealed class MovementQueue : IDisposable, IReceiver
         NavigationRecording.Active?.Record(LastEvent, $"{route.Count} points");
         var replaced = interrupted;
         interrupted = null;
+        if (resetRecovery) flyingOut = null;
+        if (flyingOut is { } original && !planar)
+        {
+            if (route.Count == 0)
+            {
+                follower.LogStep("no flight past the place");
+                OnSteppedBack(original);
+                return;
+            }
+            follower.Move(route, false, 0, true);
+            if (follower.Follows(route)) follower.Cursor.Onward = original;
+            return;
+        }
         if (replaced is { SuppliedPath: true })
         {
             // Without a way around, the supplied points are still the best guess.
@@ -201,7 +234,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
 
     void IReceiver.Failed(Exception error)
     {
-        interrupted = null;
+        interrupted = flyingOut = null;
         LastFailure = error.GetBaseException().Message;
         follower.LogStep("planning failed");
         NavigationRecording.Active?.Record("Planning failed", error.GetBaseException().GetType().Name);
@@ -222,7 +255,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
     {
         if (!delivery.TakeOver()) return false;
         rideAround = false;
-        interrupted = null;
+        interrupted = flyingOut = null;
         stallRetries.Reset();
         follower.BeginNewMove();
         follower.Move(route, planar, 0, canRetry);
@@ -244,7 +277,7 @@ public sealed class MovementQueue : IDisposable, IReceiver
         if (repath) follower.PreserveTransferAttempts();
         else
         {
-            interrupted = null;
+            interrupted = flyingOut = null;
             stallRetries.Reset();
             rideAround = request.Mode == Mode.RideAround;
             follower.BeginNewMove();

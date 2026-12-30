@@ -41,7 +41,7 @@ public sealed partial class RouteFollower : IDisposable
     internal (Vector3 Target, float Scale, bool Walking) RecordedInput => driver.RecordedInput;
     internal string TransferStatus => transfers.Status;
     internal bool WaitingForSprint => transfers.WaitingForSprint;
-    internal string RecoveryStatus => back != null ? "Walking back" : flyBack != null ? "Flying back" : recovery.Status;
+    internal string RecoveryStatus => leaving != null ? "Flying past" : back != null ? "Walking back" : flyBack != null ? "Flying back" : recovery.Status;
     public bool MovementAllowed = true;
     private const float Tolerance = 0.25f;
     public IReadOnlyList<Waypoint> Waypoints => route;
@@ -134,6 +134,8 @@ public sealed partial class RouteFollower : IDisposable
     {
         back = null;
         flyBack = null;
+        leaving = null;
+        hopOut = false;
         ResetDetour();
         activeWalkOff = null;
         dismountStarted = nextDismountAttempt = default;
@@ -188,6 +190,7 @@ public sealed partial class RouteFollower : IDisposable
         route = Empty;
         back = null;
         flyBack = null;
+        leaving = null;
         progress.ResetStall();
         ReleaseControls();
     }
@@ -224,6 +227,11 @@ public sealed partial class RouteFollower : IDisposable
         {
             progress.ResetStall();
             ReleaseControls();
+            return;
+        }
+        if (leaving is { } exit)
+        {
+            StepFlyOut(frame, exit);
             return;
         }
         if (back is { } way)
@@ -384,6 +392,11 @@ public sealed partial class RouteFollower : IDisposable
         var free = !controller.HeavyDropInFlight && !controller.Active;
         var arrivalYaw = route.ArrivalYaw;
         if (free && !route.PrecisionExit && (arrivalYaw == null || !frame.Jumping)) PassTargets(frame, near);
+        if (route is { Count: 0, Onward: { } onward })
+        {
+            LandBefore(onward);
+            return;
+        }
         if (route.Count == 0)
         {
             LogArrival(route);
@@ -527,7 +540,7 @@ public sealed partial class RouteFollower : IDisposable
             if (!route.OnWalkOffApproach(p, aligning || slide)) { RetireRoute("got off the way to a drop"); return; }
             if (progress.Stalled(frame, lastPosition, route[0].Type, Riding))
             {
-                if (!BeginStepBack(frame, start)) StopFailed("stuck", start);
+                if (!BeginStepBack(frame, start)) StopFailed($"stuck{WhyNotBack()}", start);
                 return;
             }
             var lastStep = p - (lastPosition ?? p);
@@ -802,7 +815,7 @@ public sealed partial class RouteFollower : IDisposable
             else if (BeginStepBack(frame, route.GroundLeg ? aim : next.Position) || BeginFlyBack(frame, next.Position)) { }
             else if (offLevel) Fail(TransferOutcome.OffLevel, why: "on the wrong level");
             else if (route.AllowStallRetry) Interrupt(stalled: true);
-            else StopFailed("stuck", next.Position);
+            else StopFailed($"stuck{WhyNotBack()}", next.Position);
             return;
         }
         if (NavigationPreferences.Current.Movement.CancelOnInput && driver.UserInput) { Stop(); return; }
@@ -846,7 +859,7 @@ public sealed partial class RouteFollower : IDisposable
             !step.Active && !frame.Jumping && next.Transfer == null && next.Type == WaypointKind.Default && target != frame.Position)
         {
             target = WalkTarget(frame, target);
-            if (route.Count == 0 || back != null) return;
+            if (route.Count == 0 || back != null || leaving != null) return;
         }
         else ResetDetour();
         lastPosition = frame.Position;
@@ -878,7 +891,7 @@ public sealed partial class RouteFollower : IDisposable
 
     private void Interrupt(bool stalled)
     {
-        if (stalled) LogTrouble("stuck, looks for a new route from here", route.Count > 0 ? route[0].Position : null);
+        if (stalled) LogTrouble($"stuck, looks for a new route from here{WhyNotBack()}", route.Count > 0 ? route[0].Position : null);
         var previous = route;
         var goal = previous.ReplanGoal;
         Stop();

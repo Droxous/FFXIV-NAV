@@ -126,6 +126,10 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
     }
 
     public bool IsPathRunning => follower.Waypoints.Count != 0;
+    /// <summary>It got stuck in one place too often and flies past it, so nothing else may start, dismount or stop the character.</summary>
+    internal bool FlyingOut => follower.FlyingOut || movement.FlyingOut;
+    /// <param name="mayFly">Whether the trip that is running allows mounting and flying, or null without a trip.</param>
+    internal void SetWayOut(Func<bool?> mayFly, Action mount) => (follower.TripMayFly, follower.MountUp) = (mayFly, mount);
     internal bool UseJumps { set => follower.UseJumps = value; }
     internal bool WaitingForSprint => follower.WaitingForSprint;
     public bool IsSimplePathfindInProgress => movement.TaskInProgress;

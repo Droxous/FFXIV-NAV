@@ -34,6 +34,12 @@ internal sealed partial class RouteExecutor
             return;
         }
 
+        if (commandIssued && localNavigation.FlyingOut)
+        {
+            moveProgressAt = DateTime.UtcNow;
+            return;
+        }
+
         if (optionalCloseApproach && !IsReadyForMovement() && Svc.Objects.LocalPlayer is { } local &&
             IsTerminalInteractionReady(local.Position, "optional approach interrupted", normalRange: true))
         {

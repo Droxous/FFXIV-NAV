@@ -65,7 +65,7 @@ public sealed class WalkedTrail
         return back;
     }
 
-    internal static float Horizontal(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
+    public static float Horizontal(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
 }
 
 /// <summary>Follows a trail back. Ends on its own when something is in the way there too.</summary>

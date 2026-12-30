@@ -22,6 +22,8 @@ internal sealed class RouteCursor : IReadOnlyList<Waypoint>
     internal bool SuppliedPath { get; set; }
     /// <summary>The route that took over after this one got stuck.</summary>
     internal RouteCursor? Successor { get; set; }
+    /// <summary>This one only flies past a place where that route got stuck, which goes on after the landing.</summary>
+    internal RouteCursor? Onward { get; set; }
     internal bool MustLand { get; init; }
     internal float? ArrivalYaw => (Source as GroundRoute)?.ArrivalYaw;
     internal Vector3? GateDestination => (Source as GroundRoute)?.GateDestination;

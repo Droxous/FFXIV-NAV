@@ -16,7 +16,9 @@ public sealed record StuckPlace(uint Zone, Vector3[] Centers, int Level, int Tim
 /// </summary>
 public sealed class StuckSpots
 {
-    private static readonly (float Back, float Radius)[] Levels = [(4.5f, 1.5f), (7f, 2.5f), (10f, 4f), (10f, 6f), (10f, 9f)];
+    /// <summary>How far to go back the first time.</summary>
+    public const float FirstBack = 4.5f;
+    private static readonly (float Back, float Radius)[] Levels = [(FirstBack, 1.5f), (7f, 2.5f), (10f, 4f), (10f, 6f), (10f, 9f)];
     // From here on it only goes on while it finds other parts of the obstacle.
     private const int EnoughInOnePlace = 3;
     private const int MostInMove = 5;
