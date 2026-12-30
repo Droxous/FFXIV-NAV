@@ -456,20 +456,23 @@ internal sealed partial class RouteExecutor
             }
 
             var target = end ?? goal;
-            foreach (var point in LandingPoints.BeforeEnd(below, walk))
+            var canMount = false;
+            var hover = Vector3.UnitY * WalkingPathValidation.InteractionHoverHeight;
+            if (await LandAndWalk.FirstAsync(LandingPoints.BeforeEnd(below, walk),
+                point => Svc.Framework.RunOnFrameworkThread(() => FindFloorUnder(point + Vector3.UnitY * 2f)).WaitAsync(budget.Token),
+                async floor => await localNavigation.FirstFlightAsync(start, [floor + hover], budget.Token).ConfigureAwait(false) is { Count: > 0 } flight &&
+                    MovementRestrictionVolume.FindFirst(volumes, MovementRestriction.Flight, start, flight) is null
+                    ? RouteLength.Measure(flight, start, floor + hover) : null,
+                async floor =>
+                {
+                    // The rest of the way it found, from the point next to the landing.
+                    var rest = await localNavigation.Pathfind(floor, target, fly: false, budget.Token, walkOnly: !PlanningOptions.UseJumps).ConfigureAwait(false);
+                    if (!WalkingPathValidation.ReachesDestination(rest, floor, target)) return null;
+                    canMount = PlanningOptions.UseMount && MovementRestrictionVolume.FindFirst(volumes, MovementRestriction.Mount, floor, rest) is null;
+                    return RouteLength.Measure(rest, floor, target);
+                }).ConfigureAwait(false) is { Floor: var floor } found)
             {
-                if (await Svc.Framework.RunOnFrameworkThread(() => FindFloorUnder(point + Vector3.UnitY * 2f)).WaitAsync(budget.Token).ConfigureAwait(false)
-                    is not { } floor || MathF.Abs(floor.Y - point.Y) > 1f) continue;
-                var hover = floor + Vector3.UnitY * WalkingPathValidation.InteractionHoverHeight;
-                if (await localNavigation.FirstFlightAsync(start, [hover], budget.Token).ConfigureAwait(false) is not { Count: > 0 } flight ||
-                    MovementRestrictionVolume.FindFirst(volumes, MovementRestriction.Flight, start, flight) is not null) continue;
-                // The rest of the way it found, from the point next to the landing.
-                var rest = await localNavigation.Pathfind(floor, target, fly: false, budget.Token, walkOnly: !PlanningOptions.UseJumps).ConfigureAwait(false);
-                if (!WalkingPathValidation.ReachesDestination(rest, floor, target)) continue;
-                var canMount = PlanningOptions.UseMount && MovementRestrictionVolume.FindFirst(volumes, MovementRestriction.Mount, floor, rest) is null;
-                var landing = new RestrictedFlightLanding(hover, floor, RouteLength.Measure(flight, start, hover),
-                    RouteLength.Measure(rest, floor, target), canMount);
-                if (!float.IsFinite(landing.FlightLength) || !float.IsFinite(landing.GroundLength)) continue;
+                var landing = new RestrictedFlightLanding(floor + hover, floor, found.FlightLength, found.WalkLength, canMount);
                 Svc.Log.Information("Tireless Navigation lands at {Floor} and walks {Length:F0} m to {Goal}, since no flight gets there",
                     floor, landing.GroundLength, target);
                 return (landing, end);

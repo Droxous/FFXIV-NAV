@@ -14,17 +14,7 @@ public sealed partial class RouteFollower
     private const float FlyPast = 8;
     private const float FlyPastFarther = 6;
     private const float LongestFlight = 80;
-    private const float MountTimeout = 9;
-    private const float MountInterval = 2;
-    private const float LandingTimeout = 8;
     private const long RecentlyMountedMs = 5 * 60_000;
-
-    private sealed class FlyOut(Vector3 landing)
-    {
-        internal readonly Vector3 Landing = landing;
-        internal bool Arrived;
-        internal float Seconds, NextMount;
-    }
 
     private readonly WaysOut waysOut = new();
     private FlyOut? leaving;
@@ -94,51 +84,34 @@ public sealed partial class RouteFollower
 
     private void StepFlyOut(in MotionFrame frame, FlyOut exit)
     {
-        if (NavigationPreferences.Current.Movement.CancelOnInput && driver.UserInput)
-        {
-            Stop();
-            return;
-        }
-        exit.Seconds += frame.Seconds;
         lastPosition = frame.Position;
         progress.ResetStall();
-        if (exit.Arrived)
+        var mounted = Svc.Condition[ConditionFlag.Mounted];
+        // On the mount, casting does not matter any more.
+        var changing = Svc.Condition[ConditionFlag.MountOrOrnamentTransition] ||
+            !mounted && Any(ConditionFlag.Casting, ConditionFlag.Casting87, ConditionFlag.Mounting, ConditionFlag.Mounting71);
+        var step = exit.Next(new(mounted, Svc.Condition[ConditionFlag.InFlight], changing, exit.Past || mounted || MovementAllowed && MayFlyOut(),
+            NavigationPreferences.Current.Movement.CancelOnInput && driver.UserInput), frame.Seconds);
+        var interrupted = route;
+        switch (step)
         {
-            if (Svc.Condition[ConditionFlag.InFlight] && exit.Seconds < LandingTimeout)
-            {
-                driver.Idle(frame.Position);
-                descent.TryStart(out _);
+            case FlyOutStep.Stop:
+                Stop();
                 return;
-            }
-            LogStep(FormattableString.Invariant($"flew past, now {Horizontal(frame.Position, stuckAt):F1} yalms away"));
-            GoOn();
-            return;
-        }
-        if (Svc.Condition[ConditionFlag.Mounted] && !Svc.Condition[ConditionFlag.MountOrOrnamentTransition])
-        {
-            var stopped = route;
-            Stop();
-            OnFlyOut?.Invoke(stopped, exit.Landing);
-            return;
-        }
-        if (exit.Seconds >= MountTimeout || !MovementAllowed || !MayFlyOut())
-        {
-            LogStep("could not mount to fly past the place");
-            GoOn();
-            return;
+            case FlyOutStep.Fly:
+                Stop();
+                OnFlyOut?.Invoke(interrupted, exit.Landing);
+                return;
+            case FlyOutStep.GoOn:
+                LogStep(exit.Past ? FormattableString.Invariant($"flew past, now {Horizontal(frame.Position, stuckAt):F1} yalms away")
+                    : "could not mount to fly past the place");
+                Stop();
+                OnSteppedBack?.Invoke(interrupted);
+                return;
         }
         driver.Idle(frame.Position);
-        if (exit.Seconds < exit.NextMount || Any(ConditionFlag.Casting, ConditionFlag.Casting87, ConditionFlag.MountOrOrnamentTransition,
-                ConditionFlag.Mounting, ConditionFlag.Mounting71)) return;
-        exit.NextMount = exit.Seconds + MountInterval;
-        MountUp?.Invoke();
-
-        void GoOn()
-        {
-            var interrupted = route;
-            Stop();
-            OnSteppedBack?.Invoke(interrupted);
-        }
+        if (step == FlyOutStep.Descend) descent.TryStart(out _);
+        else if (step == FlyOutStep.Mount) MountUp?.Invoke();
     }
 
     /// <summary>The flight past the place is over. It lands, and then the route that got stuck is planned again from there.</summary>
@@ -146,6 +119,6 @@ public sealed partial class RouteFollower
     {
         ResetMotion();
         route = onward;
-        leaving = new(default) { Arrived = true };
+        leaving = new(default, arrived: true);
     }
 }
