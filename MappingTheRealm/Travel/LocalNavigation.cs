@@ -139,7 +139,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
         var archive = manager.Ground?.Archive;
         var ground = archive != null && archive.Territory == Svc.ClientState.TerritoryType
             ? $"{Path.GetFileName(archive.FileName)}, scene {archive.Scene:X16}, transfers {archive.JumpScene:X16}"
-            : "No ready ground archive";
+            : HasWalkingMap ? "Ready to walk, still being finished" : "No walking map yet";
         return $"Layout: {manager.CurrentKey}\n" +
             $"Ground: {ground} (writer format {ZoneFile.Format}, builder {BuilderHash.Version})\n" +
             $"Flight: {Path.GetFileName(manager.FlightFile) ?? "No flight archive"} (format {TerritoryMap.Version}, customization {manager.CurrentMap?.CustomizationVersion})";
@@ -329,50 +329,124 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
                  await Svc.Framework.RunOnFrameworkThread(() => RouteFollower.LacksMount(Origin(), points[^1])).WaitAsync(token);
                  await Task.Delay(50, token))
                 if (DateTime.UtcNow > deadline) throw new InvalidOperationException("Flying needs a mount.");
-        var start = await Svc.Framework.RunOnFrameworkThread(Origin).WaitAsync(token);
-        var path = new List<Vector3>(points);
-        if (plan)
-        {
-            var (finished, found, longest) = await PlanWithLimitAsync(territory, start, points[0], "", PlanningLimit,
-                stop => Pathfind(start, points[0], fly, stop, walkOnly: !fly && !follower.UseJumps), token);
-            if (!finished || found == null)
-                throw new RouteFailure("NoRoute", $"No local path was found within {PlanningLimit.TotalSeconds:F0} seconds. Most of the time went into {longest}.");
-            path = found;
-        }
-        var cursor = await Svc.Framework.RunOnFrameworkThread(() =>
-        {
-            Origin();
-            if (stopEarly?.Invoke() == true) return null;
-            if (path.Count == 0)
-                throw new RouteFailure("NoRoute", path is MeasuredPath { Route: LateRoute late } ? $"{late.Reason}." : "No local path reaches the target.");
-            if (IsPathRunning || !StartPath(path, fly, false))
-                throw new InvalidOperationException("Could not start the local path.");
-            follower.Cursor.AllowStallRetry = false;
-            follower.Cursor.SuppliedPath = !plan;
-            return follower.Cursor;
-        }).WaitAsync(token);
+        if (!plan) return await WalkAsync([.. points]) is not (true, _);
 
-        if (cursor is null) return true;
-        while (await Svc.Framework.RunOnFrameworkThread(() =>
+        var gates = fly ? null : new GateWait();
+        var goal = points[0];
+        for (var changes = 0; ;)
         {
-            token.ThrowIfCancellationRequested();
-            // After getting stuck, another route takes over on the way to the same goal.
-            while (cursor.Successor is { } next) cursor = next;
-            if (cursor.Count == 0) return false;
-            if (territory != Svc.ClientState.TerritoryType && (ReferenceEquals(cursor, follower.Cursor) || movement.Replacing(cursor)))
+            var start = await Svc.Framework.RunOnFrameworkThread(Origin).WaitAsync(token);
+            var collision = manager.Ground?.CollisionVersion();
+            var approach = manager.HasDutyGates && gates?.MayApproach(collision) == true;
+            var (finished, path, longest) = await PlanWithLimitAsync(territory, start, goal, "", PlanningLimit,
+                stop => Pathfind(start, goal, fly, stop, walkOnly: !fly && !follower.UseJumps, approachGate: approach), token);
+            if (!finished || path == null)
+                throw new RouteFailure("NoRoute", $"No local path was found within {PlanningLimit.TotalSeconds:F0} seconds. Most of the time went into {longest}.");
+            if (path is MeasuredPath { Count: 0, Route: LateRoute late }) throw new RouteFailure("NoRoute", $"{late.Reason}.");
+            if (path.Count == 0)
+            {
+                if (await Svc.Framework.RunOnFrameworkThread(() => stopEarly?.Invoke() == true).WaitAsync(token)) return true;
+                if (gates != null && await OpensAsync(gates, collision)) continue;
+                var why = fly ? "" : await Task.Run(() => manager.ExplainNoWalk(start, goal), token);
+                throw new RouteFailure("NoRoute", $"No local path reaches the target. {why}".TrimEnd());
+            }
+
+            var toGate = path is MeasuredPath { Route: GroundRoute { GateDestination: not null } };
+            if (toGate)
+            {
+                // From there it is planned again here, so the route itself must not go on.
+                ((GroundRoute)((MeasuredPath)path).Route).GateDestination = null;
+                gates!.Approach(collision);
+            }
+            gates?.Pause();
+            // While a gate opens the map can change between planning and walking.
+            if (await WalkAsync(path, () => gates != null && manager.HasDutyGates && changes++ < MostChanges &&
+                    !ReferenceEquals(collision, manager.Ground?.CollisionVersion())) is not { } walked) continue;
+            if (!toGate || walked.Stopped) return !walked.FellShort;
+        }
+
+        // Null when the map changed before it could start.
+        async Task<(bool FellShort, bool Stopped)?> WalkAsync(List<Vector3> path, Func<bool>? mapChanged = null)
+        {
+            var stopped = false;
+            var changed = false;
+            var cursor = await Svc.Framework.RunOnFrameworkThread(() =>
+            {
+                Origin();
+                if (stopEarly?.Invoke() == true)
+                {
+                    stopped = true;
+                    return null;
+                }
+                if (IsPathRunning || !StartPath(path, fly, false))
+                {
+                    if (!IsPathRunning && mapChanged?.Invoke() == true)
+                    {
+                        changed = true;
+                        return null;
+                    }
+                    throw new InvalidOperationException("Could not start the local path.");
+                }
+                follower.Cursor.AllowStallRetry = false;
+                follower.Cursor.SuppliedPath = !plan;
+                return follower.Cursor;
+            }).WaitAsync(token);
+
+            if (changed) return null;
+            if (cursor is null) return (false, stopped);
+            while (await Svc.Framework.RunOnFrameworkThread(() =>
+            {
+                token.ThrowIfCancellationRequested();
+                // After getting stuck, another route takes over on the way to the same goal.
+                while (cursor.Successor is { } next) cursor = next;
+                if (cursor.Count == 0) return false;
+                if (territory != Svc.ClientState.TerritoryType && (ReferenceEquals(cursor, follower.Cursor) || movement.Replacing(cursor)))
+                    movement.Stop();
+                if (!ReferenceEquals(cursor, follower.Cursor) && !movement.Replacing(cursor))
+                    throw new InvalidOperationException("Local movement ended before arrival.");
+                if (stopEarly?.Invoke() != true) return true;
                 movement.Stop();
-            if (!ReferenceEquals(cursor, follower.Cursor) && !movement.Replacing(cursor))
-                throw new InvalidOperationException("Local movement ended before arrival.");
-            if (stopEarly?.Invoke() != true) return true;
-            movement.Stop();
-            return false;
-        }).WaitAsync(token))
-            await Task.Delay(50, token);
-        return !cursor.FellShort;
+                stopped = true;
+                return false;
+            }).WaitAsync(token))
+                await Task.Delay(50, token);
+            return (cursor.FellShort, stopped);
+        }
+
+        // Many gates open after a fight, and the ring at the entrance once everyone is there.
+        async Task<bool> OpensAsync(GateWait gates, object? collision)
+        {
+            var logged = false;
+            try
+            {
+                while (true)
+                {
+                    var state = await Svc.Framework.RunOnFrameworkThread<bool?>(() =>
+                    {
+                        Origin();
+                        if (stopEarly?.Invoke() == true || !ReferenceEquals(collision, manager.Ground?.CollisionVersion())) return true;
+                        if (!manager.HasDutyGates || !gates.Waits(Svc.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat], DateTime.UtcNow)) return false;
+                        manager.ExpediteGateCheck();
+                        follower.TripPlanning = "Waiting for a gate to open";
+                        if (!logged) Svc.Log.Information("No way to {Goal} yet, waiting for a gate to open", goal);
+                        logged = true;
+                        return null;
+                    }).WaitAsync(token);
+                    if (state is { } result) return result;
+                    await Task.Delay(100, token);
+                }
+            }
+            finally
+            {
+                if (logged) _ = Svc.Framework.RunOnFrameworkThread(() => follower.TripPlanning = null);
+            }
+        }
     }
 
+    private const int MostChanges = 5;
+
     public async Task<List<Vector3>> Pathfind(Vector3 from, Vector3 to, bool fly, CancellationToken cancellationToken,
-        uint exitRangeId = 0, bool walkOnly = false, bool toInteraction = false)
+        uint exitRangeId = 0, bool walkOnly = false, bool toInteraction = false, bool approachGate = false)
     {
         using var part = PlanningWatch.Part(fly ? "a flight search" : "a walking search");
         var origin = new PathQueryOrigin();
@@ -410,7 +484,8 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
         async Task<List<Vector3>> Measure(object scene)
         {
             var pending = toInteraction ? manager.QueryInteractionPath(from, to, exitRangeId, cancellationToken) :
-                exitRangeId == 0 && !walkOnly ? manager.QueryOwnGroundPath(from, to, fly, cancel: cancellationToken) :
+                exitRangeId == 0 && (!walkOnly || approachGate) ? manager.QueryOwnGroundPath(from, to, fly, cancel: cancellationToken,
+                    approachGate: approachGate, useJumps: !walkOnly) :
                 manager.QueryPath(from, to, flying: exitRangeId != 0, externalCancel: cancellationToken, exitRangeId: exitRangeId);
             var route = await pending.ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
