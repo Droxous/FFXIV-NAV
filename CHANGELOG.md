@@ -2,6 +2,15 @@
 
 The release takes its text from the section of its version.
 
+## 2.10.0.0
+
+The parts were tested in simulation where that is possible, but not in the game yet, so stay nearby at first.
+
+- Travel: When the map of a zone takes long to build and the trip leads to another zone, the character teleports there after about 8 seconds instead of waiting for the map. It still waits when the map will be ready soon, or when no teleport leads right into that zone.
+- Travel: While teleports are blocked, for example in a duty, planning no longer waits half a second every time to make sure.
+- Duties: When nothing in the duty is closed, a move without a way ends after 1.5 seconds instead of 4 to 12.
+- Failures: A plugin that asks why its trip failed no longer gets the reason of an older trip.
+
 ## 2.9.2.0
 
 The parts were tested in simulation, but not in the game yet, so stay nearby at first.

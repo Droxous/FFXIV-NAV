@@ -66,10 +66,10 @@ internal sealed partial class TravelHost
         routes.PublishFunc(isPathing, () => IsPathing);
         routes.PublishFunc(pathToTerritory, (territory, options) => RunRouteAsync(pathToTerritory.GetContext()?.SourcePlugin?.InternalName,
             "PathToTerritory", TerritoryLabels.ForLog(territory),
-            (nav, token) => nav.PathToTerritoryAsync(territory, token), options));
+            (nav, token) => nav.PathToTerritoryAsync(territory, token), options, territory));
         routes.PublishFunc(pathTo, (territory, position, options) => RunRouteAsync(pathTo.GetContext()?.SourcePlugin?.InternalName,
             "PathTo", $"{TerritoryLabels.ForLog(territory)} {position}",
-            (nav, token) => nav.PathToAsync(territory, position, token), options));
+            (nav, token) => nav.PathToAsync(territory, position, token), options, territory));
         routes.PublishFunc(pathToAllowPartial, (territory, position, options) => RunRouteAsync<PartialPathResult>(
             pathToAllowPartial.GetContext()?.SourcePlugin?.InternalName, "PathToAllowPartial",
             $"{TerritoryLabels.ForLog(territory)} {position}", (nav, token) => nav.PathToAllowPartialAsync(territory, position, token), options));
@@ -93,7 +93,7 @@ internal sealed partial class TravelHost
             "TravelToVesperBay", "Vesper Bay via ticket", (nav, token) => nav.TravelToVesperBayAsync(token), options));
         shutdown.PublishFunc(pathToInteractable, (territory, position, baseId, range, options) => RunRouteAsync(pathToInteractable.GetContext()?.SourcePlugin?.InternalName,
             "PathToInteractable", $"{TerritoryLabels.ForLog(territory)}, base ID {baseId}, position {InteractablePosition(position)}, range {range}",
-            (nav, token) => nav.PathToInteractableAsync(territory, position, baseId, token, range), options));
+            (nav, token) => nav.PathToInteractableAsync(territory, position, baseId, token, range), options, territory));
         shutdown.PublishFunc(pathToInteractableById, (territory, baseId, range, options) => RunRouteAsync(pathToInteractableById.GetContext()?.SourcePlugin?.InternalName,
             "PathToInteractableById", $"{TerritoryLabels.ForLog(territory)}, base ID {baseId}, range {range}",
             (nav, token) => nav.PathToInteractableAsync(territory, baseId, token, range), options));

@@ -11,6 +11,8 @@ public sealed class GateWait
     /// The same once the duty has begun, without a gate to walk up to. Standing somewhere else rarely opens anything then.
     /// </summary>
     public static readonly TimeSpan LimitAway = TimeSpan.FromSeconds(4);
+    /// <summary>The same when nothing in the duty is closed, so nothing can open either. Only long enough to notice what has just changed.</summary>
+    public static readonly TimeSpan LimitOpen = TimeSpan.FromSeconds(1.5);
     /// <summary>So that no move walks back and forth between gates for ever.</summary>
     public const int MostApproaches = 20;
 
@@ -35,12 +37,14 @@ public sealed class GateWait
 
     /// <summary>To be asked all the time while it waits.</summary>
     /// <param name="begun">Whether the duty is known to have begun, so the ring at the entrance should be gone.</param>
+    /// <param name="nothingClosed">Whether the map knows of nothing that could open.</param>
     /// <returns>True as long as it is worth waiting.</returns>
-    public bool Waits(bool inCombat, DateTime now, bool begun = false)
+    public bool Waits(bool inCombat, DateTime now, bool begun = false, bool nothingClosed = false)
     {
         if (!inCombat && last is { } before && now > before) waited += now - before < LongestGap ? now - before : LongestGap;
         last = now;
-        return waited < (begun && approaches == 0 && !ignored ? LimitAway : Limit);
+        if (ignored || !begun) return waited < Limit;
+        return waited < (nothingClosed ? LimitOpen : approaches == 0 ? LimitAway : Limit);
     }
 
     /// <summary>

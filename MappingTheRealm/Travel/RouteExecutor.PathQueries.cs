@@ -462,10 +462,20 @@ internal sealed partial class RouteExecutor : IDisposable
         }
     }
 
+    private DateTime teleportBlockConfirmed;
+
+    /// <summary>Teleports can be blocked for a moment only, so that is checked twice.</summary>
     private async Task<RuntimeQueryContext> ConfirmTeleportAvailabilityAsync(
         RuntimeQueryContext snapshot, CancellationToken token)
     {
         if (!PlanningOptions.UseAetherytes || !snapshot.TeleportBlocked)
+        {
+            teleportBlockConfirmed = default;
+            return snapshot;
+        }
+
+        // In a duty that doesn't change, and a trip is planned in many passes right after each other.
+        if (Svc.Condition[ConditionFlag.BoundByDuty] || DateTime.UtcNow - teleportBlockConfirmed < TeleportTiming.RestrictionMemory)
             return snapshot;
 
         var territory = snapshot.CurrentTerritory;
@@ -475,7 +485,9 @@ internal sealed partial class RouteExecutor : IDisposable
         {
             token.ThrowIfCancellationRequested();
             ObjectDisposedException.ThrowIf(disposed, this);
-            return core.CaptureRuntimeSnapshot(territory, position);
+            var again = core.CaptureRuntimeSnapshot(territory, position);
+            teleportBlockConfirmed = again.TeleportBlocked ? DateTime.UtcNow : default;
+            return again;
         }).ConfigureAwait(false);
     }
 
