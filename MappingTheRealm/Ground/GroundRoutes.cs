@@ -246,10 +246,12 @@ public static partial class GroundRoutes
         if (!LocateStart(locator, ref from, out var start)) return "The character does not stand on ground that the map knows.";
         if (!LocateGoal(world, locator, start, to, out var goal, out _)) return "The map knows no ground at the target.";
         if (PieceReach.Get(world).CanWalk(start, goal)) return "The ground leads there, but something on it is in the way.";
-        if (closed.Count == 0) return "The ground is not connected, and there is no closed gate on the map.";
+        var gap = GroundGap.Find(world, start, goal) is var (near, far)
+            ? FormattableString.Invariant($" It ends at {near:F1} and goes on at {far:F1}.") : "";
+        if (closed.Count == 0) return "The ground is not connected, and there is no closed gate on the map." + gap;
         var nearest = closed.MinBy(gate => Vector3.DistanceSquared(gate.Center, from));
         return FormattableString.Invariant(
-            $"The ground is not connected. Closed gates on the map: {closed.Count}, the nearest {Vector3.Distance(nearest.Center, from):F0} yalms away at {nearest.Center:F1}.");
+            $"The ground is not connected. Closed gates on the map: {closed.Count}, the nearest {Vector3.Distance(nearest.Center, from):F0} yalms away at {nearest.Center:F1}.") + gap;
     }
 
     internal static Vector3[] GateSides(IEnumerable<Gate> gates)

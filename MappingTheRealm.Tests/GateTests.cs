@@ -43,6 +43,9 @@ public class GateTests
         var closed = new TestScene([.. Wall, Door]);
         Assert.Contains("Closed gates on the map: 1, the nearest 20 yalms away", Explain(closed, To, Gate));
         Assert.Contains("no closed gate", Explain(closed, To));
+        var gap = System.Text.RegularExpressions.Regex.Match(Explain(closed, To), @"ends at <[^,]+, [^,]+, ([\d.]+)> and goes on at <[^,]+, [^,]+, ([\d.]+)>");
+        Assert.InRange(float.Parse(gap.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 28, 29.6f);
+        Assert.InRange(float.Parse(gap.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture), 30.4f, 32);
         Assert.Contains("no ground at the target", Explain(closed, new(200, 0, 200), Gate));
         Assert.Contains("something on it is in the way", Explain(new TestScene(Wall), To));
     }
