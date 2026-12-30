@@ -2,6 +2,17 @@
 
 The release takes its text from the section of its version.
 
+## 2.8.0.0
+
+These were tested in simulation or not at all, but not in the game yet, so stay nearby at first.
+
+- Planning: Every search and every trip now has a time limit: 10 seconds for a search in the air, 15 for one on the ground, 90 for a whole trip and 40 for a trip that starts in the air. Waiting for the map of a zone to be built does not count. At the limit the trip ends and says where the time went.
+- Planning: When a trip starts in the air and no flight gets to the target, such as an NPC in a building, it lands on the way and walks in. If it finds no route at all, it lands and plans again from the ground.
+- Problem report: Planning that takes longer than 15 seconds is recorded with the zone, the start, the goal, which part was running and for how long.
+- Getting unstuck: After three failures in one place, also over several moves, it leaves in another way. Where it can fly, it mounts, flies past the place and lands behind it. Otherwise it walks away in another direction each time, with a jump when nothing is free.
+- Getting unstuck: A place is now remembered even when the character cannot walk back from it, and the report says why it could not.
+- Getting unstuck: When the way back is short, it goes on over free ground from the second time on, so the new route has room to pass farther away.
+
 ## 2.7.0.0
 
 Not tested in the game yet. How the character moves is the same as before.
