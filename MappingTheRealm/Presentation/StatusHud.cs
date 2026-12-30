@@ -17,8 +17,9 @@ internal sealed partial class StatusHud : Window
     private IDisposable? theme;
     private bool dragged;
     private static bool Detailed => NavigationPreferences.Current.Display.DetailedStatusHud;
+    // Maps that only wait for their turn say nothing about the zone here.
     private BuildRow? CurrentBuild => flight.Running && (!ground.Running || flight.Work >= ground.Work)
-        ? flight : ground.Running ? ground : queue.Running ? queue : null;
+        ? flight : ground.Running ? ground : queue.Running && queue.Phase != "Queued" ? queue : null;
 
     internal StatusHud(NavigationSession session, NavigationActivity activity, UiLayout layout, Action stop, Action openMain, Action<bool> openZones, Action save)
         : base("Tireless Navigation status###MappingTheRealmStatusHud",
@@ -78,7 +79,7 @@ internal sealed partial class StatusHud : Window
         var build = Detailed ? null : CurrentBuild;
         if (activity.Running)
         {
-            var title = build is { Phase: not "Queued" } ? build.SimpleTitle : null;
+            var title = build?.SimpleTitle;
             if (layout.HudCollapsed) DrawBubble(title ?? activity.FullTitle);
             else DrawBar(title);
         }

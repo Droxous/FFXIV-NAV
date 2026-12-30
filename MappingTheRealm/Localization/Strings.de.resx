@@ -232,7 +232,6 @@
   <data name="Report.Saved" xml:space="preserve"><value>Bericht gespeichert</value></data>
   <data name="Report.Error" xml:space="preserve"><value>Speichern fehlgeschlagen. Wähle einen neuen Dateinamen in einem beschreibbaren Ordner.</value></data>
   <data name="Building meshes" xml:space="preserve"><value>Erstelle Navigationsnetze</value></data>
-  <data name="Build queued" xml:space="preserve"><value>Erstellung vorgemerkt</value></data>
   <data name="Loading meshes" xml:space="preserve"><value>Lade Navigationsnetze</value></data>
   <data name="Updating meshes" xml:space="preserve"><value>Aktualisiere Navigationsnetze</value></data>
   <data name="Loading {0}" xml:space="preserve"><value>{0} laden</value></data>

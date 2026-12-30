@@ -232,7 +232,6 @@
   <data name="Report.Saved" xml:space="preserve"><value>保存しました</value></data>
   <data name="Report.Error" xml:space="preserve"><value>保存失敗。書き込み可能な場所で新しい名前を選んでください。</value></data>
   <data name="Building meshes" xml:space="preserve"><value>メッシュを構築中</value></data>
-  <data name="Build queued" xml:space="preserve"><value>構築待ち</value></data>
   <data name="Loading meshes" xml:space="preserve"><value>メッシュを読み込み中</value></data>
   <data name="Updating meshes" xml:space="preserve"><value>メッシュを更新中</value></data>
   <data name="Loading {0}" xml:space="preserve"><value>{0}を読み込み中</value></data>

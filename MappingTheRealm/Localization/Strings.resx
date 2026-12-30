@@ -232,7 +232,6 @@
   <data name="Report.Saved" xml:space="preserve"><value>Report saved</value></data>
   <data name="Report.Error" xml:space="preserve"><value>Save failed. Choose a new filename in a writable folder.</value></data>
   <data name="Building meshes" xml:space="preserve"><value>Building meshes</value></data>
-  <data name="Build queued" xml:space="preserve"><value>Build queued</value></data>
   <data name="Loading meshes" xml:space="preserve"><value>Loading meshes</value></data>
   <data name="Updating meshes" xml:space="preserve"><value>Updating meshes</value></data>
   <data name="Loading {0}" xml:space="preserve"><value>Loading {0}</value></data>

@@ -232,7 +232,6 @@
   <data name="Report.Saved" xml:space="preserve"><value>已儲存</value></data>
   <data name="Report.Error" xml:space="preserve"><value>儲存失敗。請在可寫入的資料夾中選擇新檔名。</value></data>
   <data name="Building meshes" xml:space="preserve"><value>正在建立導航網格</value></data>
-  <data name="Build queued" xml:space="preserve"><value>等待建立</value></data>
   <data name="Loading meshes" xml:space="preserve"><value>正在載入導航網格</value></data>
   <data name="Updating meshes" xml:space="preserve"><value>正在更新導航網格</value></data>
   <data name="Loading {0}" xml:space="preserve"><value>正在載入{0}</value></data>
