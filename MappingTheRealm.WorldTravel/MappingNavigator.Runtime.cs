@@ -349,6 +349,7 @@ internal partial class MappingNavigator
         public static float MountTransitionCost => Learned.Mount;
         /// <summary>The usual time. <see cref="Learned"/> has the one measured on this computer.</summary>
         public static readonly float TeleportFixedCost = 11.0f;
+        public static readonly float ReturnFixedCost = 9.0f;
         public static readonly float AethernetFixedCost = 3.0f;
         public static readonly float WarpNpcFixedCost = 6.0f;
         public static readonly float LocalWarpFixedCost = 7.0f;

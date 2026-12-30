@@ -620,12 +620,7 @@ internal sealed partial class WorldTravelUI(
                     preferences.DrawLanguage();
                     if (ImGui.Button(L.T("Setup.Open"))) setup.Open();
                 }
-                using (BeginCard(L.T("Status display")))
-                {
-                    var prefs = NavigationPreferences.Current;
-                    if (SwitchRow(L.T("Replace status bar with DTR entry"), ref prefs.Display.UseDtrBar))
-                        prefs.NotifyModified();
-                }
+                using (BeginCard(L.T("Status display"))) StatusDisplay();
                 TravelProfiles();
                 using (BeginCard(L.T("Movement"), Svc.ClientState.IsLoggedIn ? "this character" : "defaults"))
                     TravelMovement();
@@ -638,13 +633,20 @@ internal sealed partial class WorldTravelUI(
             }
     }
 
+    internal static void StatusDisplay()
+    {
+        var prefs = NavigationPreferences.Current;
+        if (SwitchRow(L.T("Replace status bar with DTR entry"), ref prefs.Display.UseDtrBar))
+            prefs.NotifyModified();
+    }
+
     internal void TravelProfiles(bool showHint = true)
     {
         using var card = BeginCard(L.T("Profile"));
         DrawProfiles(card, showHint);
     }
 
-    internal unsafe void TravelMovement()
+    internal unsafe void TravelMovement(bool setup = false)
     {
         var settings = WorldTravelConfig.Settings;
         var changed = false;
@@ -685,10 +687,10 @@ internal sealed partial class WorldTravelUI(
             changed |= DistanceRow(L.T("Minimum mount distance"), ref settings.MinMountDistance);
             changed |= SwitchRow(L.T("Use flying"), ref settings.UseFlight);
         }
-        if (changed) WorldTravelConfig.NotifyModified();
+        if (changed) WorldTravelConfig.NotifyModified(setup);
     }
 
-    internal void TravelTransport()
+    internal void TravelTransport(bool setup = false)
     {
         var settings = WorldTravelConfig.Settings;
         var changed = false;
@@ -698,10 +700,10 @@ internal sealed partial class WorldTravelUI(
         changed |= SwitchRow(L.T("Use Chocobo Porters"), ref settings.UseChocoboPorter);
         changed |= IntRow(L.T("Minimum teleport distance"), ref settings.MinimumTeleportDistance, 0, 10000, "%d yalms",
             "Skip a same-zone teleport when a complete walking or flying route to the aetheryte is shorter than this distance.");
-        if (changed) WorldTravelConfig.NotifyModified();
+        if (changed) WorldTravelConfig.NotifyModified(setup);
     }
 
-    internal void TravelCost()
+    internal void TravelCost(bool setup = false)
     {
         var settings = WorldTravelConfig.Settings;
         var changed = false;
@@ -710,7 +712,7 @@ internal sealed partial class WorldTravelUI(
         changed |= SwitchRow("Paid travel must save time", ref settings.UsePaidTravelSavingsThreshold);
         using (ImRaii.Disabled(!settings.UsePaidTravelSavingsThreshold))
             changed |= IntRow("Minimum time saved", ref settings.MinimumPaidTravelSavingsSeconds, 1, 600, "%d s");
-        if (changed) WorldTravelConfig.NotifyModified();
+        if (changed) WorldTravelConfig.NotifyModified(setup);
     }
 
     private static bool IntRow(string label, ref int value, int min, int max, string format, string? hint = null,
@@ -812,6 +814,7 @@ internal sealed partial class WorldTravelUI(
         TravelMode.Portal => "Portal",
         TravelMode.MoonTravel => "Moon Travel",
         TravelMode.EventPathMove => "Scripted Ride",
+        TravelMode.Return => "Return",
         _ => string.Empty,
     };
 

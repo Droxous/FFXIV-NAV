@@ -177,9 +177,22 @@ public sealed partial class TransferGenerator
             }
         }
         var best = Safest(fits, takeoff, landing, rates);
-        if (best is not { Kind: TransferKind.StandingJump } jump ||
+        if (best is { Plan: var climb, Bumped: true } &&
+            (climb.Kind == TransferKind.StandingJump || kind == TransferKind.WalkJump &&
+                Vector2.Distance(new(takeoff.X, takeoff.Z), new(landing.X, landing.Z)) <= bodyParams.Radius) &&
+            landing.Y > takeoff.Y + bodyParams.StepHeight && UnderOverhang(takeoff, climb.Direction) &&
+            ClearLaunch(climb with { Kind = TransferKind.StandingJump }, takeoff, landing, rates, fromRestOnly) is { } clear)
+            return clear;
+        if (best?.Plan is { Kind: TransferKind.StandingJump, Rest: > 0 } uphill &&
+            landing.Y - takeoff.Y < physics.Apex - BodyQueries.FringeSag &&
+            body.GroundSphereSupport(takeoff, BodyQueries.FringeSag, out var support) &&
+            support < takeoff.Y - Replay.NearMiss && landing.Y - support >= physics.Apex - BodyQueries.FringeSag &&
+            Ground(takeoff, uphill.Direction, -uphill.Rest, held: true) is { } start &&
+            body.Clear(start) && body.SweepClear(start, takeoff))
+            return uphill with { StandingDistance = uphill.Rest };
+        if (best?.Plan is not { Kind: TransferKind.StandingJump } jump ||
             landing.Y - takeoff.Y < physics.Apex - Replay.NearMiss || body.NearestSupport(landing, Replay.NearMiss, out _))
-            return best;
+            return best?.Plan;
 
         var gap = Vector2.Distance(new(takeoff.X, takeoff.Z), new(landing.X, landing.Z));
         var launch = MathF.Min(physics.RunSpeed, gap * physics.Gravity / physics.JumpSpeed);
@@ -193,16 +206,17 @@ public sealed partial class TransferGenerator
         }
         back += launch * MathF.Max(0, Dt - 1 / rates[0]) * 0.5f;
         return Ground(takeoff, jump.Direction, -back) is { } stop && body.Clear(stop) && body.SweepClear(stop, takeoff)
+            && !WallBehind(takeoff, stop)
             ? jump with { StandingDistance = back } : jump;
     }
 
     /// <summary>The most accurate way that still works when the character is a little off, or the one that fails the least.</summary>
-    private JumpPlan? Safest(List<(JumpPlan Plan, bool Bumped)> fits, Vector3 takeoff, Vector3 landing, float[] rates)
+    private (JumpPlan Plan, bool Bumped)? Safest(List<(JumpPlan Plan, bool Bumped)> fits, Vector3 takeoff, Vector3 landing, float[] rates)
     {
-        JumpPlan? best = null;
+        (JumpPlan Plan, bool Bumped)? best = null;
         var tried = 0;
         // Keeps the order for ways that are equally accurate.
-        foreach (var (plan, _) in fits.OrderBy(f => f.Bumped).ThenBy(f => MathF.Round(f.Plan.LandingError / 0.02f)))
+        foreach (var (plan, bumped) in fits.OrderBy(f => f.Bumped).ThenBy(f => MathF.Round(f.Plan.LandingError / 0.02f)))
         {
             var risk = 0f;
             foreach (var rate in rates) risk = MathF.Max(risk, Risk(plan, takeoff, landing, rate));
@@ -210,7 +224,7 @@ public sealed partial class TransferGenerator
             foreach (var rate in UsualRates)
                 if (risk < 0.5f && !Array.Exists(rates, r => MathF.Abs(r - rate) < rate / 5))
                     risk = MathF.Max(risk, Risk(plan, takeoff, landing, rate) / 2);
-            if (best is not { } b || risk < b.Risk - 0.01f) best = plan with { Risk = risk };
+            if (best is not { } b || risk < b.Plan.Risk - 0.01f) best = (plan with { Risk = risk }, bumped);
             if (risk == 0 || ++tried == MostRisksTried) break;
         }
         return best;
@@ -256,6 +270,34 @@ public sealed partial class TransferGenerator
         !body.HighestSupport(landing - new Vector3(direction.X, 0, direction.Y) * EdgeRoom, bodyParams.StepHeight, out _);
 
     private const float EdgeRoom = 0.15f;
+
+    private bool UnderOverhang(Vector3 feet, Vector2 direction)
+    {
+        var end = feet + new Vector3(direction.X, 0, direction.Y) * WindUpReach;
+        return body.SweepFirstHit(feet, end, 0, out _, out var normal, out _) && normal.Y < 0;
+    }
+
+    private JumpPlan? ClearLaunch(JumpPlan plan, Vector3 takeoff, Vector3 landing, float[] rates, bool retry)
+    {
+        JumpPlan? first = null;
+        ReadOnlySpan<float> offsets = [0.4f, 0.35f, 0.3f, 0.25f, 0.2f, 0.15f, 0.1f];
+        foreach (var back in offsets)
+        {
+            if (Ground(takeoff, plan.Direction, -back, held: true) is not { } stop ||
+                MathF.Abs(stop.Y - takeoff.Y) > Replay.NearMiss || !body.Clear(stop) || !body.SweepClear(stop, takeoff)
+                || WallBehind(takeoff, stop))
+                continue;
+            var result = ValidateRates(ActiveReplay, plan.Kind, stop, 0, landing, plan.Direction, rates, true,
+                maxError: SampledLandingTolerance);
+            if (result.Error is not { } error) continue;
+            var candidate = plan with { Rest = 0, StandingDistance = back, LandingError = error };
+            // The one it replaces hit something above, so its risk says nothing about this one.
+            candidate = candidate with { Risk = rates.Max(rate => Risk(candidate, stop, landing, rate)) };
+            if (!retry || first.HasValue) return candidate;
+            first = candidate;
+        }
+        return first;
+    }
 
     private float? Error(TransferKind kind, float rest, Vector3 takeoff, Vector3 landing, Vector2 direction, float[] rates, bool uneven = false,
         float reserve = DepthReserve) => Replays(kind, rest, takeoff, landing, direction, rates, uneven, reserve).Error;
@@ -313,7 +355,7 @@ public sealed partial class TransferGenerator
         {
             runUp = rest;
             return (standing ?? (rest > 0 ? Ground(takeoff, direction, -rest, held: true) : takeoff)) is { } from && body.Clear(from)
-                ? from : null;
+                && !WallBehind(takeoff, from) ? from : null;
         }
         var start = Ground(takeoff, direction, -RunUp);
         runUp = RunUp;
@@ -322,10 +364,15 @@ public sealed partial class TransferGenerator
             start = Ground(takeoff, direction, -0.4f);
             runUp = 0.4f;
         }
-        if ((start ?? (kind == TransferKind.Drop ? takeoff : null)) is not { } runStart || !body.Clear(runStart))
+        if ((start ?? (kind == TransferKind.Drop ? takeoff : null)) is not { } runStart || !body.Clear(runStart)
+            || WallBehind(takeoff, runStart))
             return null;
         return runStart;
     }
+
+    // Walls block from the front only, so a run-up that starts behind one passes through it and the jump falls back
+    // to the far side. Nobody at the takeoff can walk to such a start.
+    private bool WallBehind(Vector3 takeoff, Vector3 start) => body.WallBetween(takeoff, start);
 
     private ReplayResult ReplayFrom(Replay replay, TransferKind kind, Vector3 runStart, float runUp, Vector2 direction,
         float dt, float reserve, float? dropDepth, Vector3? goal)
@@ -402,7 +449,7 @@ public sealed partial class TransferGenerator
     private (int, Vector3, Vector3, long, Vector2, TransferKind, float, float)? Keep(PointLocator locator, int poly, Vector3 takeoff, Vector3 landing,
         Vector2 direction, TransferKind kind, float penalty, float rest)
     {
-        if (PressedInWater(body, kind, takeoff))
+        if (PressedInWater(body, kind, takeoff) || body.Soup.Limits?.LeavesExit(takeoff, landing) == true)
             return null;
         var landingRef = locator.Locate(landing, 0.3f);
         if (landingRef == PolyRef.None && locator.Nearest(landing, new(0.6f, 0.6f), 0.3f, out var near, out var point))

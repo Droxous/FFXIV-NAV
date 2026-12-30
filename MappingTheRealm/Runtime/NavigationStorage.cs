@@ -11,7 +11,7 @@ internal sealed class NavigationStorage : IDisposable
     private readonly FileInfo settings;
     private readonly MappingTheRealm.Runtime.SettingsFile file;
     internal MappingPluginConfiguration Shared { get; }
-    internal DirectoryInfo MeshCache { get; }
+    internal DirectoryInfo MeshCache { get; set; }
     internal string TroubleFile { get; }
     internal string ProblemFile { get; }
     internal string DiaryFile { get; }
@@ -39,7 +39,6 @@ internal sealed class NavigationStorage : IDisposable
         {
             Shared = MappingPluginConfiguration.Load(dalamud, directory);
             if (File.Exists(settings.FullName)) NavigationSettingsFile.Load(file, settings, NavigationPreferences.Current);
-            else NavigationPreferences.Current.Ground.BuildThreads = GroundPreferences.FirstInstallWorkerCount;
             if (!dalamud.IsDev) NavigationPreferences.Current.Ground.ReleaseMemoryAfterBuild = false;
             NavigationPreferences.Current.Modified += Save;
             WorldTravelConfig.Initialize(directory, Shared);
@@ -50,9 +49,7 @@ internal sealed class NavigationStorage : IDisposable
             {
                 try
                 {
-                    if (!Path.IsPathFullyQualified(Shared.MeshFolder) || Shared.MeshFolder.StartsWith(@"\\", StringComparison.Ordinal))
-                        throw new IOException("Choose a local mesh directory.");
-                    MeshCache = System.IO.Directory.CreateDirectory(Shared.MeshFolder);
+                    MeshCache = OpenMeshFolder(Shared.MeshFolder);
                     return;
                 }
                 catch (Exception ex)
@@ -67,6 +64,14 @@ internal sealed class NavigationStorage : IDisposable
             Dispose();
             throw;
         }
+    }
+
+    internal DirectoryInfo OpenMeshFolder(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return System.IO.Directory.CreateDirectory(defaultMeshCache);
+        if (!Path.IsPathFullyQualified(folder) || folder.StartsWith(@"\\", StringComparison.Ordinal))
+            throw new IOException("Choose a local mesh directory.");
+        return System.IO.Directory.CreateDirectory(folder);
     }
 
     private void Save() => NavigationSettingsFile.Save(file, settings, NavigationPreferences.Current);

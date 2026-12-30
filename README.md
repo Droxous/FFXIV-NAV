@@ -51,6 +51,7 @@ Zone data is built again on the first visit. To skip that, copy `pluginConfigs/M
 | `/tln find [text]` | Search destinations and saved addresses |
 | `/tln flag` | Travel to the map flag |
 | `/tln address <number>` | Travel to a saved address |
+| `/tln interactable <base ID>` | Travel into interaction range of the nearest NPC or object with this base ID |
 | `/tln <district> <ward> [plot]` | Travel to a housing ward or plot |
 | `/tln <world>` | Request a World Visit |
 | `/tln travelplan <territory> [X Y Z]` | Preview a route without moving |

@@ -98,6 +98,7 @@ internal sealed class RealmCommands : IDisposable
                     /tln find [text] - Search destinations.
                     /tln flag — Travel to the current map flag.
                     /tln address <number> — Travel to a saved address.
+                    /tln interactable <base ID> — Travel to the nearest NPC or object with this base ID.
                     """ + "\n" + string.Join("\n", help),
             });
         }

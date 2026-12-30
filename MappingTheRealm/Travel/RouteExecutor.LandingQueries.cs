@@ -71,6 +71,14 @@ internal sealed partial class RouteExecutor
             timeout.CancelAfter(TimeSpan.FromSeconds(12));
             var targets = floors.Where(f => f.inRange)
                 .Select(f => f.floor + Vector3.UnitY * WalkingPathValidation.NpcLandingHoverHeight).Distinct().ToArray();
+            if (targets.Length == 0 && intermediate == null && probe == null && anchor is { } surface &&
+                localNavigation.IsSwimSurface(surface))
+            {
+                targets = approaches.Select(offset => surface + new Vector3(offset.X, 0, offset.Y) * 1.75f)
+                    .Where(point => WalkingPathValidation.CanInteractFromNpcLanding(position - point, requestedRange, combinedRadius) &&
+                        localNavigation.IsSwimSurface(point))
+                    .Select(point => point + Vector3.UnitY * WalkingPathValidation.NpcLandingHoverHeight).ToArray();
+            }
             if (targets.Length != 0 &&
                 await FindLandingFlightAsync(start, targets, WalkingPathValidation.NpcLandingHoverHeight, timeout.Token).ConfigureAwait(false) is { } direct)
             {
@@ -359,7 +367,10 @@ internal sealed partial class RouteExecutor
                     .OrderBy(point => retryCrystal ? Vector3.DistanceSquared(point, partialEnd ?? start) : 0f)
                     .Take(retryCrystal ? 8 : 4).ToArray()
                 : floors.OrderBy(point => Vector3.DistanceSquared(point, preferredRange.HasValue ? start : preferred)).ToArray();
-            return (points, Svc.Condition[ConditionFlag.InFlight], target is null, target?.ObjectKind == ObjectKind.EventNpc);
+            var flying = Svc.Condition[ConditionFlag.InFlight];
+            if (!flying && target != null && FindNpcWalkPoint(target, start, terminalInteractableRange) is { } walk)
+                points = [walk, .. points.Where(point => point != walk)];
+            return (points, flying, target is null, target?.ObjectKind == ObjectKind.EventNpc);
         }).WaitAsync(token).ConfigureAwait(false);
 
         // There can be 40 points, and when no flight gets to the target, each one takes the full time of a search.
@@ -389,8 +400,26 @@ internal sealed partial class RouteExecutor
                 if (WalkingPathValidation.ReachesDestination(path, start, point, snapTolerance: 0.5f))
                 {
                     if (walkToDoor && !usesPlacement && path is MeasuredPath measured)
-                        plannedDoorWalk = (start, measured);
+                        plannedWalk = (start, point, measured);
                     return (point, RouteLength.Measure(path, start, point), false, usesPlacement);
+                }
+            }
+
+            if (usesPlacement && crystalApproach is null && preferredRange is null && !walkToDoor)
+            {
+                var candidates = await Svc.Framework.RunOnFrameworkThread(() =>
+                {
+                    if (!IsTerminalNpc(null) || !localNavigation.CanSampleArea(terminalInteractableTerritoryId))
+                        return Array.Empty<Vector3>();
+                    var radius = WalkingPathValidation.InteractionSearchRadius(terminalInteractableRange, true, false);
+                    return AreaGroundSearch.FindCandidates(start, terminalInteractablePosition, radius, true,
+                        localNavigation.FindNearbyGround, localNavigation.FindMapFlagFloor);
+                }).WaitAsync(token).ConfigureAwait(false);
+                foreach (var point in candidates.Except(positions))
+                {
+                    var walk = await FindDirectPath(start, point, token).ConfigureAwait(false);
+                    if (walk.Length is { } length)
+                        return (point, length, false, true);
                 }
             }
 
@@ -522,8 +551,7 @@ internal sealed partial class RouteExecutor
                 terminalInteractableBaseIds is not [var id] || !Svc.Data.GetExcelSheet<EObj>().GetRowOrDefault(id).HasValue)
                 return Array.Empty<Vector3>();
             var radius = WalkingPathValidation.UnloadedApproachRadius(terminalInteractableRange);
-            return GetInteractionApproachFloors(goal, radius, goal, goal.Y, null)
-                .Where(floor => WalkingPathValidation.CanApproachEventObject(goal - floor, terminalInteractableRange))
+            return GetInteractionApproachFloors(goal, radius, goal, goal.Y, null, terminalInteractableRange)
                 .Select(floor => floor + hover).ToArray();
         }).WaitAsync(token).ConfigureAwait(false);
         if (targets.Length == 0 ||

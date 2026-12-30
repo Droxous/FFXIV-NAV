@@ -19,6 +19,7 @@ internal sealed class TileWorkQueue
     private readonly Queue<Tile> again = new();
     private readonly HashSet<Tile> retried = [];
 
+    internal bool HasMeshes => start < end;
     internal int WaveCount => waves.Count;
     internal bool HasExtended => extended.Count != 0;
 

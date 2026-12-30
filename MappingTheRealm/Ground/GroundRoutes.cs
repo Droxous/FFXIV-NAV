@@ -359,6 +359,10 @@ public static partial class GroundRoutes
         }
     }
 
+    internal static Vector3? WalkableInteractionPoint(NavWorld world, PointLocator locator, Vector3 from, Vector3 center, float halfHeight) =>
+        LocateStart(locator, ref from, out var start) && InteractionPoint(world, locator, start, center, out var point, halfHeight)
+            ? point : null;
+
     internal const float InteractionRadius = 5;
     private static bool InteractionPoint(NavWorld world, PointLocator locator, long start, Vector3 center, out Vector3 point, float halfHeight = 4f)
     {
@@ -513,7 +517,7 @@ public static partial class GroundRoutes
         IReadOnlyList<(Vector2 Min, Vector2 Max)> blocked, bool transfers, Func<Aabb, BodyQueries?>? collision,
         BodyParams? body, JumpPhysics? physics, float[]? rates, CancellationToken cancel,
         IReadOnlySet<(int, int)>? excluded = null, float maxDrop = 9f,
-        IReadOnlySet<(int Tile, int Index)>? fromRest = null, bool sprintReady = false, RouteRoom.Ends keep = default)
+        IReadOnlySet<(int Tile, int Index)>? fromRest = null, bool sprintReady = false, RouteRoom.Ends keep = default, bool dropsOnly = false)
     {
         if (!LocateStart(locator, ref from, out var start))
             return new(false, "start off mesh", [], 0, default, [], [], 0);
@@ -525,7 +529,7 @@ public static partial class GroundRoutes
         var validated = transfers
             ? FindGentle(world, search, collision ?? throw new ArgumentNullException(nameof(collision)),
                 body ?? throw new ArgumentNullException(nameof(body)), physics ?? throw new ArgumentNullException(nameof(physics)),
-                from, start, end, goal, rates, excluded, ref maxDrop, cancel, fromRest, sprintReady, locator)
+                from, start, end, goal, rates, excluded, ref maxDrop, cancel, fromRest, sprintReady, locator, dropsOnly)
             : null;
         var path = validated?.Path ?? search.Find(world, from, start, end, goal, LinksOnly(world), cancel: cancel);
         if (validated != null && path.Found && from.Y - end.Y > TransferGenerator.JumpDownLimit &&
