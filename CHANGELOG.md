@@ -2,6 +2,12 @@
 
 The release takes its text from the section of its version.
 
+## 2.12.2.1
+
+Not tested in the game yet.
+
+- Display: Maps of other zones that only wait for their turn no longer show "Build queued" on the screen. It looked as if the character was waiting for them.
+
 ## 2.12.2.0
 
 The parts were tested in simulation where that is possible, but not in the game yet, so stay nearby at first.

@@ -23,7 +23,7 @@ internal sealed partial class StatusHud
         internal uint Territory;
         internal string Zone = "", Phase = "", Detail = "";
         internal MeshWork Work;
-        internal string SimpleTitle => L.T(Phase == "Queued" ? "Build queued" : Work switch
+        internal string SimpleTitle => L.T(Work switch
         {
             MeshWork.Building => "Building meshes",
             MeshWork.Updating => "Updating meshes",
