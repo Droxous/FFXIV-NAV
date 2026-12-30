@@ -8,6 +8,8 @@ namespace MappingTheRealm.Runtime;
 public static class ProblemReport
 {
     private const int InFull = 10;
+    // They are long, so only the places with the most trouble have it.
+    private const int WithGround = 3;
     private const int MostPlaces = 20;
     private const float Coarsest = 0.75f;
     private const float SamePlace = 5;
@@ -20,6 +22,7 @@ public static class ProblemReport
     {
         var text = new StringBuilder("Tireless Navigation problem\n");
         Append(text, problem, Long);
+        AppendGround(text, problem);
         return text.ToString();
     }
 
@@ -50,7 +53,28 @@ public static class ProblemReport
             text.Append(Invariant($"\nPROBLEM {++number}\n"));
             Append(text, problem, Short);
         }
+
+        foreach (var problem in places.Select(p => (Troubles: p.Sum(x => x.Troubles), Newest: p.FindLast(x => x.Ground != null)))
+            .Where(p => p.Newest != null).OrderByDescending(p => p.Troubles).Take(WithGround).Select(p => p.Newest!))
+        {
+            text.Append(Invariant($"\nPLACE {Zone(problem.Context)} at {Point(problem.Context.Position)}\n"));
+            AppendGround(text, problem);
+        }
         return text.ToString();
+    }
+
+    private const string GroundLine = "Ground: ";
+
+    private static void AppendGround(StringBuilder text, Problem problem)
+    {
+        if (problem.Ground != null) text.Append(GroundLine).Append(problem.Ground).Append('\n');
+    }
+
+    /// <summary>The grounds in a report, to build the places again.</summary>
+    public static IEnumerable<string> Grounds(string report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        return report.Split('\n').Where(l => l.StartsWith(GroundLine, StringComparison.Ordinal)).Select(l => l[GroundLine.Length..].Trim());
     }
 
     private static void Append(StringBuilder text, Problem problem, Limits limits)
@@ -64,6 +88,7 @@ public static class ProblemReport
             : Invariant($"{context.Mode}, up to {context.Speed:F1} yalms/s, {problem.FramesPerSecond:F0} fps\n"));
         text.Append($"Version {context.Version}, {context.Settings}\n");
         if (problem.Obstacle != null) text.Append($"In the way: {problem.Obstacle}\n");
+        if (problem.Nearby != null) text.Append($"Nearby: {problem.Nearby}\n");
         text.Append($"End: {problem.End ?? "still going on"}{lasted}\n{(problem.Planning ? "Planning" : "Tried")}:\n");
         // The first half and the last half, since the middle repeats.
         var steps = problem.Steps;

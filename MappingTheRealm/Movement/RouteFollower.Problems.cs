@@ -8,6 +8,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Reflection;
+using System.Threading.Tasks;
+using ObjectKind = Dalamud.Game.ClientState.Objects.Enums.ObjectKind;
 
 namespace MappingTheRealm.Navigation.Movement;
 
@@ -19,11 +21,48 @@ public sealed partial class RouteFollower
     private readonly ProblemLog problems;
     private Vector3 seen;
     private bool newMove;
+    private const float NearbyReach = 5;
+    private const int MostNearby = 8;
 
     private void LogTrouble(string what, Vector3? target = null)
     {
         var position = seen;
         Log(() => problems.Trouble(DescribeSituation(), what, DateTime.UtcNow, target is { } aim ? () => WhatIsInTheWay(position, aim) : null));
+        Log(() => LogSurroundings(circlesFor.Territory, position));
+    }
+
+    // Collecting the collision takes too long for a frame.
+    private void LogSurroundings(uint zone, Vector3 place)
+    {
+        if (!problems.NeedsGround(zone, place)) return;
+        var nearby = Nearby(place);
+        var ground = Svc.ClientState.TerritoryType == zone ? territory.Ground : null;
+        _ = Task.Run(() =>
+        {
+            string? written = null;
+            try { written = ground?.Collision(Surroundings.Around(place)) is { } body ? Surroundings.Write(body.Soup, place) : null; }
+            catch (Exception e) { Svc.Log.Warning(e, "Could not record the ground around a problem"); }
+            return Svc.Framework.RunOnFrameworkThread(() => Log(() => problems.Around(zone, place, nearby, written, DateTime.UtcNow)));
+        });
+    }
+
+    /// <summary>What stands close by. Of players and their companions only how many there are.</summary>
+    private static string? Nearby(Vector3 place)
+    {
+        var others = 0;
+        var found = new List<(float Distance, string Text)>();
+        foreach (var thing in Svc.Objects)
+        {
+            if (thing.EntityId == Svc.Objects.LocalPlayer?.EntityId) continue;
+            var distance = Vector3.Distance(thing.Position, place);
+            if (distance > NearbyReach + thing.HitboxRadius) continue;
+            if (thing.ObjectKind is ObjectKind.EventNpc or ObjectKind.EventObj or ObjectKind.BattleNpc or ObjectKind.Aetheryte or ObjectKind.Treasure or ObjectKind.GatheringPoint)
+                found.Add((distance, FormattableString.Invariant($"{thing.ObjectKind} {thing.BaseId} at {thing.Position:F1}, radius {thing.HitboxRadius:F1}")));
+            else others++;
+        }
+        var parts = found.OrderBy(f => f.Distance).Take(MostNearby).Select(f => f.Text).ToList();
+        if (others > 0) parts.Add($"{others} others");
+        return parts.Count == 0 ? null : string.Join("; ", parts);
     }
 
     /// <summary>Ends a route that cannot go on before its goal.</summary>

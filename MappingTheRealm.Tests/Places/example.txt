@@ -1,0 +1,4 @@
+A passage between two walls, as an example. To add a place, paste a problem report with "Ground:" lines into a new file here.
+
+PLACE Example (0) at (32.0, 0.0, 30.0)
+Ground: AWNscJB4r8dwX5uB4UHsg1gGILgfez/2OCMDhPMAyGFgWKF7gvG8I8MCNqDIAVWG+WwM11kY9quCOWDB/aoHeICieFVIAEl2BmZGIAEEzCAWM1YWIxMbOwMjGzs7AwsHKzMDCyszkGBkBxLsHOToAAA=

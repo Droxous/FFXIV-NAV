@@ -56,11 +56,25 @@ public sealed class TestScene
         return new(new BodyQueries(built, new CollisionBvh(built), Body), jumps: true, height + 5);
     }
 
-    private TestScene(BodyQueries queries, bool jumps = false, float top = 8)
+    public static readonly Vector3 Place = new(32, 0, 32);
+
+    /// <summary>A place as a problem report has it, with the place itself at <see cref="Place"/>.</summary>
+    public static TestScene FromReport(string ground)
+    {
+        var soup = new CollisionSoup.Builder();
+        soup.AddRange(Surroundings.Read(ground, Place));
+        var built = soup.Build(Body);
+        return new(new BodyQueries(built, new CollisionBvh(built), Body), bottom: -Surroundings.Below - 1, top: Surroundings.Above + 1) { real = true };
+    }
+
+    // Moves against the triangles instead of the blocks.
+    private bool real;
+
+    private TestScene(BodyQueries queries, bool jumps = false, float top = 8, float bottom = -2)
     {
         (solid, floors, Collision) = ([], [], queries);
         var world = new WorldBuilder(Settings.SeamHeightTolerance);
-        var tile = new TileBuilder(queries, Body, Settings).Build(0, 0, -2, top).Tile!;
+        var tile = new TileBuilder(queries, Body, Settings).Build(0, 0, bottom, top).Tile!;
         if (jumps)
             tile = tile.WithTransfers(new TransferGenerator(queries, Body, new JumpPhysics())
                 .GenerateNormal(tile, [], Settings.SeamHeightTolerance, default).Normal);
@@ -154,6 +168,7 @@ public sealed class TestScene
     /// <summary>Moves the character like the game does: it stops at solid things and slides along them.</summary>
     public Vector3 Move(Vector3 position, Vector3 step)
     {
+        if (real) return MoveReal(position, step);
         for (var part = 0; part < 4; part++)
         {
             position += step / 4;
@@ -165,6 +180,19 @@ public sealed class TestScene
                     var distance = away.Length();
                     if (distance < Body.Radius && distance > 1e-5f) position = nearest + away / distance * Body.Radius;
                 }
+        }
+        return position;
+    }
+
+    private Vector3 MoveReal(Vector3 position, Vector3 step)
+    {
+        foreach (var degrees in (int[])[0, 20, -20, 45, -45, 70, -70, 85, -85])
+        {
+            var turn = degrees * MathF.PI / 180;
+            var next = position + Vector3.Transform(step, Matrix4x4.CreateRotationY(turn)) * MathF.Cos(turn);
+            if (!Collision.NearestSupport(next, 0.6f, out var height)) continue;
+            next.Y = height;
+            if (Collision.SweepClear(position, next, -0.02f)) return next;
         }
         return position;
     }

@@ -23,9 +23,11 @@ public sealed record ProblemContext(uint Zone, string ZoneName, Vector3 Position
 /// <param name="LastPlanned">The last route that was planned to get on, when there was one.</param>
 /// <param name="End">How it ended, or null while it still goes on.</param>
 /// <param name="Planning">It took long to plan a route, so the steps are the parts of planning.</param>
+/// <param name="Nearby">The characters and objects close to the place, without names.</param>
+/// <param name="Ground">The loaded collision around the place, see <see cref="Surroundings"/>.</param>
 public sealed record Problem(DateTime At, ProblemContext Context, float FramesPerSecond, string? Obstacle, WalkedPoint[] Walked,
     ProblemStep[] Steps, int Troubles, PlannedPoint[]? LastPlanned = null, string? End = null, DateTime? EndedAt = null,
-    bool Planning = false);
+    bool Planning = false, string? Nearby = null, string? Ground = null);
 
 /// <summary>
 /// Always remembers the last minute of movement, and keeps a record of it when something goes wrong.
@@ -38,6 +40,7 @@ public sealed class ProblemLog : IDisposable
     private const int MostWalked = 480;
     private const int KeptWalked = 100;
     private const int MostPlanned = 60;
+    private const int MostGrounds = 20;
     private const float History = 60;
     private const float Interval = 0.25f;
     private const float SamePlace = 5;
@@ -156,6 +159,24 @@ public sealed class ProblemLog : IDisposable
         if (Vector3.Distance(problem.Context.Position, place) > SameSpot)
             what += FormattableString.Invariant($", at ({place.X:F1}, {place.Y:F1}, {place.Z:F1})");
         Update(problem with { Troubles = problem.Troubles + (again ? 0 : 1), Obstacle = problem.Obstacle ?? obstacle?.Invoke() }, what, now);
+    }
+
+    /// <summary>Whether the record of a place still needs what is around it. The one before at the same place may have it already.</summary>
+    public bool NeedsGround(uint territory, Vector3 position) => open && problems[^1] is { Ground: null } last &&
+        last.Context.Zone == territory && last.Context.Position == position && !problems.Any(p => p.Ground != null && SameArea(p, last));
+
+    /// <summary>Adds what is around a place, which takes a moment to collect.</summary>
+    public void Around(uint territory, Vector3 position, string? nearby, string? ground, DateTime now)
+    {
+        var index = problems.FindLastIndex(p => !p.Planning && p.Context.Zone == territory && p.Context.Position == position);
+        if (index < 0) return;
+        problems[index] = problems[index] with { Nearby = nearby, Ground = ground };
+        if (problems.Count(p => p.Ground != null) > MostGrounds)
+        {
+            var oldest = problems.FindIndex(p => p.Ground != null);
+            problems[oldest] = problems[oldest] with { Ground = null };
+        }
+        Save(now);
     }
 
     private float TopSpeed()
