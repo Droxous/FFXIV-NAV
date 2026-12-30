@@ -1,3 +1,5 @@
+using Dalamud.Game.ClientState.Conditions;
+using MappingTheRealm.Runtime;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -99,6 +101,23 @@ internal sealed partial class RouteExecutor
         }
     }
 
+    /// <summary>Whether a trip to another zone should teleport now, instead of waiting for the map of this one.</summary>
+    private async Task<bool> LeavesUnfinishedMapAsync(uint territory, uint goalTerritory, CancellationToken token)
+    {
+        if (territory == goalTerritory || !PlanningOptions.UseAetherytes || PlanningOptions.StayInZone) return false;
+        var wait = new MapWait();
+        while (true)
+        {
+            var leaves = await Svc.Framework.RunOnFrameworkThread<bool?>(() =>
+            {
+                if (disposed || Svc.ClientState.TerritoryType != territory || Svc.Condition[ConditionFlag.BoundByDuty] || !localNavigation.MapBuilding) return false;
+                return wait.LeavesNow(DateTime.UtcNow, localNavigation.MeshStatus().Progress) ? true : null;
+            }).WaitAsync(token).ConfigureAwait(false);
+            if (leaves is { } result) return result;
+            await Task.Delay(250, token).ConfigureAwait(false);
+        }
+    }
+
     private async Task<bool> BeginRouteWithLiveChecksAsync(
         uint startTerritory, Vector3 start, uint goalTerritory, Vector3? goal, bool? directReachable,
         Func<RuntimeQueryContext, int[]?, int[]?, bool?, bool> begin,
@@ -109,6 +128,23 @@ internal sealed partial class RouteExecutor
         Task<bool> BeginAsync(int[]? starts, int[]? goals, bool? direct, PlanningSnapshot? captured = null) =>
             RunSnapshotQueryAsync(startTerritory, start, snapshot => begin(snapshot, starts, goals, direct), token,
                 preview ? null : (result, cancellation) => ValidateExecutionStartAsync(startTerritory, result, cancellation), checks, captured);
+
+        if (!preview && await LeavesUnfinishedMapAsync(startTerritory, goalTerritory, token).ConfigureAwait(false))
+        {
+            // Only a teleport right into that zone is sure to be quicker than waiting.
+            if (await BeginAsync([], null, null).ConfigureAwait(false))
+            {
+                if (CurrentRouteSteps is [{ Mode: WorldTravel.Enums.TravelMode.Teleport } first, ..] && first.ToTerritoryId == goalTerritory)
+                {
+                    RecordRouteActivity("Left before the map was ready", "The map of this zone takes long, and a teleport doesn't need it.");
+                    return true;
+                }
+                core.CancelExecution();
+            }
+        }
+        if (!preview && !localNavigation.IsReady && !localNavigation.MapFailed &&
+            !await WaitForNextLoadAsync(startTerritory, token).ConfigureAwait(false) && !localNavigation.MapFailed)
+            throw new OperationCanceledException("Territory changed while waiting for the map.", token);
 
         var (probes, initial, mapFailed) = await Svc.Framework.RunOnFrameworkThread(RouteMetrics.Timed(() =>
         {
