@@ -51,11 +51,13 @@ public sealed partial class RouteFollower
     private static bool OnGround => !Riding && !Any(ConditionFlag.InFlight, ConditionFlag.Diving, ConditionFlag.Swimming,
         ConditionFlag.BetweenAreas, ConditionFlag.BetweenAreas51);
 
-    // Standing still is expected here, or walking back would interrupt something.
-    private static bool Held => TerritoryNavigation.InCutscene || Any(ConditionFlag.Casting, ConditionFlag.Casting87,
+    // It is let go again by itself.
+    private static bool Busy => TerritoryNavigation.InCutscene || Any(
         ConditionFlag.Occupied, ConditionFlag.Occupied30, ConditionFlag.Occupied33, ConditionFlag.Occupied38, ConditionFlag.Occupied39,
-        ConditionFlag.OccupiedInEvent, ConditionFlag.OccupiedInQuestEvent, ConditionFlag.MountOrOrnamentTransition,
-        ConditionFlag.Unconscious);
+        ConditionFlag.OccupiedInEvent, ConditionFlag.OccupiedInQuestEvent, ConditionFlag.MountOrOrnamentTransition);
+
+    // Standing still is expected here, or walking back would interrupt something.
+    private static bool Held => Busy || Any(ConditionFlag.Casting, ConditionFlag.Casting87, ConditionFlag.Unconscious);
 
     private void RecordTrail(in MotionFrame frame)
     {
