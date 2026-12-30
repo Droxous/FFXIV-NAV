@@ -18,6 +18,7 @@ namespace MappingTheRealm;
 
 internal sealed partial class RouteExecutor
 {
+    private const int FlightsAtOnce = 8;
     // For the trip that is being planned.
     private (uint Territory, Vector3 Start)? failedNpcLanding;
 
@@ -370,23 +371,26 @@ internal sealed partial class RouteExecutor
                 return approach;
 
             if (flying) budget.CancelAfter(AirborneApproachLimit);
-            foreach (var point in positions)
+            // The best ones first, but several at the same time.
+            if (flying)
+                foreach (var group in positions.Where(point => Vector3.DistanceSquared(start, point) >= 0.25f * 0.25f).Chunk(FlightsAtOnce))
+                {
+                    var hover = Vector3.UnitY * WalkingPathValidation.InteractionHoverHeight;
+                    if (await localNavigation.FirstFlightAsync(start, [.. group.Select(point => point + hover)], budget.Token).ConfigureAwait(false) is not { } flight) continue;
+                    return (group.MinBy(point => Vector3.DistanceSquared(point + hover, flight[^1])), RouteLength.Measure(flight, start, flight[^1]), true, usesPlacement);
+                }
+            else foreach (var point in positions)
             {
                 budget.Token.ThrowIfCancellationRequested();
                 if (Vector3.DistanceSquared(start, point) < 0.25f * 0.25f)
                     continue;
 
-                var destination = flying ? point with { Y = point.Y + WalkingPathValidation.InteractionHoverHeight } : point;
-                var path = await localNavigation.Pathfind(start, destination, flying, budget.Token, walkOnly: walkToDoor || !flying && !PlanningOptions.UseJumps).ConfigureAwait(false);
-                var last = WalkingPathValidation.LastMeasuredIndex(path, destination);
-                var reachable = flying
-                    ? last >= 0 && Vector3.DistanceSquared(path[last], destination) <= 1f
-                    : WalkingPathValidation.ReachesDestination(path, start, destination, snapTolerance: 0.5f);
-                if (reachable)
+                var path = await localNavigation.Pathfind(start, point, false, budget.Token, walkOnly: walkToDoor || !PlanningOptions.UseJumps).ConfigureAwait(false);
+                if (WalkingPathValidation.ReachesDestination(path, start, point, snapTolerance: 0.5f))
                 {
-                    if (walkToDoor && !flying && !usesPlacement && path is MeasuredPath measured)
+                    if (walkToDoor && !usesPlacement && path is MeasuredPath measured)
                         plannedDoorWalk = (start, measured);
-                    return (point, RouteLength.Measure(path, start, destination), flying, usesPlacement);
+                    return (point, RouteLength.Measure(path, start, point), false, usesPlacement);
                 }
             }
 

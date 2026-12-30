@@ -37,6 +37,10 @@ public partial class VoxelPathfind
     private readonly OneWaySheet[] _sheets;
     private readonly FlightBoundsBatch[] _sheetBounds;
     private readonly FlightGraph _graph;
+    // A volume never changes once it is built, so what is known about it holds for every search in it.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<VoxelMap, MappingTheRealm.Runtime.FlightRegions> Regions = new();
+    private readonly MappingTheRealm.Runtime.FlightRegions _regions;
+    private const int LargestRegion = 2_000_000;
     private readonly FlightRouteBuilder _routes;
     private ulong _goalLeaf;
     private Dictionary<ulong, List<(ulong Leaf, Vector3 Position)>>? _regionGoals;
@@ -54,6 +58,7 @@ public partial class VoxelPathfind
         _rng = random;
         _volume = volume;
         _graph = new(volume);
+        _regions = Regions.GetOrCreateValue(volume);
         _routes = new(volume, SegmentClear);
         _sheets = sheets?.ToArray() ?? [];
         const int width = FlightBoundsBatch.Width;
@@ -540,6 +545,9 @@ public partial class VoxelPathfind
     private void Execute(CancellationToken cancel, int maxSteps, bool checkPocket)
     {
         const int pollInterval = 1024;
+        // An earlier search may have found out already.
+        if (checkPocket && _linksByLeaf == null && !_exits.HasPortals &&
+            _regions.Connected(SearchNode(NodeSpan[0].Leaf), SearchNode(_goalLeaf), out _) == false) return;
         int steps = 0;
         FlightVisibility? visibility = null;
         while (steps < maxSteps && Expand(visibility))
@@ -548,8 +556,9 @@ public partial class VoxelPathfind
                 continue;
             cancel.ThrowIfCancellationRequested();
 
-            if (checkPocket && steps == 16 * pollInterval + 1 && _frontier.CanExpand && _frontier.Find(_goalVoxel) < 0
-                && IsolatedGoal(NodeSpan[0].Leaf, _goalLeaf, 32 * 1024, cancel) != null)
+            // The longer it looks, the more it is worth to find out whether there is a way at all. That is asked only once for a map.
+            if (checkPocket && steps is 4 * pollInterval + 1 or 128 * pollInterval + 1 && _frontier.CanExpand && _frontier.Find(_goalVoxel) < 0
+                && IsolatedGoal(NodeSpan[0].Leaf, _goalLeaf, steps < 32 * pollInterval ? 32 * 1024 : LargestRegion, cancel) != null)
                 return;
 
             if (steps == pollInterval + 1 && steps < maxSteps && _useRaycast)
@@ -558,6 +567,9 @@ public partial class VoxelPathfind
                 visibility.Reset();
             }
         }
+        // It looked everywhere, so the next one does not have to.
+        if (checkPocket && !_frontier.CanExpand && _frontier.Find(_goalVoxel) < 0)
+            IsolatedGoal(NodeSpan[0].Leaf, _goalLeaf, 32 * 1024, cancel);
     }
 
     private bool Expand(FlightVisibility? visibility)
@@ -588,8 +600,12 @@ public partial class VoxelPathfind
     {
         if (_linksByLeaf != null || _exits.HasPortals)
             return null;
+        var (from, to) = (SearchNode(start), SearchNode(goal));
+        if (_regions.Connected(from, to, out var known) is { } connected) return connected ? null : known;
         var pocket = Flood(goal, limit, false, cancel);
-        return pocket.Count < limit && !pocket.Contains(SearchNode(start)) ? pocket : null;
+        if (pocket.Count >= limit) return null;
+        _regions.Add(pocket);
+        return pocket.Contains(from) ? null : pocket;
     }
 
     private HashSet<ulong> Flood(ulong fromVoxel, int limit, bool checkSheets, CancellationToken cancel = default)
