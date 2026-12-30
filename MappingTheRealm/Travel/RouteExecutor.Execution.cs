@@ -180,6 +180,8 @@ internal sealed partial class RouteExecutor : IDisposable
             core.AdvanceTalk();
         }
 
+        if (TripStalled()) return;
+
         if (activeCommand is null)
         {
             var next = NextCommand();

@@ -30,6 +30,22 @@ internal sealed partial class MappingTheRealmCore
             GilCost = fare
         }]);
 
+    /// <summary>The aetherytes a teleport can go to under the current settings.</summary>
+    internal MappingTheRealm.Runtime.TeleportChoice[] GetTeleports(RuntimeQueryContext snapshot, MappingConfiguration configuration)
+    {
+        if (!configuration.UseAetherytes || !snapshot.TeleportUnlocked || snapshot.TeleportBlocked) return [];
+        var budget = Math.Max(0L, snapshot.Gil - configuration.MinimumGilReserve);
+        GlobalState.Begin(snapshot.Clone());
+        try
+        {
+            return [.. navigator.GetMainAetherytes().Values.Where(a => !configuration.ExcludedAetheryteIds.Contains(a.Id) && a.IsAttuned)
+                .Select(a => (Aetheryte: a, Known: a.TryGetGilCost(out var fare), Fare: fare, Arrival: navigator.GetAetheryteApproach(a.Id)))
+                .Where(a => a.Known && a.Fare <= budget && a.Arrival != null)
+                .Select(a => new MappingTheRealm.Runtime.TeleportChoice(a.Aetheryte.Id, a.Arrival!.Value.TerritoryId, a.Arrival.Value.Position, a.Fare))];
+        }
+        finally { GlobalState.End(); }
+    }
+
     internal bool BeginExecutionToTerritory(
         RuntimeQueryContext snapshot, uint startTerritory, Vector3 start, uint targetTerritory,
         int[]? reachableNodeIds, ulong[] excludedWarps, TerritoryApproach? approachArea) =>

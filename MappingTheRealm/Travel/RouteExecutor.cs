@@ -11,6 +11,7 @@ using Lumina.Excel;
 using Lumina.Excel.Sheets;
 using MappingTheRealm.WorldTravel;
 using MappingTheRealm.WorldTravel.Runtime;
+using TeleportChoice = MappingTheRealm.Runtime.TeleportChoice;
 
 namespace MappingTheRealm;
 
@@ -177,6 +178,7 @@ internal sealed partial class RouteExecutor : IDisposable
         internal MappingCommandType? ReplanAfter { get; } = replanAfter;
         internal bool RejectedFlight { get; } = rejectedFlight;
         internal bool RestrictionCleared { get; } = restrictionCleared;
+        internal bool NoProgress { get; init; }
     }
 
     private sealed class RouteNotFoundException(string message) : RouteFailure("NoRoute", message);
@@ -527,7 +529,7 @@ internal sealed partial class RouteExecutor : IDisposable
             TerritoryLabels.ForLog(from), start, TerritoryLabels.ForLog(territoryId));
         await ExecuteWithWarpRetryAsync(from, start,
             (source, position, excluded, planning) => BeginPathToTerritoryAsync(source, position, territoryId, planning, excluded, approachArea),
-            TerritoryLabels.ForLog(territoryId), cancellationToken, goal: goal).ConfigureAwait(false);
+            TerritoryLabels.ForLog(territoryId), cancellationToken, goal: goal, goalTerritory: territoryId).ConfigureAwait(false);
     }
 
     public Task PathToInteractableAsync(
@@ -661,7 +663,7 @@ internal sealed partial class RouteExecutor : IDisposable
                 terminalInteractableRange);
             await ExecuteWithWarpRetryAsync(from, start,
                 (source, current, excluded, planning) => BeginPathAsync(source, current, territoryId, position, planning, excluded, areaContains, transportOnly),
-                $"{TerritoryLabels.ForLog(territoryId)} {position}", cancellationToken, goal: position).ConfigureAwait(false);
+                $"{TerritoryLabels.ForLog(territoryId)} {position}", cancellationToken, goal: position, goalTerritory: territoryId).ConfigureAwait(false);
             if (preferCloseInteraction && terminalInteractableBaseId != 0 && interactableRange == 0 && !terminalNpcArrivedByFlight)
                 await FinishCloseInteractionAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -682,7 +684,7 @@ internal sealed partial class RouteExecutor : IDisposable
     }
 
     private async Task ExecuteWithWarpRetryAsync(uint from, Vector3 start, Func<uint, Vector3, ulong[], CancellationToken, Task<bool>> begin,
-        string destination, CancellationToken token, bool mayExclude = true, Vector3? goal = null)
+        string destination, CancellationToken token, bool mayExclude = true, Vector3? goal = null, uint goalTerritory = 0)
     {
         RouteStepFailedException? unavailable = null;
         RouteStepFailedException? failedArrival = null;
@@ -699,10 +701,17 @@ internal sealed partial class RouteExecutor : IDisposable
         };
         sprintReservations = new SprintReservations();
         routeFlightToken = token;
+        // The approaches at the end of a trip are short, and start from where the trip arrived.
+        TeleportChoice? restart = null;
+        watchTrip = goalTerritory != 0;
         try
         {
+            if (watchTrip) tripWatch.Begin(destination, DateTime.UtcNow);
+            if (watchTrip && tripWatch.Stalled) restart = await FindRestartAsync(from, start, goalTerritory, goal, token).ConfigureAwait(false);
             while (true)
             {
+                var restarting = restart;
+                restart = null;
                 token.ThrowIfCancellationRequested();
                 if (stopVersion != Volatile.Read(ref routeStopVersion))
                     throw new OperationCanceledException("Tireless Navigation route was stopped.", token);
@@ -724,12 +733,18 @@ internal sealed partial class RouteExecutor : IDisposable
                     var airborne = await Svc.Framework.RunOnFrameworkThread(() => Svc.Condition[ConditionFlag.InFlight]).WaitAsync(token).ConfigureAwait(false);
                     var limit = airborne && !landedToPlan ? LocalNavigation.AirbornePlanningLimit : LocalNavigation.PlanningLimit;
                     var (inTime, planned, longest) = await localNavigation.PlanWithLimitAsync(source, origin, goal, destination, limit,
-                        stop => SprintWaitFilter.PlanAsync(routeFlightChecks, () => begin(source, origin, excluded, stop)), token).ConfigureAwait(false);
+                        stop => restarting is { } crystal ? BeginRestartAsync(source, origin, crystal, stop)
+                            : SprintWaitFilter.PlanAsync(routeFlightChecks, () => begin(source, origin, excluded, stop)), token).ConfigureAwait(false);
                     Svc.Log.Information("Tireless Navigation {Planning:l} took {PlanningMs:F1} ms from {From:l} to {Destination:l}: {Outcome:l}",
                         excluded.Length == 0 && failedArrival is null ? "planning" : "replanning", planning.Elapsed.TotalMilliseconds,
                         TerritoryLabels.ForLog(from), destination, planned ? "route found" : inTime ? "no route" : "took too long");
-                    var replan = !planned && !landedToPlan && await LandToPlanAsync(source, token).ConfigureAwait(false);
+                    var replan = !planned && restarting == null && !landedToPlan && await LandToPlanAsync(source, token).ConfigureAwait(false);
                     if (replan) landedToPlan = true;
+                    else if (!planned && restarting != null)
+                    {
+                        // Planning goes on as usual.
+                        replan = true;
+                    }
                     else if (!planned && !inTime)
                     {
                         core.CancelExecution();
@@ -743,14 +758,33 @@ internal sealed partial class RouteExecutor : IDisposable
                     if (!replan)
                     {
                         var arrival = await completion.Task.WaitAsync(token).ConfigureAwait(false);
-                        if (arrival == 0) return;
-                        if (diveArrival != 0)
-                            throw new InvalidOperationException("Another underwater exit was reached while replanning the local approach.");
-                        diveArrival = arrival;
-                        exclusions.AddArrival((ulong)arrival << 32);
-                        RecordRouteActivity("Replanning after underwater exit", $"Arrival {arrival}");
-                        Svc.Log.Information("Tireless Navigation replanning on dry ground after underwater exit arrival {ArrivalId}", arrival);
+                        if (arrival == 0 && restarting == null)
+                        {
+                            if (watchTrip) tripWatch.Arrived();
+                            return;
+                        }
+                        if (arrival == 0) RecordRouteActivity("Starting over from the aetheryte");
+                        else
+                        {
+                            if (diveArrival != 0)
+                                throw new InvalidOperationException("Another underwater exit was reached while replanning the local approach.");
+                            diveArrival = arrival;
+                            exclusions.AddArrival((ulong)arrival << 32);
+                            RecordRouteActivity("Replanning after underwater exit", $"Arrival {arrival}");
+                            Svc.Log.Information("Tireless Navigation replanning on dry ground after underwater exit arrival {ArrivalId}", arrival);
+                        }
                     }
+                }
+                catch (RouteStepFailedException error) when (restarting != null && !token.IsCancellationRequested)
+                {
+                    RecordRouteActivity("Could not teleport to start over", error.Message);
+                    Svc.Log.Information("Tireless Navigation could not teleport to start over: {Reason}", error.Message);
+                }
+                catch (RouteStepFailedException error) when (error.NoProgress)
+                {
+                    var (zone, here) = await ReadRouteOriginAsync(token).ConfigureAwait(false);
+                    restart = here is { } live ? await FindRestartAsync(zone, live, goalTerritory, goal, token).ConfigureAwait(false) : null;
+                    if (restart == null) throw;
                 }
                 catch (RouteStepFailedException error) when (error.ReplanAfter is { } command && !replannedArrivals.Contains(command))
                 {
@@ -795,6 +829,7 @@ internal sealed partial class RouteExecutor : IDisposable
             plannedDoorWalk = null;
             sprintReservations = null;
             routeFlightToken = default;
+            watchTrip = false;
         }
     }
 
