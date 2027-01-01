@@ -170,6 +170,18 @@ public sealed class RouteSpaceTests(ITestOutputHelper output)
         Assert.InRange(plans, 2, 4);
     }
 
+    [Fact]
+    public void The_best_route_so_far_is_known_when_time_runs_out()
+    {
+        var scene = new TestScene(Door(1.6f), new Block(24.9f, 25.1f, 16.6f, 17.4f), new Block(30.4f, 31.2f, 20, 21));
+        var (from, to) = (At(20, 15), At(40, 26));
+        List<Vector3[]> kept = [];
+        var route = RouteCheck.Plan([], circles => scene.Route(from, to, circles), r => Check(scene, from, r), kept.Add);
+        Assert.Equal(scene.Route(from, to), kept[0]);
+        Assert.Same(route, kept[^1]);
+        Assert.True(kept.Count >= 2);
+    }
+
     [Theory, MemberData(nameof(Places))]
     public void Does_not_report_walls_the_route_already_avoids(string name, Block[] walls, float[] ends, float wanted)
     {

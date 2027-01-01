@@ -139,7 +139,11 @@ public static class GroundTiles
     {
         internal readonly Variants<NavTile> Meshes = new(4);
         internal readonly Variants<TileTransfers> Jumps = new(8);
+        internal readonly Variants<FirstJumps> NearJumps = new(4);
     }
+
+    /// <summary>The jumps of a tile without those over wide gaps, and what is needed to find the rest.</summary>
+    internal sealed record FirstJumps(TileTransfers Transfers, GapFillState State);
 
     internal sealed class Variants<T>(int limit) where T : class
     {
@@ -238,10 +242,11 @@ public static class GroundTiles
     internal static bool CanPatchDuty(int total, int changed, bool complete, bool duty, bool prebuild) =>
         complete && duty && !prebuild && changed is > 0 and <= 4 && changed * 16 <= total;
 
+    /// <param name="withoutFar">When given, jumps over wide gaps are left out unless they are known already, and it gets the tiles that miss them.</param>
     internal static List<((int X, int Z) Tile, NavTile Mesh)> RebuildTouched(IReadOnlyList<SoupInput> inputs,
         IReadOnlyList<(int X, int Z)> touched, IReadOnlyDictionary<(int X, int Z), NavTile?> existing, bool withJumps,
         LiveCache? cache, int workers, out int reusedMeshes, out int reusedJumps, CancellationToken cancel,
-        IReadOnlyDictionary<(int X, int Z), NavTile?>? prepared = null)
+        IReadOnlyDictionary<(int X, int Z), NavTile?>? prepared = null, List<(int X, int Z)>? withoutFar = null)
     {
         reusedMeshes = 0;
         var hits = 0;
@@ -289,7 +294,11 @@ public static class GroundTiles
             var touchedHere = soups.TryGetValue(tile, out var input);
             var soup = touchedHere ? input.Body : Soup(inputs, tile.X, tile.Z);
             var around = Around(tile, near => rebuilt.TryGetValue(near, out var next) ? next : existing.GetValueOrDefault(near));
-            if (cache == null) return GenerateTransfers(soup, mesh, around, cancel).Normal;
+            if (cache == null)
+            {
+                var (near, rest) = GenerateTransfers(soup, mesh, around, cancel);
+                return WithFar(near, rest) ?? near;
+            }
             var hash = touchedHere ? input.Hash : SoupHash(soup);
             var geometry = MeshHash(mesh);
             var adjacent = around.Select(MeshHash).ToArray();
@@ -298,9 +307,23 @@ public static class GroundTiles
                 Interlocked.Increment(ref hits);
                 return saved;
             }
-            var generated = GenerateTransfers(soup, mesh, around, cancel).Normal;
+            if (!cache.NearJumps.TryGet(mesh.Id, hash, geometry, adjacent, out var first) || first == null)
+            {
+                var (normal, state) = GenerateTransfers(soup, mesh, around, cancel);
+                cache.NearJumps.Save(mesh.Id, hash, geometry, adjacent, first = new(normal, state));
+            }
+            if (WithFar(first.Transfers, first.State) is not { } generated) return first.Transfers;
             cache.Jumps.Save(mesh.Id, hash, geometry, adjacent, generated);
             return generated;
+
+            // The same two steps as when the zone is built, or a part that only the second one connects is lost.
+            TileTransfers? WithFar(TileTransfers near, GapFillState state)
+            {
+                if (!state.HasExtendedWork) return near;
+                if (withoutFar == null) return GenerateExtendedTransfers(soup, mesh, around, state, cancel);
+                lock (withoutFar) withoutFar.Add(tile);
+                return null;
+            }
         }
         var jobs = new List<((int X, int Z) Tile, NavTile Mesh)>();
         if (withJumps)

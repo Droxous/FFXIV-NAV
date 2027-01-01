@@ -82,6 +82,33 @@ public class MapCacheTests
         Assert.Equal(Enumerable.Range(0, 5).Select(i => new Vector3(i, 0, 0)), places);
     }
 
+    [Fact]
+    public void Tiles_built_again_get_the_jumps_over_wide_gaps_in_the_second_step()
+    {
+        List<SoupInput> inputs = [Part(1, new(2, 62, 2, 26), -1, 0), Part(2, new(2, 62, 32, 62), -1, 0)];
+        (int, int)[] tiles = [(0, 0)];
+        var soup = GroundTiles.Soup(inputs, 0, 0);
+        var mesh = GroundTiles.BuildMesh(soup, 0, 0, default, out _)!;
+        var existing = new Dictionary<(int X, int Z), NavTile?> { [(0, 0)] = mesh };
+        var (near, state) = GroundTiles.GenerateTransfers(soup, mesh, [], default);
+        var far = GroundTiles.GenerateExtendedTransfers(soup, mesh, [], state, default);
+        Assert.True(far.Count > near.Count);
+
+        Assert.Equal(far.Count, Built(null, null));
+        var cache = new GroundTiles.LiveCache();
+        List<(int X, int Z)> unfinished = [];
+        Assert.Equal(near.Count, Built(cache, unfinished));
+        Assert.Equal([(0, 0)], unfinished);
+        Assert.Equal(far.Count, Built(cache, null));
+        // Now they are known, so nothing is missing any more.
+        unfinished.Clear();
+        Assert.Equal(far.Count, Built(cache, unfinished));
+        Assert.Empty(unfinished);
+
+        int Built(GroundTiles.LiveCache? known, List<(int X, int Z)>? withoutFar) => GroundTiles.RebuildTouched(inputs, tiles, existing, true,
+            known, 1, out _, out _, default, withoutFar: withoutFar).Single().Mesh.Transfers.Count;
+    }
+
     private static Reuse Decide(Vector3 saved, Vector3 now) =>
         TileReuse.Decide(new TileEntry(Fingerprint(saved), 1, NoNeighbours), Fingerprint(now), NoNeighbours);
 

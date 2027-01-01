@@ -103,7 +103,8 @@ public static class RouteCheck
     /// Plans a route, and again around everything it would run into. When there is no free way, it takes the route that
     /// gets closest to the goal: something may still open, and the character notices when it really gets stuck.
     /// </summary>
-    public static T? Plan<T>(StuckCircle[] circles, Func<StuckCircle[], T?> plan, Func<T, Hit?> check) where T : class
+    /// <param name="keep">Gets every route that is the best one so far, for when the rest takes too long.</param>
+    public static T? Plan<T>(StuckCircle[] circles, Func<StuckCircle[], T?> plan, Func<T, Hit?> check, Action<T>? keep = null) where T : class
     {
         ArgumentNullException.ThrowIfNull(circles);
         ArgumentNullException.ThrowIfNull(plan);
@@ -116,7 +117,11 @@ public static class RouteCheck
         for (var tries = 0; route != null; tries++)
         {
             if (check(route) is not { } hit) return route;
-            if (hit.Left < closest - 0.5f) (best, closest) = (route, hit.Left);
+            if (hit.Left < closest - 0.5f)
+            {
+                (best, closest) = (route, hit.Left);
+                keep?.Invoke(route);
+            }
             if (tries == MostDetours || before is { } same && Vector3.Distance(same.Position, hit.Position) < 0.5f) break;
             before = hit;
             var ahead = new Vector3(hit.Heading.X, 0, hit.Heading.Y) * 0.5f;

@@ -345,14 +345,17 @@ public sealed partial class GroundMeshManager
                     continue;
                 }
                 ulong? validatedMeshHash = null;
+                byte[]? jumpKey = null;
                 if (kind != TileJob.Mesh)
                 {
                     NavTile? mesh;
                     NavTile? cachedMesh;
                     TileEntry? candidate;
+                    ulong hash;
                     lock (s.Gate)
                     {
                         mesh = s.Meshes[tile];
+                        hash = s.MeshHashes.GetValueOrDefault(tile, TileReuse.Absent);
                         fingerprint = s.Fingerprints[tile];
                         candidate = s.CandidateEntries.TryGetValue(tile, out var entry) ? entry : null;
                         cachedMesh = s.Candidates.GetValueOrDefault(tile);
@@ -375,6 +378,8 @@ public sealed partial class GroundMeshManager
                     }
                     try
                     {
+                        if (s.WithJumps && mesh != null)
+                            jumpKey = JumpProgress.Inputs(GroundTiles.Entry(fingerprint, hash, neighbourHashes));
                         if (kind == TileJob.Extended)
                         {
                             if (mesh != null)
@@ -401,7 +406,9 @@ public sealed partial class GroundMeshManager
                                 }
                             }
                             if (reuse == Reuse.All)
-                                built = cachedMesh;
+                                (built, jumpKey) = (cachedMesh, null);
+                            else if (jumpKey != null && KeptJumps(s).Find(tile, jumpKey, []) is { } saved)
+                                (built, jumpKey) = (mesh!.WithTransfers(saved), null);
                             else if (mesh != null)
                             {
                                 if (s.WithJumps)
@@ -423,7 +430,7 @@ public sealed partial class GroundMeshManager
                     }
                     catch (Exception ex)
                     {
-                        built = mesh;
+                        (built, jumpKey) = (mesh, null);
                         lock (s.Gate)
                             s.Failed.Add(tile);
                         if (kind == TileJob.Extended)
@@ -507,6 +514,9 @@ public sealed partial class GroundMeshManager
                         Svc.Log.Error(ex, "Tile ({X},{Z}) of territory {Territory} failed again; treated as empty", tile.X, tile.Z, s.Territory);
                     }
                 }
+                // The far jumps come later, and a tile without them isn't finished.
+                if (jumpKey != null && built != null && (kind == TileJob.Extended || extendedState == null))
+                    KeptJumps(s).Add(tile, jumpKey, [], built.Transfers);
                 var meshHash = validatedMeshHash ?? (kind == TileJob.Mesh && built != null ? GroundTiles.MeshHash(built) : TileReuse.Absent);
                 Interlocked.Add(ref s.WorkerBytes, GC.GetAllocatedBytesForCurrentThread() - allocated);
                 lock (s.Gate)
@@ -589,6 +599,21 @@ public sealed partial class GroundMeshManager
             End(s, failed: true);
         }
         finally { variants?.Dispose(); }
+    }
+
+    /// <summary>The finished jumps of a zone where they are made for all of the ground.</summary>
+    private JumpProgress.Zone KeptJumps(Session s)
+    {
+        lock (s.Gate)
+        {
+            if (s.Kept is { } kept) return kept;
+            var header = GroundTiles.TransferHeader(s.Territory, s.SceneHash);
+            if (s.IgnoreCache || s.IgnoreTransfers) jumpProgress.Forget(header);
+            s.Kept = jumpProgress.Get(header);
+            if (s.Kept.Count > 0)
+                Svc.Log.Information("Ground jumps for territory {Territory} go on from {Tiles} tiles of the last build", s.Territory, s.Kept.Count);
+            return s.Kept;
+        }
     }
 
     private static TileTransfers GenerateExtendedTransfers(Session s, (int X, int Z) tile, NavTile mesh, List<NavTile> around,
