@@ -454,6 +454,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
                         changed = true;
                         return false;
                     }
+                    if (cursor.EndedByInput) throw new TakenOver();
                     throw new InvalidOperationException("Local movement ended before arrival.");
                 }
                 if (stopEarly?.Invoke() != true) return true;
@@ -469,10 +470,14 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
         async Task<bool> CrossGapAsync(Vector3 start)
         {
             if (stopEarly != null) return false;
-            var allowed = await Svc.Framework.RunOnFrameworkThread(() => !manager.MissesJumps &&
-                (manager.HasDutyGates || follower.UseJumps && NavigationPreferences.Current.Ground.AllowJumps) &&
-                !Svc.Condition.Any(ConditionFlag.InFlight, ConditionFlag.Swimming, ConditionFlag.Diving)).WaitAsync(token);
-            if (!allowed || await Task.Run(() => manager.FindGap(start, goal, gaps.May, token), token) is not var (near, far)) return false;
+            var (allowed, mayJump) = await Svc.Framework.RunOnFrameworkThread(() =>
+            {
+                var jumping = follower.UseJumps && NavigationPreferences.Current.Ground.AllowJumps;
+                return (!manager.MissesJumps && (manager.HasDutyGates || jumping) &&
+                    !Svc.Condition.Any(ConditionFlag.InFlight, ConditionFlag.Swimming, ConditionFlag.Diving), jumping);
+            }).WaitAsync(token);
+            if (!allowed || await Task.Run(() => manager.FindGap(start, goal,
+                    (from, to) => (mayJump || to.Y - from.Y <= GapCrossing.StepHeight) && gaps.May(from, to), token), token) is not var (near, far)) return false;
             gaps.Add(near, far);
             Svc.Log.Information("No way to {Goal}, trying to go over a gap in the map from {From} to {To}", goal, near, far);
             NavigationRecording.Active?.Record("Gap in the map", $"{near} -> {far}");
@@ -487,7 +492,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
                 }
                 await CrossAsync(near, far);
             }
-            catch (InvalidOperationException e)
+            catch (InvalidOperationException e) when (e is not TakenOver)
             {
                 Svc.Log.Information("Could not go over the gap: {Reason:l}", e.Message);
             }
@@ -496,6 +501,13 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
 
         async Task CrossAsync(Vector3 near, Vector3 far)
         {
+            // It doesn't always stand right where the gap was looked at.
+            var from = await Svc.Framework.RunOnFrameworkThread(Origin).WaitAsync(token);
+            if (Vector3.Distance(from, near) > 0.3f && !await Task.Run(() => manager.IsSafeGap(from, far), token))
+            {
+                Svc.Log.Information("The gap is not safe to go over from {Position}", from);
+                return;
+            }
             var crossing = new GapCrossing(far);
             RouteCursor? cursor = null;
             while (await Svc.Framework.RunOnFrameworkThread(() =>
@@ -507,6 +519,7 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
                     cursor = follower.Cursor;
                     (cursor.AllowStallRetry, cursor.SuppliedPath) = (false, true);
                 }
+                else if (cursor.EndedByInput) throw new TakenOver();
                 else if (!ReferenceEquals(cursor, follower.Cursor) || cursor.Count == 0) return false;
                 switch (crossing.Observe(position, Svc.Condition[ConditionFlag.Jumping], DateTime.UtcNow))
                 {

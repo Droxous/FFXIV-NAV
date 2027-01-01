@@ -1,4 +1,5 @@
 using System.Numerics;
+using MappingTheRealm.Geometry;
 using MappingTheRealm.Navigation.Terrain;
 using MappingTheRealm.Runtime;
 using Xunit;
@@ -49,6 +50,27 @@ public class GapTests
         Vector3 near = new(32, 0, 29.8f), far = new(32, 0, 31.1f);
         Assert.True(GroundRoutes.IsSafeGap(TestScene.WithGap(30, 30.2f).Collision, near, far));
         Assert.False(GroundRoutes.IsSafeGap(TestScene.WithGap(30, 31).Collision, near, far));
+    }
+
+    [Theory]
+    [InlineData(TriangleFlags.None, true)]
+    [InlineData(TriangleFlags.ForceUnwalkable, false)]
+    [InlineData(TriangleFlags.Water, false)]
+    public void Ground_that_is_left_out_on_purpose_is_not_crossed(TriangleFlags flags, bool crosses)
+    {
+        var soup = new CollisionSoup.Builder();
+        Add(0, 64, -0.5f, TriangleFlags.None);
+        Add(29, 31, 0, flags);
+        Add(0, 29, 0, TriangleFlags.None);
+        Add(31, 64, 0, TriangleFlags.None);
+        var built = soup.Build(TestScene.Body);
+        Assert.Equal(crosses, GroundRoutes.IsSafeGap(new BodyQueries(built, new CollisionBvh(built), TestScene.Body), new(32, 0, 28.9f), new(32, 0, 31.1f)));
+
+        void Add(float z0, float z1, float y, TriangleFlags flags)
+        {
+            soup.Add(new(0, y, z0), new(0, y, z1), new(64, y, z0), 0x2000, 0, flags);
+            soup.Add(new(64, y, z0), new(0, y, z1), new(64, y, z1), 0x2000, 0, flags);
+        }
     }
 
     [Fact]

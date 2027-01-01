@@ -1,3 +1,4 @@
+using MappingTheRealm.Geometry;
 using MappingTheRealm.Ground.Search;
 using FFXIVClientStructs.FFXIV.Client.LayoutEngine;
 using FFXIVClientStructs.FFXIV.Client.LayoutEngine.Layer;
@@ -141,6 +142,10 @@ public sealed partial class TerritoryNavigation
             return allows(near, far) && !Blocked(near, path, false) && Query?.CrossedExitRange(path, far) == null && Query?.UnwantedRide(path, far) == null;
         }
     }
+
+    /// <summary>The same for a place next to the one that was found.</summary>
+    internal bool IsSafeGap(Vector3 from, Vector3 to) =>
+        Ground?.RouteCollision(new Aabb(from, from).Encapsulate(to).Expand(3)) is { } body && GroundRoutes.IsSafeGap(body, from, to);
 
     internal Task<MeasuredPath?> FirstFlightAsync(Vector3 from, Vector3[] goals, CancellationToken token)
     {

@@ -6,6 +6,9 @@ using System.Threading.Tasks;
 
 namespace MappingTheRealm;
 
+/// <summary>The player moved the character, so nothing else may be tried.</summary>
+internal sealed class TakenOver() : InvalidOperationException("Local movement ended before arrival.");
+
 internal class RouteFailure(string code, string message) : InvalidOperationException(message)
 {
     internal string Code { get; } = code;

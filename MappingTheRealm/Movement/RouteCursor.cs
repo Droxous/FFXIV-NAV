@@ -32,6 +32,8 @@ internal sealed class RouteCursor : IReadOnlyList<Waypoint>
     internal Vector3 ReplanGoal => GateDestination ?? Goal;
     /// <summary>It ended as close to the goal as it can get, but not close enough.</summary>
     internal bool FellShort { get; set; }
+    /// <summary>The player took over.</summary>
+    internal bool EndedByInput { get; set; }
     /// <summary>It ended at a gate that turned out to be closed.</summary>
     internal bool MetGate { get; set; }
     internal Overshoot Overshoot { get; } = new();

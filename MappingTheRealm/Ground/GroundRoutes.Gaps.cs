@@ -70,7 +70,7 @@ public static partial class GroundRoutes
         for (var i = 0; i <= parts; i++)
         {
             var p = Vector3.Lerp(near, far, (float)i / parts);
-            var ground = body.AnyFace(p.X, p.Z, lowest, top + 0.5f);
+            var ground = body.HasGround(p.X, p.Z, lowest, top + 0.5f);
             // A crack this narrow doesn't let the body through.
             if (!ground && missing) return false;
             missing = !ground;
