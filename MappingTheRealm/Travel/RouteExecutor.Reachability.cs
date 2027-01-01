@@ -134,7 +134,7 @@ internal sealed partial class RouteExecutor
             // Only a teleport right into that zone, or into the other half of the same city, is sure to be quicker than waiting.
             if (await BeginAsync([], null, null).ConfigureAwait(false))
             {
-                if (CurrentRouteSteps is [{ Mode: WorldTravel.Enums.TravelMode.Teleport }, ..] steps &&
+                if (core.GetExecutionSteps(out _) is [{ Mode: WorldTravel.Enums.TravelMode.Teleport }, ..] steps &&
                     steps.TakeWhile(step => step.FromTerritoryId != goalTerritory).Skip(1).All(step => step.Mode == WorldTravel.Enums.TravelMode.Aethernet))
                 {
                     RecordRouteActivity("Left before the map was ready", "The map of this zone takes long, and a teleport doesn't need it.");

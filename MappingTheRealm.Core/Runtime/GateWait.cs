@@ -24,6 +24,9 @@ public sealed class GateWait
     private int approaches;
     private bool ignored;
 
+    /// <summary>Whether <see cref="MayIgnore"/> was used up.</summary>
+    public bool Ignored => ignored;
+
     /// <summary>Whether to walk up to a gate, which only helps once as long as nothing opens.</summary>
     /// <param name="collision">Another object whenever something opened or closed.</param>
     public bool MayApproach(object? collision) => approaches < MostApproaches && (approaches == 0 || !ReferenceEquals(approached, collision));

@@ -18,8 +18,9 @@ internal sealed partial class RouteExecutor
     private bool TripStalled()
     {
         if (!watchTrip || Svc.Objects.LocalPlayer is not { } player) return false;
-        // The other steps have their own time limits.
-        var counts = activeCommand is { Type: MappingCommandType.Move } && IsReadyForMovement() && !Svc.Condition[ConditionFlag.InCombat];
+        // The other steps have their own time limits, and without a map of the ground a step can only wait.
+        var counts = activeCommand is { Type: MappingCommandType.Move } && IsReadyForMovement() && !Svc.Condition[ConditionFlag.InCombat] &&
+            (localNavigation.IsPathRunning || localNavigation.MeshStatus() is not { GroundReady: false, IsBuilding: true });
         tripWatch.Observe(Svc.ClientState.TerritoryType, player.Position, CurrentRouteStepIndex, counts,
             (float)Svc.Framework.UpdateDelta.TotalSeconds, DateTime.UtcNow);
         if (!counts || !tripWatch.Stalled || routeCompletion is not { } completion) return false;

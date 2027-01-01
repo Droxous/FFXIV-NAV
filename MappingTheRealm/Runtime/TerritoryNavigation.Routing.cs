@@ -1,3 +1,4 @@
+using MappingTheRealm.Geometry;
 using MappingTheRealm.Ground.Search;
 using FFXIVClientStructs.FFXIV.Client.LayoutEngine;
 using FFXIVClientStructs.FFXIV.Client.LayoutEngine.Layer;
@@ -71,7 +72,8 @@ public sealed partial class TerritoryNavigation
         {
             if (request.Flying)
                 return TimeLimit.Run(LateRoute.Limit, cancel, token => PlanWithAreas(request, null, token), () => Late(LateRoute.Flight()));
-            return TimeLimit.Run(LateRoute.WalkLimit, cancel, PlanWalk, () => Late(LateRoute.Walk()));
+            List<Waypoint>? kept = null;
+            return TimeLimit.Run(LateRoute.WalkLimit, cancel, token => PlanWalk(token, best => kept = best), () => kept ?? Late(LateRoute.Walk()));
         }, cancel).ConfigureAwait(false);
         Log($"Pathfinding done: {path.Count} waypoints");
         return path;
@@ -82,11 +84,11 @@ public sealed partial class TerritoryNavigation
             return late;
         }
 
-        List<Waypoint> PlanWalk(CancellationToken cancel)
+        List<Waypoint> PlanWalk(CancellationToken cancel, Action<List<Waypoint>> keep)
         {
             if (snapshot != null && Plots != null)
                 snapshot = Ground?.RouteSnapshot(CurrentKey, request.From, request.To, false, cancel);
-            var route = PlanWithAreas(request, snapshot, cancel);
+            var route = PlanWithAreas(request, snapshot, cancel, keep: keep);
             if (route.Count != 0 || !request.ApproachGate || snapshot == null ||
                 Ground?.ColliderBaseline(CurrentKey) is not { } colliders) return route;
             foreach (var (id, point) in GroundRoutes.GateApproaches(snapshot.World, snapshot.Locator, request.From, request.To, ClosedGates(colliders), cancel))
@@ -126,6 +128,24 @@ public sealed partial class TerritoryNavigation
         if (ignoredGates.Count > 0) why += $" Left out because nothing opened: {ignoredGates.Count}.";
         return why;
     }
+
+    /// <summary>A small gap in the map on the way there that the character can go over. Only for when there is no way at all.</summary>
+    internal (Vector3 From, Vector3 To)? FindGap(Vector3 from, Vector3 to, Func<Vector3, Vector3, bool> allows, CancellationToken cancel)
+    {
+        if (Ground is not { } ground || ground.WalkSnapshot(CurrentKey) is not { } snapshot || Dive?.Divable(from) == true || Dive?.Divable(to) == true)
+            return null;
+        return GroundRoutes.FindGap(snapshot.World, snapshot.Locator, from, to, ground.RouteCollision, GroundMovement.Live.DropLimit, Allowed, cancel);
+
+        bool Allowed(Vector3 near, Vector3 far)
+        {
+            Waypoint[] path = [new(near), new(far)];
+            return allows(near, far) && !Blocked(near, path, false) && Query?.CrossedExitRange(path, far) == null && Query?.UnwantedRide(path, far) == null;
+        }
+    }
+
+    /// <summary>The same for a place next to the one that was found.</summary>
+    internal bool IsSafeGap(Vector3 from, Vector3 to) =>
+        Ground?.RouteCollision(new Aabb(from, from).Encapsulate(to).Expand(3)) is { } body && GroundRoutes.IsSafeGap(body, from, to);
 
     internal Task<MeasuredPath?> FirstFlightAsync(Vector3 from, Vector3[] goals, CancellationToken token)
     {

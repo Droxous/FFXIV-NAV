@@ -160,6 +160,12 @@ public sealed partial class RouteFollower : IDisposable
         finally { EndRoute(); }
     }
 
+    private void StopForInput()
+    {
+        route.EndedByInput = true;
+        Stop();
+    }
+
     private uint routeZone;
 
     private void ChangeMap(TerritoryMap? map, FlightQuery? query)
@@ -485,7 +491,7 @@ public sealed partial class RouteFollower : IDisposable
     {
         var p = frame.Position;
         var start = route[0].Position;
-        if (NavigationPreferences.Current.Movement.CancelOnInput && driver.UserInput) { Stop(); return; }
+        if (NavigationPreferences.Current.Movement.CancelOnInput && driver.UserInput) { StopForInput(); return; }
         var cancelled = Svc.Condition[ConditionFlag.InCombat] ? "combat started before a drop" :
             Svc.Condition[ConditionFlag.Mounted] ? "mounted before a drop" :
             !frame.Jumping && transfer.Plan.WalkOffDrop > GroundMovement.Live.DropLimit && p.Y > transfer.Landing.Y + 0.6f ? "the drop ahead is too high" :
@@ -651,7 +657,7 @@ public sealed partial class RouteFollower : IDisposable
         void Land(in MotionFrame current, Vector3 target, WalkToggle walk)
         {
             lastPosition = current.Position;
-            if (NavigationPreferences.Current.Movement.CancelOnInput && driver.UserInput) { Stop(); return; }
+            if (NavigationPreferences.Current.Movement.CancelOnInput && driver.UserInput) { StopForInput(); return; }
             driver.Apply(current.Position, target, walk, MovementAllowed, allowTakeoff: false);
         }
     }
@@ -660,7 +666,7 @@ public sealed partial class RouteFollower : IDisposable
     {
         if (NavigationPreferences.Current.Movement.CancelOnInput && driver.UserInput)
         {
-            Stop();
+            StopForInput();
             return;
         }
         lastPosition = position;
@@ -845,7 +851,7 @@ public sealed partial class RouteFollower : IDisposable
             else StopFailed($"stuck{WhyNotBack()}", next.Position);
             return;
         }
-        if (NavigationPreferences.Current.Movement.CancelOnInput && driver.UserInput) { Stop(); return; }
+        if (NavigationPreferences.Current.Movement.CancelOnInput && driver.UserInput) { StopForInput(); return; }
         var target = step.Active ? step.Aim : route.GroundLeg ? aim : next.Position;
         var distance = Horizontal(frame.Position, next.Position);
         var finalApproach = route.ArrivalYaw.HasValue && route.Count == 1 && distance < 1.25f;

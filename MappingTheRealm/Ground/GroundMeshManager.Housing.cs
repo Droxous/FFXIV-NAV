@@ -33,8 +33,9 @@ public sealed partial class GroundMeshManager
         }
 
         List<SoupInput> inputs = [.. s.LiveInputs ?? s.State.Inputs, .. live.Exteriors];
+        // A route waits for this, so the jumps over wide gaps are left out.
         foreach (var (tile, mesh) in GroundTiles.RebuildTouched(inputs, touched, meshes, jumps,
-            s.PlotCache, s.Workers, out _, out _, cancel))
+            s.PlotCache, s.Workers, out _, out _, cancel, withoutFar: []))
             meshes[tile] = mesh;
         cancel.ThrowIfCancellationRequested();
         var builder = new WorldBuilder(GroundTiles.Settings.SeamHeightTolerance);

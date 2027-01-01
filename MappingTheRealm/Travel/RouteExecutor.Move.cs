@@ -410,6 +410,12 @@ internal sealed partial class RouteExecutor
             {
                 if (groundExitPath is null)
                 {
+                    // Without a map of the ground, every exit looks out of reach.
+                    if (localNavigation.MeshStatus() is { GroundReady: false, IsBuilding: true })
+                    {
+                        commandStarted = DateTime.UtcNow;
+                        return;
+                    }
                     var probes = core.GetReachabilityProbes(command.TargetTerritoryId);
                     var candidates = ReachabilityProbe.ExitPositions(probes, command.Position);
                     groundExitCancellation = CancellationTokenSource.CreateLinkedTokenSource(queryLifetime.Token);

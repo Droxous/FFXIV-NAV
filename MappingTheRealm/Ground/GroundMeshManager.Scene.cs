@@ -374,7 +374,19 @@ public sealed partial class GroundMeshManager
                 tiles = [.. s.PendingJumps];
                 existing = new(s.Meshes);
             }
-            var changed = GroundTiles.RebuildTouched(inputs, tiles, existing, true, s.LiveCache, s.JumpWorkers, out _, out var reused, cancel);
+            // Most ways need no jump over a wide gap, so the others don't wait for those.
+            List<(int X, int Z)> unfinished = [];
+            var changed = GroundTiles.RebuildTouched(inputs, tiles, existing, true, s.LiveCache, s.JumpWorkers, out _, out var reused, cancel,
+                withoutFar: unfinished);
+            if (unfinished.Count > 0)
+            {
+                var first = changed;
+                if (!PublishLive(s, _ => first, true, cancel, static () => { })) return;
+                Svc.Log.Information("Ground live jumps for territory {Territory}: looking for jumps over wide gaps in {Tiles} tiles after {Seconds} s",
+                    s.Territory, unfinished.Count, Fmt(watch.Elapsed.TotalSeconds, "F2"));
+                foreach (var (tile, mesh) in first) existing[tile] = mesh;
+                changed = GroundTiles.RebuildTouched(inputs, tiles, existing, true, s.LiveCache, s.JumpWorkers, out _, out _, cancel);
+            }
             if (!PublishLive(s, _ => changed, true, cancel, s.PendingJumps.Clear)) return;
             NavigationRecording.Active?.Record("Ground jump update", $"{tiles.Length} tiles, {reused} transfer sets reused, {watch.ElapsedMilliseconds} ms");
             Svc.Log.Information("Ground live jumps for territory {Territory}: {Tiles} tiles, {Reused} transfer sets reused, {Seconds} s",

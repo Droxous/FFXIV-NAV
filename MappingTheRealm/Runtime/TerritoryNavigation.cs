@@ -191,6 +191,9 @@ public sealed partial class TerritoryNavigation : IDisposable
 	/// <summary>Something is being built, but nothing has been finished for ten minutes. Nobody should wait for it any longer.</summary>
 	internal bool BuildStalled => _buildWatch.Stalled;
 
+	/// <summary>The ground is there, but jumps and links are still missing or were taken out for a moment.</summary>
+	internal bool MissesJumps => Ground is { GenerationState: BuildState.Busy } && !BuildStalled;
+
 	private void WatchBuild(bool possible)
 	{
 		var now = DateTime.UtcNow;

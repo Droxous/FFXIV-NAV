@@ -53,19 +53,22 @@ public sealed partial class TerritoryNavigation
 
     private static bool Inside(AvoidanceArea area, Vector3 p) => area.Intersects(new(p.X, p.Z), new(p.X, p.Z));
 
+    /// <param name="keep">Gets the best route so far. Going around something is only an improvement, so running out of time there
+    /// must not end with no route at all.</param>
     private List<Waypoint> PlanAroundStuckSpots(Vector3 from, Vector3 to, MeshSnapshot snapshot, CancellationToken token,
-        Func<MeshSnapshot, List<Waypoint>> plan)
+        Func<MeshSnapshot, List<Waypoint>> plan, Action<List<Waypoint>>? keep = null)
     {
         if (Dive?.Divable(from) == true || Dive?.Divable(to) == true) return plan(snapshot);
         // Every try starts with the same normal route.
         List<Waypoint>? normal = null;
-        return RouteCheck.Plan(StuckCircles, Detour, route => FirstHit(from, route, snapshot, token)) ?? [];
+        return RouteCheck.Plan(StuckCircles, Detour, route => FirstHit(from, route, snapshot, token), keep) ?? [];
 
         List<Waypoint>? Detour(StuckCircle[] circles) => StuckDetour.Plan(snapshot.World, snapshot.Locator, circles, from, to,
             GroundTiles.Settings.SeamHeightTolerance, (world, locator) =>
             {
                 token.ThrowIfCancellationRequested();
-                var route = ReferenceEquals(world, snapshot.World) ? normal ??= plan(snapshot)
+                if (ReferenceEquals(world, snapshot.World) && normal == null && (normal = plan(snapshot)).Count > 0) keep?.Invoke(normal);
+                var route = ReferenceEquals(world, snapshot.World) ? normal!
                     : plan(snapshot with { World = world, Locator = locator, LinkAreas = WithCopies(snapshot, world) });
                 return route.Count > 0 ? route : null;
             },
@@ -99,10 +102,10 @@ public sealed partial class TerritoryNavigation
     }
 
     private List<Waypoint> PlanWithAreas(RouteRequest request, MeshSnapshot? snapshot, CancellationToken token, FlightQuery? worker = null,
-        bool avoidStuckSpots = true)
+        bool avoidStuckSpots = true, Action<List<Waypoint>>? keep = null)
     {
         if (avoidStuckSpots && !request.Flying && snapshot != null)
-            return PlanAroundStuckSpots(request.From, request.To, snapshot, token, view => PlanWithAreas(request, view, token, worker, false));
+            return PlanAroundStuckSpots(request.From, request.To, snapshot, token, view => PlanWithAreas(request, view, token, worker, false), keep);
         var furniture = request.Flying ? null : Ground?.Furniture;
         for (int cuts = 0; ; ++cuts)
         {

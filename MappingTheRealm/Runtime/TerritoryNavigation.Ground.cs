@@ -236,24 +236,30 @@ public sealed partial class TerritoryNavigation
 
         // Something may make the character faster only for a moment, so that must not be the reason to find no way.
         private float runSpeed;
+        private List<Waypoint>? kept;
 
-        public List<Waypoint> Execute(CancellationToken cancel) => report != null ? Search(cancel)
-            : TimeLimit.Run(LateRoute.WalkLimit, cancel, Search, () =>
+        /// <summary>Plans with a limit. When it runs out, a route that was found by then is still good.</summary>
+        private List<Waypoint> PlanInTime(CancellationToken cancel)
+        {
+            if (report != null) return Plan(cancel);
+            kept = null;
+            return TimeLimit.Run(LateRoute.WalkLimit, cancel, Plan, () =>
             {
-                var empty = LateRoute.Walk();
-                LogInfo($"{empty.Reason}: {from} to {to}");
-                return empty;
+                var late = kept ?? LateRoute.Walk();
+                LogInfo($"{(late as LateRoute)?.Reason ?? "No time left for a better route"}: {from} to {to}");
+                return late;
             });
+        }
 
-        private List<Waypoint> Search(CancellationToken cancel)
+        public List<Waypoint> Execute(CancellationToken cancel)
         {
             runSpeed = GroundMovement.Live.RunSpeed;
-            var route = Plan(cancel);
-            if (route.Count > 0 || rideSpeed.HasValue ||
+            var route = PlanInTime(cancel);
+            if (route.Count > 0 || route is LateRoute || rideSpeed.HasValue ||
                 runSpeed is MappingTheRealm.Runtime.SpeedWatch.Normal or >= MappingTheRealm.Transfers.JumpPhysics.SprintSpeed)
                 return route;
             runSpeed = MappingTheRealm.Runtime.SpeedWatch.Normal;
-            route = Plan(cancel);
+            route = PlanInTime(cancel);
             // It already knows that the speed is another one, so that is no reason to plan again before the jump.
             for (var i = 0; i < route.Count; i++)
                 if (route[i].Transfer is { } transfer)
@@ -265,7 +271,7 @@ public sealed partial class TerritoryNavigation
         {
             var scene = new PlanningScene(manager, from, to, cancel);
             return report is null && scene.Snapshot is { } mesh
-                ? manager.PlanAroundStuckSpots(from, to, mesh, cancel, view => Search(scene, view, cancel))
+                ? manager.PlanAroundStuckSpots(from, to, mesh, cancel, view => Search(scene, view, cancel), best => kept = best)
                 : Search(scene, scene.Snapshot, cancel);
         }
 
@@ -298,6 +304,7 @@ public sealed partial class TerritoryNavigation
             (RouteResult Route, GroundRoute Path, MappingTheRealm.Ground.NavWorld World, float Cost)? best = null;
             var enemies = report is null ? [.. Avoidable(manager.Enemies, from, to).Select(e => e.Area)] : Array.Empty<AvoidanceArea>();
             var detours = 0;
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             for (var cuts = 0; ; ++cuts)
             {
                 route = Find(world, locator);
@@ -332,7 +339,9 @@ public sealed partial class TerritoryNavigation
                         var crossed = Array.FindAll(enemies, e => Crosses(e, from, path));
                         var cost = route.Length + crossed.Sum(e => e.Penalty);
                         if (best is null || cost < best.Value.Cost) best = (route, path, world, cost);
-                        if (crossed.Length == 0 || ++detours > EnemyDetours || CutOut(crossed) is not { } free) break;
+                        // Another search would take too long, and then there would be no route at all.
+                        if (crossed.Length == 0 || ++detours > EnemyDetours ||
+                            System.Diagnostics.Stopwatch.GetElapsedTime(started) > LateRoute.WalkLimit / 2 || CutOut(crossed) is not { } free) break;
                         (world, locator) = free;
                         continue;
                     }

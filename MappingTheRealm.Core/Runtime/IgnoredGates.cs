@@ -4,7 +4,8 @@ namespace MappingTheRealm.Runtime;
 
 /// <summary>
 /// Things of a duty that the game calls closed, but that are left out of the map because nothing opened for a long time.
-/// One that turns out to be closed counts again.
+/// One that turns out to be closed counts again, and after the second time it does so for good: the first time something else
+/// next to it may have been in the way.
 /// </summary>
 public sealed class IgnoredGates
 {
@@ -15,6 +16,7 @@ public sealed class IgnoredGates
     public readonly record struct Gate(ulong Id, Vector3 Center, Vector3 Half, Quaternion Rotation);
 
     private readonly Dictionary<ulong, Gate> gates = [];
+    private readonly HashSet<ulong> met = [];
     private readonly HashSet<ulong> closed = [];
 
     public int Count => gates.Count;
@@ -26,7 +28,7 @@ public sealed class IgnoredGates
     /// <param name="active">What the game says about it now, or null when it doesn't say anything.</param>
     public bool LeavesOut(ulong id, bool? active) => active == false ? gates.Remove(id) && false : gates.ContainsKey(id);
 
-    /// <summary>The character got stuck. Whatever is left out there does stand in the way, so it stays on the map from now on.</summary>
+    /// <summary>The character got stuck. Whatever is left out there may stand in the way, so it is on the map again.</summary>
     /// <returns>Whether there was something.</returns>
     public bool StoppedAt(Vector3 position)
     {
@@ -34,7 +36,7 @@ public sealed class IgnoredGates
         foreach (var id in there)
         {
             gates.Remove(id);
-            closed.Add(id);
+            if (!met.Add(id)) closed.Add(id);
         }
         return there.Length != 0;
     }
@@ -42,6 +44,7 @@ public sealed class IgnoredGates
     public void Clear()
     {
         gates.Clear();
+        met.Clear();
         closed.Clear();
     }
 

@@ -114,6 +114,8 @@ internal sealed partial class TravelHost
     private string NavigationStatus()
     {
         if (Stopping) return "Stopping";
+        // It stands still on purpose then, before a jump.
+        if (localNavigation.IsPathRunning && localNavigation.WaitingForSprint) return "WaitingForSprint";
         if (localNavigation.IsPathRunning) return Svc.Condition[ConditionFlag.InFlight] ? "Flying" : "Walking";
         if (localNavigation.IsSearching) return "Pathfinding";
         if (!IsPathing) return "Idle";

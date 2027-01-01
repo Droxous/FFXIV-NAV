@@ -211,6 +211,32 @@ public sealed class BodyQueries
         return visitor.Found;
     }
 
+    private struct TopVisitor(CollisionSoup soup, float x, float z, float yMin, float yMax) : ITriangleVisitor
+    {
+        private const float Same = 0.02f;
+
+        private float top = float.NegativeInfinity;
+        public bool Good;
+
+        public bool Visit(int i)
+        {
+            if (!Height(soup.A[i], soup.B[i], soup.C[i], x, z, out var y) || y < yMin || y > yMax || y < top - Same) return true;
+            var good = (soup.Flags[i] & (TriangleFlags.ForceUnwalkable | TriangleFlags.Water)) == 0;
+            // Where two are at the same height, the one to keep off counts.
+            Good = y > top + Same ? good : Good && good;
+            top = MathF.Max(top, y);
+            return true;
+        }
+    }
+
+    /// <summary>Whether there is something to stand on, and the highest of it is nothing that the map leaves out on purpose.</summary>
+    public bool HasGround(float x, float z, float yMin, float yMax)
+    {
+        var visitor = new TopVisitor(soup, x, z, yMin, yMax);
+        bvh.Column(x, z, yMin, yMax, ref visitor);
+        return visitor.Good;
+    }
+
     private struct BackFaceVisitor(CollisionSoup soup, Vector3 c0, Vector3 c1) : ITriangleVisitor, ILeafTriangleVisitor
     {
         public bool Found;

@@ -92,7 +92,7 @@ public class GateTests
     }
 
     [Fact]
-    public void A_gate_that_stops_the_character_stays_on_the_map()
+    public void A_gate_that_stops_the_character_twice_stays_on_the_map()
     {
         var gates = new IgnoredGates();
         gates.Add(Turned);
@@ -101,8 +101,13 @@ public class GateTests
         Assert.False(gates.StoppedAt(new(29, 1, 30)));
         Assert.True(gates.StoppedAt(new(30.5f, 1, 33)));
         Assert.False(gates.LeavesOut(1, true));
-        Assert.False(gates.Add(Turned));
         Assert.True(gates.LeavesOut(2, true));
+        // The first time it may have been something else there.
+        Assert.True(gates.Add(Turned));
+        Assert.True(gates.LeavesOut(1, true));
+        Assert.True(gates.StoppedAt(new(30.5f, 1, 33)));
+        Assert.False(gates.LeavesOut(1, true));
+        Assert.False(gates.Add(Turned));
         gates.Clear();
         Assert.True(gates.Add(Turned));
     }
