@@ -2,6 +2,20 @@
 
 The release takes its text from the section of its version.
 
+## 2.13.0.0
+
+The parts were tested in simulation where that is possible, but not in the game yet, so stay nearby at first.
+
+- Dungeons: A walk no longer gives up while the jumps of the map are still being calculated. It waits up to 3 minutes and goes on as soon as there is a way.
+- Dungeons: When only a small gap in the map is in the way, and the ground goes on below it, the character walks or jumps over it. Before, the walk ended with "No local path reaches the target".
+- Dungeons: A gate that was left out after a long wait only counts as closed for good once the character was stopped there twice.
+- Maps: Jumps over wide gaps are no longer lost when something opens or closes.
+- Maps: Zones without arrival positions keep their finished jumps for the next visit, also when you leave before the map is done.
+- Routes: When the time for a search runs out, the best route found until then is used instead of none.
+- Travel: A trip waits for the map of the ground before it decides that an exit can't be reached, and waiting for it no longer counts as standing still.
+- Travel: Leaving a zone by teleport before its map is ready works now.
+- Other plugins: They are told when the character waits for Sprint, so they don't take it for being stuck.
+
 ## 2.12.2.2
 
 Not tested in the game yet.

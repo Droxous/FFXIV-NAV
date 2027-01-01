@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Enums;
 using System.Threading;
 using System.Threading.Tasks;
@@ -359,11 +360,14 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
         if (!plan) return await WalkAsync([.. points]) is not (true, _);
 
         var gates = fly ? null : new GateWait();
+        var jumps = new JumpWait();
+        var gaps = new GapCrossing.Tries();
         var goal = points[0];
         for (var changes = 0; ;)
         {
             var start = await Svc.Framework.RunOnFrameworkThread(Origin).WaitAsync(token);
             var collision = manager.Ground?.CollisionVersion();
+            var map = manager.Ground?.WalkSnapshot(manager.CurrentKey);
             var approach = manager.HasDutyGates && gates?.MayApproach(collision) == true;
             var (finished, path, longest) = await PlanWithLimitAsync(territory, start, goal, "", PlanningLimit,
                 stop => Pathfind(start, goal, fly, stop, walkOnly: !fly && !follower.UseJumps, approachGate: approach), token);
@@ -373,8 +377,10 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
             if (path.Count == 0)
             {
                 if (await Svc.Framework.RunOnFrameworkThread(() => stopEarly?.Invoke() == true).WaitAsync(token)) return true;
-                if (gates != null && (await OpensAsync(gates, collision) ||
-                        await IsOnGroundAsync() && gates.MayIgnore() && await Svc.Framework.RunOnFrameworkThread(manager.IgnoreClosedGates).WaitAsync(token))) continue;
+                if (gates != null && (await OpensAsync(gates, collision, map) ||
+                        await IsOnGroundAsync() && gates.MayIgnore() && (await Svc.Framework.RunOnFrameworkThread(manager.IgnoreClosedGates).WaitAsync(token) ||
+                            manager.MissesJumps && await OpensAsync(gates, collision, map)))) continue;
+                if (gates != null && await CrossGapAsync(start)) continue;
                 var why = fly ? "" : await Task.Run(() => manager.ExplainNoWalk(start, goal), token);
                 throw new RouteFailure("NoRoute", $"No local path reaches the target. {why}".TrimEnd());
             }
@@ -387,13 +393,14 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
                 gates!.Approach(collision);
             }
             gates?.Pause();
+            jumps.Reset();
             // While a gate opens the map can change between planning and walking.
             var metGate = false;
             if (await WalkAsync(path, () => gates != null && manager.HasDutyGates && changes++ < MostChanges &&
                     !ReferenceEquals(collision, manager.Ground?.CollisionVersion()), () => metGate = gates != null && changes++ < MostChanges) is not { } walked)
             {
                 // The gate counts as closed again, and the map has to know that before there can be another way.
-                if (metGate) await OpensAsync(gates!, collision);
+                if (metGate) await OpensAsync(gates!, collision, null);
                 continue;
             }
             if (!toGate || walked.Stopped) return !walked.FellShort;
@@ -458,8 +465,68 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
             return changed ? null : (cursor.FellShort, stopped);
         }
 
+        // Without any other way, over a small gap that only the map has. Afterwards it is planned again from there.
+        async Task<bool> CrossGapAsync(Vector3 start)
+        {
+            if (stopEarly != null) return false;
+            var allowed = await Svc.Framework.RunOnFrameworkThread(() => !manager.MissesJumps &&
+                (manager.HasDutyGates || follower.UseJumps && NavigationPreferences.Current.Ground.AllowJumps) &&
+                !Svc.Condition.Any(ConditionFlag.InFlight, ConditionFlag.Swimming, ConditionFlag.Diving)).WaitAsync(token);
+            if (!allowed || await Task.Run(() => manager.FindGap(start, goal, gaps.May, token), token) is not var (near, far)) return false;
+            gaps.Add(near, far);
+            Svc.Log.Information("No way to {Goal}, trying to go over a gap in the map from {From} to {To}", goal, near, far);
+            NavigationRecording.Active?.Record("Gap in the map", $"{near} -> {far}");
+            try
+            {
+                if (Vector3.Distance(start, near) > 1)
+                {
+                    var path = await Pathfind(start, near, false, token, walkOnly: true);
+                    if (path.Count == 0) return true;
+                    // When something changes on the way there may be a real one now.
+                    if (await WalkAsync(path, static () => true, static () => true) is null) return true;
+                }
+                await CrossAsync(near, far);
+            }
+            catch (InvalidOperationException e)
+            {
+                Svc.Log.Information("Could not go over the gap: {Reason:l}", e.Message);
+            }
+            return true;
+        }
+
+        async Task CrossAsync(Vector3 near, Vector3 far)
+        {
+            var crossing = new GapCrossing(far);
+            RouteCursor? cursor = null;
+            while (await Svc.Framework.RunOnFrameworkThread(() =>
+            {
+                var position = Origin();
+                if (cursor == null)
+                {
+                    if (Vector3.Distance(position, near) > 2 || IsPathRunning || !StartPath([far], false, false)) return false;
+                    cursor = follower.Cursor;
+                    (cursor.AllowStallRetry, cursor.SuppliedPath) = (false, true);
+                }
+                else if (!ReferenceEquals(cursor, follower.Cursor) || cursor.Count == 0) return false;
+                switch (crossing.Observe(position, Svc.Condition[ConditionFlag.Jumping], DateTime.UtcNow))
+                {
+                    case GapCrossing.Step.Jump:
+                        MotionDriver.UseAction(2);
+                        return true;
+                    case GapCrossing.Step.Walk:
+                        return true;
+                    case var end:
+                        Svc.Log.Information(end == GapCrossing.Step.Arrived ? "Got over the gap to {Position}" : "Did not get over the gap, at {Position}", position);
+                        movement.Stop();
+                        return false;
+                }
+            }).WaitAsync(token))
+                await Task.Delay(50, token);
+        }
+
         // Many gates open after a fight, and the ring at the entrance once everyone is there.
-        async Task<bool> OpensAsync(GateWait gates, object? collision)
+        // The map it was planned on is given when a missing jump may be the reason, too.
+        async Task<bool> OpensAsync(GateWait gates, object? collision, object? map)
         {
             var logged = false;
             try
@@ -470,8 +537,25 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
                     {
                         Origin();
                         if (stopEarly?.Invoke() == true || !ReferenceEquals(collision, manager.Ground?.CollisionVersion())) return true;
-                        if (!manager.HasDutyGates || !gates.Waits(Svc.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat], DateTime.UtcNow,
-                                Svc.DutyState.IsDutyStarted, manager.HasNothingClosed)) return false;
+                        if (map != null && manager.HasDutyGates)
+                        {
+                            var (now, changed) = (DateTime.UtcNow, !ReferenceEquals(map, manager.Ground?.WalkSnapshot(manager.CurrentKey)));
+                            if (jumps.Waits(manager.MissesJumps, follower.UseJumps, now))
+                            {
+                                if (jumps.SearchesAgain(changed, now)) return true;
+                                // A gate is less likely to be the reason, but not for minutes.
+                                if (jumps.IsFirst(now)) gates.Pause();
+                                else if (!gates.Ignored && !WaitsForGate()) return false;
+                                manager.ExpediteGateCheck();
+                                follower.TripPlanning = "Waiting for the jumps of the map";
+                                if (!logged) Svc.Log.Information("No way to {Goal} yet, waiting for the jumps of the map", goal);
+                                logged = true;
+                                return null;
+                            }
+                            // The last ones came after the search began.
+                            if (changed && !manager.MissesJumps) return true;
+                        }
+                        if (!manager.HasDutyGates || !WaitsForGate()) return false;
                         manager.ExpediteGateCheck();
                         follower.TripPlanning = "Waiting for a gate to open";
                         if (!logged) Svc.Log.Information("No way to {Goal} yet, waiting for a gate to open", goal);
@@ -486,6 +570,8 @@ internal sealed class LocalNavigation(TerritoryNavigation manager, RouteFollower
             {
                 if (logged) _ = Svc.Framework.RunOnFrameworkThread(() => follower.TripPlanning = null);
             }
+
+            bool WaitsForGate() => gates.Waits(Svc.Condition[ConditionFlag.InCombat], DateTime.UtcNow, Svc.DutyState.IsDutyStarted, manager.HasNothingClosed);
         }
     }
 

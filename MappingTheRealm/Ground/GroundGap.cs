@@ -48,6 +48,43 @@ internal static class GroundGap
         return null;
     }
 
+    /// <summary>Places where the two parts are close to each other, the closest first and not next to each other.</summary>
+    /// <param name="rise">How much higher the other side may be, and with <paramref name="drop"/> how much lower.</param>
+    internal static List<(Vector3 From, Vector3 To)> Small(NavWorld world, long start, long goal, float width, float rise, float drop, int most,
+        CancellationToken cancel = default)
+    {
+        var reach = PieceReach.Get(world);
+        var buckets = new Dictionary<(int X, int Z), List<Vector3>>();
+        foreach (var point in Outline(world, reach, reach.WalkingFrom([goal], cancel), cancel))
+        {
+            if (!buckets.TryGetValue(Key(point, width), out var bucket)) buckets[Key(point, width)] = bucket = [];
+            bucket.Add(point);
+        }
+        var found = new List<(float Distance, Vector3 From, Vector3 To)>();
+        foreach (var from in Outline(world, reach, reach.WalkingFrom([start], cancel), cancel))
+        {
+            cancel.ThrowIfCancellationRequested();
+            var (x, z) = Key(from, width);
+            (float Distance, Vector3 To)? best = null;
+            for (var i = x - 1; i <= x + 1; i++)
+                for (var j = z - 1; j <= z + 1; j++)
+                    if (buckets.TryGetValue((i, j), out var bucket))
+                        foreach (var to in bucket)
+                            if (to.Y - from.Y <= rise && from.Y - to.Y <= drop && Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z)) <= width &&
+                                Vector3.Distance(from, to) is var distance && (best is not { } other || distance < other.Distance))
+                                best = (distance, to);
+            if (best is { } closest) found.Add((closest.Distance, from, closest.To));
+        }
+        found.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+        List<(Vector3 From, Vector3 To)> places = [];
+        foreach (var (_, from, to) in found)
+        {
+            if (places.Count == most) break;
+            if (!places.Exists(place => Vector3.Distance(place.From, from) < 2 * Spacing)) places.Add((from, to));
+        }
+        return places;
+    }
+
     private static (int X, int Z) Key(Vector3 point, float cell) => ((int)MathF.Floor(point.X / cell), (int)MathF.Floor(point.Z / cell));
 
     private static List<Vector3> Outline(NavWorld world, PieceReach reach, bool[] pieces, CancellationToken cancel)

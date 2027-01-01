@@ -3,7 +3,7 @@
   <PropertyGroup>
     <AssemblyName>TirelessNavigation</AssemblyName>
     <PathMap Condition="'$(Configuration)' == 'Release' and '$(PathMap)' == ''">$([System.IO.Path]::GetDirectoryName('$(MSBuildProjectDirectory)'))=/_</PathMap>
-    <Version>2.12.2.2</Version>
+    <Version>2.13.0.0</Version>
     <!-- Problem reports show which build it was, when the build passes SourceRevisionId. -->
     <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
     <IconUrl>https://github.com/Droxous/FFXIV-NAV/releases/latest/download/icon.png</IconUrl>
